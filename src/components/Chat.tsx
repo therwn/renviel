@@ -124,6 +124,7 @@ import { answerSources, linkCitations } from "@/lib/citations";
 import { MessageRail } from "./MessageRail";
 import { activeRequest, RAIL_MIN, requestIndexes } from "@/lib/message-rail";
 import { ImageStrip, TurnImages } from "./AgentImages";
+import { PictureViewerHost } from "./PictureViewer";
 import { liveImages } from "@/lib/agent-images";
 import { SuggestionCard, YourFace, YourVoiceLine } from "./Suggestion";
 import { RecapCard } from "./RecapCard";
@@ -3998,6 +3999,7 @@ export default function Chat(props: Props) {
   return (
     <SubagentSession.Provider value={session.id}>
     <PictureSession.Provider value={session.id}>
+    <PictureViewerHost sessionId={session.id} focusMessage={() => composerRef.current?.querySelector("textarea")?.focus()}>
     <OpenLinkContext.Provider value={props.onOpenLink}>
     <TableChartContext.Provider value={showTableChart}>
     <AccountsContext.Provider value={profiles}>
@@ -4541,7 +4543,7 @@ export default function Chat(props: Props) {
           )}
           {liveSteps.length > 0 && <StageRun key={`${session.id}:live`} items={liveSteps} live={running} view={openness} />}
           <DeployCards deploys={liveDeployList} onOpen={openLink} onOpenOutside={openOutside} />
-          {liveImgs.length > 0 && <ImageStrip key="live-images" images={liveImgs} className="ml-10 max-w-[calc(92%_-_2.5rem)] self-start" />}
+          {liveImgs.length > 0 && <ImageStrip key="live-images" images={liveImgs} className="ml-10 my-1.5 max-w-[calc(92%_-_2.5rem)] self-start" />}
           {live.map((e, i) =>
             e.type === "tool" || e.type === "reasoning" ? null : e.type === "text" ? (
               // all pieces of the answer in ONE bubble, at the first piece's place
@@ -5397,6 +5399,7 @@ export default function Chat(props: Props) {
     </AccountsContext.Provider>
     </TableChartContext.Provider>
     </OpenLinkContext.Provider>
+    </PictureViewerHost>
     </PictureSession.Provider>
     </SubagentSession.Provider>
   );

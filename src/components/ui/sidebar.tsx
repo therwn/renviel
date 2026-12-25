@@ -6,6 +6,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { PanelLeftIcon } from "lucide-react";
 
 import { useIsMobile } from "@/hooks/use-mobile";
+import { highLayerOpen } from "@/lib/layers"
 import { cn } from "@/lib/utils";
 import { inTerminal, IS_MAC, isMod } from "@/lib/platform";
 import { Button } from "@/components/ui/button";
@@ -116,6 +117,8 @@ function SidebarProvider({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (isSidebarShortcut(event)) {
         event.preventDefault();
+        // (under a sign-in, the tour or an opened picture nobody sees it move)
+        if (highLayerOpen()) return;
         if (onShortcut?.() === "open") setOpen(true);
         else toggleSidebar();
       }

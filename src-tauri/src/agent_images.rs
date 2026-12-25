@@ -157,6 +157,39 @@ pub fn is_copy(root: &Path, p: &Path) -> bool {
     p.parent().and_then(|d| d.parent()) == Some(base.as_path()) && p.file_name().is_some()
 }
 
+/// The viewer's "Save": one of the copies written to the place the person
+/// picked. The name keeps the picture's own ending: a JPEG called .png opens
+/// in fewer programs.
+fn save_as(root: &Path, from: &Path, to: &Path) -> Result<(), String> {
+    if !is_copy(root, from) {
+        return Err("not a picture of a chat".into());
+    }
+    let bytes = read_reported(from)?;
+    let (_, ext) = sniff(&bytes).ok_or("not a PNG, JPEG, GIF or WebP image")?;
+    let named = to.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
+    if named != ext && !(ext == "jpg" && named == "jpeg") {
+        return Err(format!("This picture is saved as .{ext}. Keep that ending in its name."));
+    }
+    std::fs::write(to, bytes).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+pub fn agent_image_save(path: String, to: String) -> Result<(), String> {
+    save_as(&crate::store::app_dir(), Path::new(&path), Path::new(&to))
+}
+
+/// The viewer's "Copy image": the picture as the window drew it into a PNG
+/// (every kind the chat shows, with no decoder of ours).
+#[tauri::command(async)]
+pub fn agent_image_copy(webview: tauri::Webview, png_base64: String) -> Result<(), String> {
+    use base64::Engine;
+    let png = base64::engine::general_purpose::STANDARD.decode(png_base64.as_bytes()).map_err(|e| format!("bad base64: {e}"))?;
+    if !matches!(sniff(&png), Some((_, "png"))) {
+        return Err("not a PNG".into());
+    }
+    crate::visual_snapshot::copy_png(&webview, png)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,6 +221,20 @@ mod tests {
         let (again, _) = save(&root, "s1", &ImageSource::Base64 { data: format!("data:image/png;base64,{PNG_B64}") }).unwrap();
         assert_eq!(p, again, "same content = same file");
         assert_eq!(std::fs::read_dir(session_dir(&root, "s1")).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn saves_a_copy_where_the_person_said() {
+        let root = tmp("save-as");
+        let (p, _) = save(&root, "s1", &ImageSource::Base64 { data: PNG_B64.into() }).unwrap();
+        let to = root.join("Kite.PNG");
+        save_as(&root, &p, &to).unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), std::fs::read(&p).unwrap());
+        assert!(save_as(&root, &p, &root.join("kite.jpg")).unwrap_err().contains(".png"), "a wrong ending");
+        assert!(!root.join("kite.jpg").exists());
+        // only Renviel's own copies, never another file of the computer
+        assert!(save_as(&root, &to, &root.join("other.png")).is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 

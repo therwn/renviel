@@ -1964,6 +1964,9 @@ export function installDevMocks() {
         }
         // a picture needs the native webview (visual_snapshot.rs)
         case "visual_snapshot":
+        // the clipboard and the disk are the native side's (agent_images.rs)
+        case "agent_image_copy":
+        case "agent_image_save":
           return null;
         // a visual's own window: the mock draws it as a page (main.tsx ?visualwin=)
         case "open_visual_window":

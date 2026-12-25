@@ -393,11 +393,36 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   never seen live. Codex MCP results' images are NOT wired (the item's
   `result.content` is untyped JSON, unprobed). The chat: thumbnails in fixed
   128×96 boxes under the answer (`TurnImages`, the steps are folded) and live
-  under the running steps, also inside an opened tool row; a click opens a
-  Radix Dialog lightbox (Esc closes). Only paths matching the copy pattern are
+  under the running steps, also inside an opened tool row; a click opens the
+  chat's picture viewer (see **Picture viewer**). Only paths matching the copy pattern are
   shown; agent markdown images stay links. Deleting a session removes its
   copies no other session's rows show (a fork points at its parent's), then
   the emptied folder. Mock: `show image`.
+- **Picture viewer** (2026-12-25; `PictureViewer.tsx`, `lib/picture-view.ts`,
+  `src/picture-view.test.ts`). A thumbnail opens its strip's pictures in a
+  Radix dialog over the whole window: the picture on a dot ground, the other
+  pictures centred under it, and one centred bar of icons (− % + | copy, save,
+  show in folder | ask for a change), each named by its tooltip and
+  `aria-label`. One picture: no arrows, no row. Wheel, pinch (WKWebView's
+  `gesturechange`; WebView2 sends ctrl + wheel), + − 0 and a double click zoom
+  around the pointer, a drag moves a zoomed picture, the arrow keys change it
+  (zoomed in, they move it), Esc closes. It sits at `Z_PICTURE`, above the
+  stock dialogs, so the app's shortcuts rest (`highLayerOpen`): what they
+  open would be unseen behind it. One viewer per chat (`PictureViewerHost`), not per strip: a
+  running turn's live strip unmounts when the turn ends and closed the open
+  picture. The top strip is a drag region of `--topbar-h` with the close
+  button, clear of the macOS lights.
+  - *Copy* draws the picture into a canvas and hands Rust the PNG
+    (`agent_image_copy` → `visual_snapshot::copy_png`): no decoder for JPEG /
+    WebP on our side, and the PNG is always RGBA. The canvas needs its own
+    `crossOrigin` request; the asset protocol answers with the app's origin.
+    An animated GIF or WebP copies as its first frame.
+  - *Save* asks for the place and writes the file's own bytes
+    (`agent_image_save`): only one of Renviel's copies, only under its own
+    kind's ending. The name comes from the description (`saveName`).
+  - *Ask for a change* puts the picture into the message box and the cursor
+    after it. Nothing is sent, and it is a new request: the image tool takes a
+    description, not a picture to edit.
 - **Attachments**: `send_message.attachments` — chips in the composer (file
   picker, image paste via `save_attachment` → `~/.renviel/attachments/`, OS
   drag-drop via `getCurrentWebview().onDragDropEvent`). codex gets

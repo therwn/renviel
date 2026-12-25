@@ -46,11 +46,3 @@ export function turnImages(msgs: ChatMsg[], idx: number): ShownImage[] {
 export function liveImages(list: StreamEvent[]): ShownImage[] {
   return collect(list.flatMap((e) => (e.type === "tool" ? [{ name: e.name, text: e.detail, images: e.images }] : [])));
 }
-
-/** A picture's size on screen: its own size, made smaller (never larger) to
- *  fit `room`. */
-export function fitSize(w: number, h: number, room: { w: number; h: number }): { w: number; h: number } {
-  if (!(w > 0) || !(h > 0)) return { w: 0, h: 0 };
-  const k = Math.min(1, room.w / w, room.h / h);
-  return { w: Math.max(1, Math.floor(w * k)), h: Math.max(1, Math.floor(h * k)) };
-}

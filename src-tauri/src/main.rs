@@ -12683,6 +12683,8 @@ fn main() {
             visuals::visual_info,
             visuals::visual_state_set,
             visual_snapshot::visual_snapshot,
+            agent_images::agent_image_save,
+            agent_images::agent_image_copy,
             whats_new::whats_new,
             visuals::visual_open,
             visuals::visual_still,

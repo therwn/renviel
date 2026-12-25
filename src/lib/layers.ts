@@ -6,6 +6,9 @@ import { useEffect, useState } from "react";
 // to <body> and painted UNDER it at z-50 — invisible, yet modal: the first
 // click dismissed them unseen and a key could never be typed.
 
+/** the picture viewer, over the whole window: above the stock layer, so the
+ *  app's shortcuts rest (what they open would be unseen behind it) */
+export const Z_PICTURE = "z-[60]";
 /** the first-run tour (Onboarding) */
 export const Z_TOUR = "z-[90]";
 /** sign-in dialogs: above the tour, which can open them (content + overlay) */

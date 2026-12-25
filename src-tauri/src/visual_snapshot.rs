@@ -130,13 +130,16 @@ pub fn visual_snapshot(webview: tauri::Webview, rect: Rect, save_to: Option<Stri
     let png = take(&webview, rect)?;
     match save_to {
         Some(path) => std::fs::write(&path, &png).map_err(|e| e.to_string()),
-        None => {
-            // the clipboard from the main thread, as the snapshot was
-            let (tx, rx) = mpsc::channel();
-            webview.with_webview(move |_| drop(tx.send(platform::copy(&png)))).map_err(|e| e.to_string())?;
-            rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "snapshot:timeout".to_string())?
-        }
+        None => copy_png(&webview, png),
     }
+}
+
+/// A PNG on the clipboard, as "Copy image" puts it there: from the main
+/// thread, where the snapshot was taken.
+pub fn copy_png(webview: &tauri::Webview, png: Vec<u8>) -> Result<(), String> {
+    let (tx, rx) = mpsc::channel();
+    webview.with_webview(move |_| drop(tx.send(platform::copy(&png)))).map_err(|e| e.to_string())?;
+    rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "snapshot:timeout".to_string())?
 }
 
 #[cfg(target_os = "macos")]
