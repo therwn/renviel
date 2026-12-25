@@ -653,9 +653,18 @@ pub fn auto_due(p: Provider, how: &Method, real: Option<&Path>) -> bool {
 /// (instead of waiting the next `PASS_EVERY_SECS`).
 pub const OFFLINE_RETRY_SECS: u64 = 15 * 60;
 
-/// The error code of an update that failed because the network wasn't there:
+/// The error code of an install or update that failed because the network wasn't there:
 /// the webview words it itself, an automatic run says nothing and tries again.
 pub const OFFLINE: &str = "cli-update:offline";
+
+/// An error as the webview gets it: the code first when the network wasn't there
+pub fn offline_coded(e: String) -> String {
+    if offline_error(&e) {
+        format!("{OFFLINE}\n{e}")
+    } else {
+        e
+    }
+}
 
 /// Whether an update's error says the network wasn't reachable (no DNS, no
 /// route, a timeout), as a Mac just awake from sleep gives before its Wi-Fi is
@@ -683,6 +692,11 @@ pub fn offline_error(e: &str) -> bool {
         "temporary failure in name resolution",
         "failed to lookup address",
         "dns error",
+        // Windows PowerShell (a maker's `irm … | iex`), and Grok Build's script
+        // when neither of its addresses answers
+        "remote name could not be resolved",
+        "unable to connect to the remote server",
+        "cannot read latest-windows from",
     ]
     .iter()
     .any(|k| e.contains(k))
@@ -721,6 +735,9 @@ mod tests {
             "npm ERR! code EAI_AGAIN\nnpm ERR! request to https://registry.npmjs.org/x failed",
             "curl: (6) Could not resolve host: claude.ai",
             "connect ETIMEDOUT 104.16.9.34:443",
+            "irm : The remote name could not be resolved: 'x.ai'",
+            "irm : Unable to connect to the remote server",
+            "install.ps1: cannot read latest-windows from https://x.ai/cli/unified or https://storage.googleapis.com/x",
         ] {
             assert!(offline_error(e), "{e}");
         }

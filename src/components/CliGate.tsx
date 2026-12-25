@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { api, CliStatus, installsRunning, onCliInstall, Provider, quietInstalls } from "../api";
 import { providerName } from "../providers";
 import { tt, useT } from "../i18n";
+import { OFFLINE } from "@/lib/cli-updates";
 import { fmtBytes, fmtClock, installView, trackInstall, type InstallTrack } from "@/lib/install-progress";
 
 interface InstallState {
@@ -134,9 +135,11 @@ export function useGateText(provider: Provider, gate: CliGateState) {
         ? t("cliGate.bodyManual")
         : err === "node-missing"
           ? t("cliGate.nodeFailed")
-          : err
-            ? t("cliGate.failed", { detail: err.slice(-240) })
-            : t("cliGate.stillMissing", { name });
+          : err.startsWith(OFFLINE)
+            ? t("err.offline")
+            : err
+              ? t("cliGate.failed", { detail: err.slice(-240) })
+              : t("cliGate.stillMissing", { name });
   const tr = gate.install?.track;
   const stage = !gate.install?.running
     ? null

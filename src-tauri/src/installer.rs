@@ -485,6 +485,18 @@ fn run_streamed(app: &AppHandle, p: Provider, cmd: Command) -> Result<(), String
     run_streamed_tail(app, p, cmd).map(|_| ())
 }
 
+/// Whether a line is Windows PowerShell saying where an error happened, under
+/// the line that says what it was (`At line:1 char:41`, the command quoted, a
+/// row of `~`, `+ CategoryInfo …` and its wrapped end): kept, those five push
+/// the reason out of the few lines shown. `above` = the last line kept.
+fn powershell_position(line: &str, above: Option<&str>) -> bool {
+    let place = line.strip_prefix("At line:").is_some_and(|r| r.contains(" char:"));
+    let marks = line.chars().filter(|c| *c == '~').count() > 3 && line.chars().all(|c| matches!(c, '~' | '+' | ' '));
+    // (`+ …` alone could be an installer's own list: npm's "+ package@1.2.3")
+    let under = above.is_some() && line.starts_with("+ ") && ["CategoryInfo ", "FullyQualifiedErrorId ", "... ", "$ProgressPreference"].iter().any(|k| line[2..].starts_with(k));
+    place || marks || under
+}
+
 /// `run_streamed`, handing back the last lines of a run that ended well too
 fn run_streamed_tail(app: &AppHandle, p: Provider, mut cmd: Command) -> Result<String, String> {
     engine::no_console_window_std(&mut cmd);
@@ -561,6 +573,9 @@ fn run_streamed_tail(app: &AppHandle, p: Provider, mut cmd: Command) -> Result<S
             continue;
         }
         emit(app, p, json!({ "line": l }));
+        if powershell_position(&l, tail.last().map(String::as_str)) {
+            continue;
+        }
         tail.push(l);
         if tail.len() > 6 {
             tail.remove(0);
@@ -1432,6 +1447,30 @@ mod tests {
     /// The app's Node goes to the front once, never twice
     /// Grok Build's Windows script ends with 0 when it failed: without the
     /// program it should have left, its last lines are the error.
+    /// What Windows PowerShell 5.1 prints for `irm … | iex` without internet
+    #[test]
+    fn a_powershell_error_keeps_its_reason() {
+        let printed = [
+            "irm : Unable to connect to the remote server",
+            "At line:1 char:41",
+            "+ ... ce='SilentlyContinue'; irm https://x.ai/cli/unified/install.ps1 | iex",
+            "+                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+            "+ CategoryInfo          : InvalidOperation: (System.Net.HttpWebRequest:HttpWebRequest) [Invoke-RestMethod], WebExc",
+            "+ FullyQualifiedErrorId : WebCmdletWebResponseException,Microsoft.PowerShell.Commands.InvokeRestMethodCommand",
+        ];
+        let mut kept: Vec<&str> = Vec::new();
+        for l in printed {
+            if !super::powershell_position(l, kept.last().copied()) {
+                kept.push(l);
+            }
+        }
+        assert_eq!(kept, ["irm : Unable to connect to the remote server"]);
+        assert!(crate::cli_updates::offline_error(&kept.join("\n")));
+        for own in ["+ opencode-ai@1.2.3", "added 3 packages in 2s", "At least Node 20 is needed", "~/.grok/bin"] {
+            assert!(!super::powershell_position(own, Some("x")), "{own}");
+        }
+    }
+
     #[test]
     fn a_grok_install_that_left_nothing_is_a_failure() {
         let home = std::env::temp_dir().join(format!("renviel-grok-{}", uuid::Uuid::new_v4().simple()));

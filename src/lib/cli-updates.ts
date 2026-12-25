@@ -39,7 +39,7 @@ export function cliUpdateAction(r: CliUpdate): I18nKey | null {
  *  on it and has the automatic updates off */
 export const cliStays = (r: CliUpdate, autoOn: boolean) => r.new_line && !autoOn && r.available && r.runnable;
 
-/** the code an update that found no network ends with (Rust cli_updates::OFFLINE) */
+/** the code an install or update that found no network ends with (Rust cli_updates::OFFLINE) */
 export const OFFLINE = "cli-update:offline";
 
 /** a refusal `update_cli` / `send_message` answers with, as a message key */

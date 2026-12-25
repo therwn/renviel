@@ -195,7 +195,7 @@ import { dropEmptyKey, setShownBindings, useBindingLabel } from "./lib/binding-h
 import { ACCOUNTS_ENABLED } from "./lib/features";
 import { UPDATE_EVERY_MS, UPDATE_ON_RETURN_MS, justUpdated, updateBusy, updateFound, useUpdate } from "./lib/update";
 import { dropOldLine } from "./lib/whats-new-tour";
-import { CLI_NOTICES_SEEN, cliNotices, cliUpdateRefusal, updateToast, updatingProvider } from "./lib/cli-updates";
+import { CLI_NOTICES_SEEN, OFFLINE, cliNotices, cliUpdateRefusal, updateToast, updatingProvider } from "./lib/cli-updates";
 import { LaunchUpdate } from "./components/LaunchUpdate";
 import { RelaunchCover } from "./components/RenvielMark";
 import { WhatsNewTour, openTour } from "./components/WhatsNewTour";
@@ -1073,7 +1073,10 @@ export default function App() {
           action: { label: tt("app.install.getNode"), onClick: () => void api.openUrl("https://nodejs.org/en/download") },
         });
       } else {
-        toast.error(tt("app.install.failed", { name }), { id, description: (ev.error ?? "").slice(-300) || undefined });
+        toast.error(tt("app.install.failed", { name }), {
+          id,
+          description: ev.error?.startsWith(OFFLINE) ? tt("err.offline") : (ev.error ?? "").slice(-300) || undefined,
+        });
       }
     });
     // components ask for an install without prop drilling

@@ -186,7 +186,7 @@ fn write_atomic(path: &Path, contents: &str) -> std::io::Result<()> {
 /// A rename over a file another process holds open for a moment (Windows:
 /// an antivirus scan, the search indexer, a backup tool) fails with "access
 /// denied"; a few short retries ride that out instead of losing the save.
-fn rename_retrying(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn rename_retrying(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut last = None;
     for wait in [0u64, 20, 60, 150] {
         if wait > 0 {

@@ -5044,6 +5044,7 @@ fn round_macos_window(w: &tauri::WebviewWindow, radius: f64) {
 fn install_cli(app: AppHandle, provider: Provider) {
     // already installing: that run's events answer this call too
     let Some(res) = installer::install_once(&app, provider) else { return };
+    let res = res.map_err(cli_updates::offline_coded);
     let _ = app.emit(
         "cli-install",
         json!({ "provider": provider.as_str(), "done": true, "ok": res.is_ok(), "error": res.err() }),
@@ -5167,7 +5168,7 @@ fn grok_line_now(app: &AppHandle, provider: Provider) -> Option<bool> {
 fn finish_cli_update(app: &AppHandle, provider: Provider, before: CliBefore, res: Result<(), String>, auto: bool) {
     // no network (a Mac just awake): one code the webview words itself, and an
     // automatic run stays quiet and tries again soon
-    let res = res.map_err(|e| if cli_updates::offline_error(&e) { format!("{}\n{e}", cli_updates::OFFLINE) } else { e });
+    let res = res.map_err(cli_updates::offline_coded);
     // read again: a Homebrew or vendor update runs from a new version folder
     let version = res.is_ok().then(|| cli_version_now(app, provider)).flatten().filter(|v| Some(v) != before.version.as_ref());
     // a new line of the CLI (the vendor's own updater may move there too): its

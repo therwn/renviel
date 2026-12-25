@@ -2188,7 +2188,9 @@ pub(crate) fn write_file_atomic(path: &Path, contents: &str) -> std::io::Result<
     // MCP secrets. Any failure removes the temp file too: a partial copy
     // (disk full mid-write) has a unique name nothing would ever overwrite.
     crate::store::write_private(&tmp, contents.as_bytes())
-        .and_then(|()| std::fs::rename(&tmp, path))
+        // (a scan holding the file for a moment on Windows mustn't start a turn
+        // without its tools)
+        .and_then(|()| crate::store::rename_retrying(&tmp, path))
         .inspect_err(|_| {
             let _ = std::fs::remove_file(&tmp);
         })
@@ -2307,11 +2309,17 @@ const GROK_WEB_END: &str = "# <<< renviel web tools";
 /// permissions, a Windows sharing lock). Such a file must be left alone:
 /// rebuilt from Renviel's blocks only, it lost everything else in it.
 fn read_config_text(path: &Path) -> Option<String> {
-    match std::fs::read_to_string(path) {
-        Ok(s) => Some(s),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(String::new()),
-        Err(_) => None,
+    use std::io::ErrorKind::{InvalidData, NotFound};
+    for wait in [20u64, 60, 150, 0] {
+        match std::fs::read_to_string(path) {
+            Ok(s) => return Some(s),
+            Err(e) if e.kind() == NotFound => return Some(String::new()),
+            // (a lock is let go in a moment, as in store::rename_retrying)
+            Err(e) if cfg!(target_os = "windows") && wait > 0 && e.kind() != InvalidData => std::thread::sleep(std::time::Duration::from_millis(wait)),
+            Err(_) => return None,
+        }
     }
+    None
 }
 
 /// `text` without Renviel's managed blocks (begin marker through end
