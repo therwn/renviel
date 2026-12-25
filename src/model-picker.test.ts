@@ -79,7 +79,8 @@ describe("the short menu's keyboard", () => {
 
   it("never lets a hover take the search away while it is in use", () => {
     expect(pickerSrc).toContain("q || document.activeElement === searchRef.current) return;");
-    expect(more).toContain("onMouseDown={(e) => e.preventDefault()}");
+    // anywhere in the side menu, a heading and a note included, not only a row
+    expect(more).toContain('ref={moreRef} onMouseDown={(e) => !(e.target as Element).matches("input, [role=listbox]") && e.preventDefault()}');
   });
 });
 

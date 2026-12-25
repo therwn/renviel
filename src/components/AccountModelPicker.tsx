@@ -592,8 +592,7 @@ export function AccountModelPicker({
     const fixed = !!r.model && isFixedVersion(r.model, listOf(r.account));
     const aside = r.kind === "typed" ? accountName(r.account) : fixed ? t("chat.model.fixed") : r.model && windowAside(r.model);
     return (
-      // (a press leaves the keyboard in the search)
-      <div key={r.key} className="group/row relative" onMouseDown={(e) => e.preventDefault()}>
+      <div key={r.key} className="group/row relative">
         <button
           type="button"
           id={optionId(i)}
@@ -619,7 +618,9 @@ export function AccountModelPicker({
   const otherGroup = more.groups.find((g) => g.account.id !== currentId)?.account.id;
   const busyNote = <div className="px-2.5 pt-1.5 text-caption leading-snug text-warn">{t("chat.picker.busy")}</div>;
   const moreCard = (
-    <div key="more" ref={moreRef} role="dialog" aria-label={t("chat.picker.moreModels")} data-card="more" data-testid="picker-more" style={{ minHeight: q ? heldHeight : undefined }} className={cn(sideClass, "flex w-[19rem] flex-col")}>
+    // a press on a row, a heading or a note leaves the keyboard in the search
+    // (the search itself and the list's scrollbar keep their own press)
+    <div key="more" ref={moreRef} onMouseDown={(e) => !(e.target as Element).matches("input, [role=listbox]") && e.preventDefault()} role="dialog" aria-label={t("chat.picker.moreModels")} data-card="more" data-testid="picker-more" style={{ minHeight: q ? heldHeight : undefined }} className={cn(sideClass, "flex w-[19rem] flex-col")}>
       {backRow(t("chat.picker.moreModels"))}
       <label className="mb-1 flex h-8 shrink-0 items-center gap-2 rounded-lg bg-secondary px-2.5 text-muted-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/60">
         <Search className="size-3.5 shrink-0" aria-hidden />
