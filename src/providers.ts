@@ -606,8 +606,8 @@ export const INSTALL: Record<Provider, { cmd?: string; url: string }> = {
     url: "https://cursor.com/docs/cli/installation",
   },
   grok: {
-    cmd: WIN ? "irm https://x.ai/cli/install.ps1 | iex" : "curl -fsSL https://x.ai/cli/install.sh | bash",
-    url: "https://docs.x.ai/build/overview",
+    cmd: WIN ? "irm https://x.ai/cli/unified/install.ps1 | iex" : "curl -fsSL https://x.ai/cli/unified/install.sh | bash",
+    url: "https://docs.grok.com/build/overview",
   },
   // checked for a 200 on 2026-11-26 (pi.dev/docs moved to docs.pi.dev)
   pi: { cmd: "npm i -g @earendil-works/pi-coding-agent", url: "https://pi.dev" },

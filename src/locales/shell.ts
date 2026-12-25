@@ -108,6 +108,9 @@ export const shell = {
 
     // welcome
     "welcome.tagline1": "All your AI accounts in one interface.",
+    "welcome.againTitle": "Sign in again",
+    "welcome.againDesc": "You're signed out. Your chats are still here.",
+    "welcome.again": "Sign in: {name}",
     "welcome.connectTitle": "Connect an account",
     "welcome.connectDesc": "Sign in with a service you already use, such as ChatGPT, Claude or GitHub Copilot.",
     "welcome.workdir": "Working directory",
@@ -315,6 +318,9 @@ export const shell = {
 
     // welcome
     "welcome.tagline1": "Tüm yapay zekâ hesaplarınız tek arayüzde.",
+    "welcome.againTitle": "Yeniden giriş yapın",
+    "welcome.againDesc": "Oturumunuz kapalı. Sohbetleriniz yerinde duruyor.",
+    "welcome.again": "Giriş yap: {name}",
     "welcome.connectTitle": "Bir hesap bağlayın",
     "welcome.connectDesc": "ChatGPT, Claude veya GitHub Copilot gibi zaten kullandığınız bir servisle giriş yapın.",
     "welcome.workdir": "Çalışma dizini",

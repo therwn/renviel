@@ -32,7 +32,7 @@ fn which_that(bin: &str, ok: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
             // claude (native installer)
             candidates.push(h.join(format!(".local/bin/{bin}.exe")));
             candidates.push(h.join(format!(".local/bin/{bin}.cmd")));
-            // grok (x.ai/cli/install.ps1)
+            // grok (x.ai/cli/unified/install.ps1)
             candidates.push(h.join(format!(".grok/bin/{bin}.exe")));
             // grok 2 before anything selected it: only its own name is there
             if bin == "grok" {
@@ -65,7 +65,7 @@ fn which_that(bin: &str, ok: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
         if let Some(h) = &home {
             // claude / cursor / kiro links (native installers)
             candidates.push(h.join(format!(".local/bin/{bin}")));
-            // grok (x.ai/cli/install.sh)
+            // grok (x.ai/cli/unified/install.sh)
             candidates.push(h.join(format!(".grok/bin/{bin}")));
             // amp (ampcode.com/install.sh → ~/.amp/bin, linked into ~/.local/bin)
             candidates.push(h.join(format!(".amp/bin/{bin}")));

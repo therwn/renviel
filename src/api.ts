@@ -1388,6 +1388,8 @@ export interface CliInstallEvent {
   auto?: boolean;
   /** done: the npm version now installed, when known */
   version?: string | null;
+  /** done: the CLI is on a new line that doesn't take the accounts' old sign-in */
+  sign_in?: boolean;
   /** `waiting`: whose install goes first */
   after?: Provider | null;
   /** bytes downloaded / expected (total 0 = not known) */
@@ -1418,6 +1420,9 @@ export interface CliUpdate {
   command?: string | null;
   /** the version Renviel was checked against, when the installed one is older */
   below_tested?: string | null;
+  /** the maker's current line can be installed over this earlier one: a button
+   *  of its own, because the accounts have to sign in again */
+  new_line?: boolean;
   /** being installed or updated right now */
   busy: boolean;
 }
@@ -1505,10 +1510,11 @@ export const api = {
   /** every installed CLI's update state; `force` asks the registry again */
   cliUpdates: (force = false) => invoke<CliUpdate[]>("cli_updates", { force }),
   /** brings one CLI up to date — progress and the end via onCliInstall
-   *  (`update: true`); refused while a turn uses it */
-  updateCli: (provider: Provider) => {
+   *  (`update: true`); refused while a turn uses it. `newLine` = install the
+   *  maker's current line over an earlier one (`CliUpdate.new_line`) */
+  updateCli: (provider: Provider, newLine = false) => {
     setInstallRunning(provider, true);
-    return invoke<void>("update_cli", { provider }).catch((e) => {
+    return invoke<void>("update_cli", { provider, newLine }).catch((e) => {
       setInstallRunning(provider, false);
       throw e;
     });

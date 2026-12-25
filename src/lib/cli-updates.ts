@@ -27,12 +27,17 @@ export function cliChannel(r: CliUpdate): I18nKey | null {
 
 /** the button a row offers, if any */
 export function cliUpdateAction(r: CliUpdate): I18nKey | null {
+  if (r.new_line) return "cliup.newLine";
   if (!r.available || !r.runnable || r.method === "none") return null;
   if (r.method === "script") return "cliup.reinstall";
   // one of the two versions isn't known: nothing says there is a newer one
   if (r.method === "own" && !(r.latest && r.installed)) return "cliup.tryUpdate";
   return "cliup.update";
 }
+
+/** the earlier line's own update, beside `cliup.newLine`: for someone who stays
+ *  on it and has the automatic updates off */
+export const cliStays = (r: CliUpdate, autoOn: boolean) => r.new_line && !autoOn && r.available && r.runnable;
 
 /** the code an update that found no network ends with (Rust cli_updates::OFFLINE) */
 export const OFFLINE = "cli-update:offline";
@@ -58,6 +63,8 @@ export function updateToast(ev: CliInstallEvent): { kind: "none" | "loading" | "
   if (!ev.update) return { kind: "none" };
   if (!ev.done) return ev.auto ? { kind: "none" } : { kind: "loading", key: "cliup.toast.running" };
   if (ev.ok) {
+    // said after an automatic one too: the accounts have to sign in again
+    if (ev.sign_in) return { kind: "success", key: "cliup.toast.newLine" };
     if (ev.version) return { kind: "success", key: "cliup.toast.doneVersion", version: ev.version };
     // an automatic run of a CLI's own update command says nothing new when
     // there was nothing to update: no daily "up to date" notice
@@ -73,15 +80,27 @@ export function updateToast(ev: CliInstallEvent): { kind: "none" | "loading" | "
   return { kind: "error", key: "cliup.toast.failed" };
 }
 
+/** what `seen` keeps for a new line's notice: said once, whatever its version */
+const NEW_LINE = "new-line";
+
 /** The once-per-version notices: a newer version the automatic updates won't
- *  install (the person's own copies, or the setting off), and a copy older
- *  than Renviel was checked against. `seen` = provider → the version already
+ *  install (the person's own copies, or the setting off), a new line that
+ *  takes a click (`new_line`), and a copy older than Renviel was checked
+ *  against. `seen` = provider → the version already
  *  told about; returns the rows to tell about now and the new `seen`. */
 export function cliNotices(rows: CliUpdate[], autoOn: boolean, seen: Record<string, string>): { notify: CliUpdate[]; seen: Record<string, string> } {
   const next = { ...seen };
   const notify: CliUpdate[] = [];
   for (const r of rows) {
-    if (r.busy || r.method === "none" || !r.installed) continue;
+    if (r.busy || r.method === "none") continue;
+    // before the version: a Windows copy's files name none
+    if (r.new_line) {
+      if (seen[r.provider] === NEW_LINE) continue;
+      next[r.provider] = NEW_LINE;
+      notify.push(r);
+      continue;
+    }
+    if (!r.installed) continue;
     // the automatic updates will take care of it
     if (autoOn && r.automatic) continue;
     const newer = r.available && !!r.latest;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { welcomeAccount } from "./lib/folder-account";
+import { welcomeAccount, welcomeSignedOut } from "./lib/folder-account";
 import { reasonKey } from "./lib/automations";
 import { tt } from "./i18n";
 import welcomeSrc from "./components/Welcome.tsx?raw";
@@ -22,6 +22,11 @@ describe("UI and accessibility fixes", () => {
     expect(welcomeAccount("c", "c", list)).toBe("");
     expect(welcomeAccount(null, null, [p("a", "a@x"), p("c", null)])).toBe("a");
     expect(welcomeAccount(null, null, list)).toBe("");
+    // all signed out: those with chats are asked to sign in again, the last used first
+    const out = [p("a", null), p("b", null), p("c", null), { ...p("d", null), endpoint: {} }];
+    const chats = ["a", "b", "d"].map((profile_id) => ({ profile_id }));
+    expect(welcomeSignedOut(out, chats, "b").map((x) => x.id)).toEqual(["b", "a"]);
+    expect(welcomeSignedOut(out, [], "b")).toEqual([]);
     // an explicit pick still wins in the component
     expect(welcomeSrc).toContain("const chosenId = profilePicked\n    ? profileId");
   });

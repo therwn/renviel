@@ -73,14 +73,16 @@ fn allow_scripts(p: Provider) -> Option<&'static str> {
     }
 }
 
-/// vendor installer one-liner (as each vendor documents it) — per OS
+/// vendor installer one-liner (as each vendor documents it) — per OS. Grok
+/// Build's is the one of its current line, 2.x (since 2026-12-25; the address
+/// without `unified` still installs 1.x).
 pub fn native_script(p: Provider) -> Option<&'static str> {
     #[cfg(target_os = "windows")]
     {
         match p {
             Provider::Claude => Some("irm https://claude.ai/install.ps1 | iex"),
             Provider::Cursor => Some("irm 'https://cursor.com/install?win32=true' | iex"),
-            Provider::Grok => Some("irm https://x.ai/cli/install.ps1 | iex"),
+            Provider::Grok => Some("irm https://x.ai/cli/unified/install.ps1 | iex"),
             _ => None,
         }
     }
@@ -89,7 +91,7 @@ pub fn native_script(p: Provider) -> Option<&'static str> {
         match p {
             Provider::Claude => Some("curl -fsSL https://claude.ai/install.sh | bash"),
             Provider::Cursor => Some("curl https://cursor.com/install -fsS | bash"),
-            Provider::Grok => Some("curl -fsSL https://x.ai/cli/install.sh | bash"),
+            Provider::Grok => Some("curl -fsSL https://x.ai/cli/unified/install.sh | bash"),
             _ => None,
         }
     }
@@ -479,7 +481,12 @@ fn watch_download(app: AppHandle, p: Provider, pkg: &'static str, cache: PathBuf
 const RUN_CAP: Duration = Duration::from_secs(30 * 60);
 
 /// Run `cmd`, streaming each output line to the UI. Err carries the tail.
-fn run_streamed(app: &AppHandle, p: Provider, mut cmd: Command) -> Result<(), String> {
+fn run_streamed(app: &AppHandle, p: Provider, cmd: Command) -> Result<(), String> {
+    run_streamed_tail(app, p, cmd).map(|_| ())
+}
+
+/// `run_streamed`, handing back the last lines of a run that ended well too
+fn run_streamed_tail(app: &AppHandle, p: Provider, mut cmd: Command) -> Result<String, String> {
     engine::no_console_window_std(&mut cmd);
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // its own process group, so a timeout reaches what it started too (the
@@ -535,7 +542,7 @@ fn run_streamed(app: &AppHandle, p: Provider, mut cmd: Command) -> Result<(), St
                         // the leftovers go with the group (the command is reaped)
                         #[cfg(not(target_os = "windows"))]
                         crate::kill_tree_hard(child.id());
-                        return if st.success() { Ok(()) } else { Err(tail.join("\n")) };
+                        return if st.success() { Ok(tail.join("\n")) } else { Err(tail.join("\n")) };
                     }
                     continue;
                 }
@@ -561,7 +568,7 @@ fn run_streamed(app: &AppHandle, p: Provider, mut cmd: Command) -> Result<(), St
     }
     let status = child.wait().map_err(|e| e.to_string())?;
     if status.success() {
-        Ok(())
+        Ok(tail.join("\n"))
     } else {
         Err(tail.join("\n"))
     }
@@ -1030,7 +1037,7 @@ pub fn update_once(
     run_once(app, p, Some(auto), || match how {
         _ if in_use() => Err("cli-update:running".into()),
         // the package again: npm installs its newest version over the old one
-        Method::Npm(_) | Method::Script => install(app, p),
+        Method::Npm(_) | Method::Script | Method::NewLine => install(app, p),
         Method::Own(bin, args) => {
             emit(app, p, json!({ "stage": "update" }));
             // a Windows npm / cursor shim runs as the node script it wraps, as for a turn
@@ -1235,7 +1242,10 @@ fn install(app: &AppHandle, p: Provider) -> Result<(), String> {
             c.arg("-c").arg(unix_install_line(script));
             c
         };
-        let res = run_streamed(app, p, cmd);
+        let res = run_streamed_tail(app, p, cmd).and_then(|tail| match p {
+            Provider::Grok if cfg!(target_os = "windows") => grok_installed(grok_home().as_deref(), tail),
+            _ => Ok(()),
+        });
         #[cfg(target_os = "windows")]
         if res.is_ok() {
             refresh_path();
@@ -1282,6 +1292,22 @@ fn install(app: &AppHandle, p: Provider) -> Result<(), String> {
     let _ = watcher.join();
     let _ = std::fs::remove_dir_all(&cache);
     res
+}
+
+/// where the Grok Build installer puts its files
+fn grok_home() -> Option<PathBuf> {
+    std::env::var_os("GROK_HOME").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| Some(dirs::home_dir()?.join(".grok")))
+}
+
+/// Grok Build's Windows script prints why it failed and still ends with 0 when
+/// it runs through `irm | iex` (it fails the process only when run as a file,
+/// which a company's script policy can forbid): the program it should have
+/// left decides, and what it printed last is the reason.
+fn grok_installed(home: Option<&Path>, tail: String) -> Result<(), String> {
+    match home {
+        Some(h) if !h.join("bin").join("agent-host.exe").is_file() => Err(tail),
+        _ => Ok(()),
+    }
 }
 
 /// A vendor's `curl … | bash` one-liner, failing when the download does:
@@ -1404,6 +1430,18 @@ mod tests {
     use super::*;
 
     /// The app's Node goes to the front once, never twice
+    /// Grok Build's Windows script ends with 0 when it failed: without the
+    /// program it should have left, its last lines are the error.
+    #[test]
+    fn a_grok_install_that_left_nothing_is_a_failure() {
+        let home = std::env::temp_dir().join(format!("renviel-grok-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(home.join("bin")).unwrap();
+        assert_eq!(grok_installed(Some(&home), "could not download x".into()), Err("could not download x".into()));
+        std::fs::write(home.join("bin").join("agent-host.exe"), "x").unwrap();
+        assert_eq!(grok_installed(Some(&home), "done".into()), Ok(()));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     #[test]
     fn a_folder_moves_to_the_front_of_a_path() {
         let a = PathBuf::from(if cfg!(target_os = "windows") { "C:\\a" } else { "/a" });

@@ -763,14 +763,14 @@ const mockServices = [
 ].map(([id, name, web, key]) => ({ id, name, web: !!web, key: !!key, plan: id === "zai-coding-plan" || id === "opencode-go", switch: id !== "zai-coding-plan" && id !== "opencode-go", has: held.get(String(id)) ?? null }));
 const installMode = new URLSearchParams(location.search).get("install");
 const installed = new Set<string>();
-type MockCliRow = { provider: string; method: string; installed: string | null; latest: string | null; available: boolean; automatic: boolean; runnable: boolean; command: string | null; below_tested: string | null; busy: boolean };
+type MockCliRow = { provider: string; method: string; installed: string | null; latest: string | null; available: boolean; automatic: boolean; runnable: boolean; command: string | null; below_tested: string | null; new_line?: boolean; busy: boolean };
 const cliUpdateRows: MockCliRow[] = [
   { provider: "codex", method: "npm", installed: "0.164.0", latest: "0.167.0", available: true, automatic: true, runnable: true, command: null, below_tested: null, busy: false },
   { provider: "claude", method: "own", installed: "2.1.289", latest: "2.1.321", available: true, automatic: true, runnable: true, command: null, below_tested: null, busy: false },
   { provider: "pi", method: "npm-global", installed: "1.6.0", latest: "1.6.1", available: true, automatic: false, runnable: false, command: "npm install -g @earendil-works/pi-coding-agent@latest", below_tested: null, busy: false },
   { provider: "opencode", method: "brew", installed: "1.18.0", latest: "1.19.5", available: true, automatic: false, runnable: true, command: "brew upgrade opencode", below_tested: "1.18.31", busy: false },
   { provider: "cursor", method: "own", installed: "2026.09.26", latest: null, available: true, automatic: true, runnable: true, command: null, below_tested: null, busy: false },
-  { provider: "grok", method: "none", installed: null, latest: null, available: false, automatic: false, runnable: false, command: null, below_tested: null, busy: false },
+  { provider: "grok", method: "own", installed: "1.0.116", latest: null, available: true, automatic: true, runnable: true, command: null, below_tested: null, new_line: true, busy: false },
 ];
 function playInstall(provider: string) {
   const ev = (v: Record<string, unknown>) => emit("cli-install", { provider, ...v });
@@ -1757,6 +1757,11 @@ export function installDevMocks() {
           ev({ stage: "start" });
           setTimeout(() => ev({ stage: "update", line: "Checking for updates…" }), 600);
           setTimeout(() => {
+            if (row.new_line && a.newLine) {
+              row.new_line = false;
+              row.installed = "2.0.25";
+              return ev({ done: true, ok: true, error: null, version: "2.0.25", sign_in: true });
+            }
             if (row.latest) row.installed = row.latest;
             row.available = !row.latest && row.method === "own";
             row.below_tested = null;

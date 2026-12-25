@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { api, Profile, ProjectMeta, pickDir } from "../api";
-import { folderAccount, welcomeAccount } from "../lib/folder-account";
+import { folderAccount, welcomeAccount, welcomeSignedOut } from "../lib/folder-account";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
@@ -25,7 +25,8 @@ import { EdgeLight } from "./EdgeLight";
 import LoginBackdrop from "./LoginBackdrop";
 import { useT } from "../i18n";
 import { toastError } from "@/lib/error-text";
-import { accountDetail, accountName } from "@/lib/account-name";
+import { accountDetail, accountName, isAutoLabel } from "@/lib/account-name";
+import { providerName } from "../providers";
 import { enterKey } from "@/lib/ime";
 
 // Welcome motion, scoped here (global styles.css is owned elsewhere; its old
@@ -48,14 +49,26 @@ const WELCOME_CSS = `
 .wl-card{position:relative}
 :root[data-motion=reduce] .wl-enter{animation:none}`;
 
+/** a signed-out account's name: its given one, else its service, with the
+ *  account's label when two of that service are listed */
+function signedOutName(p: Profile, all: Profile[]): string {
+  if (!isAutoLabel(p)) return p.label;
+  const twin = all.some((o) => o.id !== p.id && o.provider === p.provider && isAutoLabel(o));
+  return twin ? `${providerName(p.provider)} · ${p.label}` : providerName(p.provider);
+}
+
 /** the edge light on the card's 1px border rather than just inside it */
 const WL_EDGE = { inset: -1 } as const;
 
 interface Props {
   profiles: Profile[];
+  /** whose accounts have chats */
+  sessions: { profile_id: string }[];
   onCreate: (profileId: string, workdir: string) => void;
   /** the sign-in window (SignInDialog) */
   onAddAccount: () => void;
+  /** the same window for an account that is here and signed out */
+  onSignIn: (profileId: string) => void;
   onProfilesRefresh: (profiles: Profile[]) => void;
   /** Settings → Default workdir */
   defaultWorkdir?: string | null;
@@ -67,8 +80,10 @@ interface Props {
 
 export default function Welcome({
   profiles,
+  sessions,
   onCreate,
   onAddAccount,
+  onSignIn,
   onProfilesRefresh,
   defaultWorkdir,
   projects,
@@ -89,6 +104,9 @@ export default function Welcome({
 
   const loggedIn = profiles.filter((p) => p.account_hint);
   const needsLogin = loggedIn.length === 0;
+  // every account signed out (a CLI's new version may ask for that): they and
+  // their chats are still here, so signing in again comes before a new account
+  const signedOut = needsLogin ? welcomeSignedOut(profiles, sessions, recentProfileId) : [];
 
   // a sign-in may end in its terminal after its window was closed: poll, and
   // the card flips to "start session" as soon as a profile gains credentials
@@ -134,14 +152,24 @@ export default function Welcome({
             <CardContent className="space-y-3">
               <div>
                 <div className="text-title font-semibold">
-                  {t("welcome.connectTitle")}
+                  {t(signedOut.length ? "welcome.againTitle" : "welcome.connectTitle")}
                 </div>
                 <p className="mt-0.5 text-label leading-snug text-muted-foreground">
-                  {t("welcome.connectDesc")}
+                  {t(signedOut.length ? "welcome.againDesc" : "welcome.connectDesc")}
                 </p>
               </div>
 
-              <Button className="w-full" onClick={(e) => (e.currentTarget.focus(), onAddAccount())}>
+              {signedOut.map((p) => (
+                <Button key={p.id} className="w-full" onClick={(e) => (e.currentTarget.focus(), onSignIn(p.id))}>
+                  <ProviderLogo provider={p.provider} className="size-4 shrink-0" />
+                  <span className="truncate">{t("welcome.again", { name: signedOutName(p, signedOut) })}</span>
+                </Button>
+              ))}
+              <Button
+                className="w-full"
+                variant={signedOut.length ? "ghost" : "default"}
+                onClick={(e) => (e.currentTarget.focus(), onAddAccount())}
+              >
                 {t("signIn.title")}
               </Button>
             </CardContent>

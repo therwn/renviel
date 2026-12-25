@@ -5099,22 +5099,35 @@ fn cli_updates(force: bool, state: State<AppState>) -> Vec<cli_updates::CliUpdat
 
 /// Brings one CLI up to date: refused while a turn uses it, "manual" when it
 /// isn't Renviel's to update. Progress and the end go out as `cli-install`
-/// events with `update: true`.
+/// events with `update: true`. `new_line` = install the vendor's current line
+/// over an earlier one (cli_updates.rs `new_line`).
 #[tauri::command(async)]
-fn update_cli(app: AppHandle, provider: Provider, state: State<AppState>) -> Result<(), String> {
+fn update_cli(app: AppHandle, provider: Provider, new_line: Option<bool>, state: State<AppState>) -> Result<(), String> {
     let settings = state.store.lock().unwrap_or_else(|e| e.into_inner()).settings.clone();
     let bin = engine::resolve_binary(provider, &settings);
     let how = cli_updates::method(provider, bin.as_deref(), bin.as_deref().is_some_and(|b| cli_updates::overridden(provider, &settings, b)));
     if how == cli_updates::Method::None {
         return Err("manual".into());
     }
+    let how = match new_line {
+        Some(true) if cli_updates::new_line(provider, &how, bin.as_deref()) => cli_updates::Method::NewLine,
+        // (there already, from a list read earlier: its own update, which says so)
+        _ => how,
+    };
     if provider_running(&state, provider) {
         return Err("cli-update:running".into());
     }
     // already being installed or updated: that run's events answer this call too
-    let before = cli_version_now(&app, provider);
+    let before = cli_before(&app, provider);
     let in_use = || provider_running(&app.state::<AppState>(), provider);
     let Some(res) = installer::update_once(&app, provider, &how, false, in_use) else { return Ok(()) };
+    // the installer can end well and leave the command on the earlier line
+    // (names another CLI's switch holds): that isn't done
+    let stayed = || grok_line_now(&app, provider) == Some(false);
+    let res = match res {
+        Ok(()) if how == cli_updates::Method::NewLine && stayed() => Err("the command still runs the earlier version".to_string()),
+        r => r,
+    };
     finish_cli_update(&app, provider, before, res, false);
     Ok(())
 }
@@ -5128,15 +5141,38 @@ fn cli_version_now(app: &AppHandle, provider: Provider) -> Option<String> {
     cli_updates::installed_of(&now, Some(&real))
 }
 
+/// A CLI before an update: its version, and for Grok which line it is
+/// (`engine::is_grok_2`: a 1.x or a Windows copy names no version in its files).
+struct CliBefore {
+    version: Option<String>,
+    grok_2: Option<bool>,
+}
+
+fn cli_before(app: &AppHandle, provider: Provider) -> CliBefore {
+    let version = cli_version_now(app, provider);
+    CliBefore { version, grok_2: grok_line_now(app, provider) }
+}
+
+fn grok_line_now(app: &AppHandle, provider: Provider) -> Option<bool> {
+    if provider != Provider::Grok {
+        return None;
+    }
+    let settings = app.state::<AppState>().store.lock().unwrap_or_else(|e| e.into_inner()).settings.clone();
+    engine::is_grok_2(&engine::resolve_binary(provider, &settings)?)
+}
+
 /// `before` = the version before the run: the done event names a version only
 /// when it changed (a run that found nothing new says "up to date", or, when
 /// automatic, nothing)
-fn finish_cli_update(app: &AppHandle, provider: Provider, before: Option<String>, res: Result<(), String>, auto: bool) {
+fn finish_cli_update(app: &AppHandle, provider: Provider, before: CliBefore, res: Result<(), String>, auto: bool) {
     // no network (a Mac just awake): one code the webview words itself, and an
     // automatic run stays quiet and tries again soon
     let res = res.map_err(|e| if cli_updates::offline_error(&e) { format!("{}\n{e}", cli_updates::OFFLINE) } else { e });
     // read again: a Homebrew or vendor update runs from a new version folder
-    let version = res.is_ok().then(|| cli_version_now(app, provider)).flatten().filter(|v| Some(v) != before.as_ref());
+    let version = res.is_ok().then(|| cli_version_now(app, provider)).flatten().filter(|v| Some(v) != before.version.as_ref());
+    // a new line of the CLI (the vendor's own updater may move there too): its
+    // accounts sign in again, which the window says
+    let sign_in = res.is_ok() && before.grok_2 == Some(false) && grok_line_now(app, provider) == Some(true);
     if let Err(e) = &res {
         dbg_log(&app.state::<AppState>().store, &format!("cli update {} failed: {}", provider.as_str(), e.lines().last().unwrap_or("")));
     }
@@ -5144,7 +5180,7 @@ fn finish_cli_update(app: &AppHandle, provider: Provider, before: Option<String>
         "cli-install",
         json!({
             "provider": provider.as_str(), "done": true, "ok": res.is_ok(), "error": res.err(),
-            "update": true, "auto": auto, "version": version,
+            "update": true, "auto": auto, "version": version, "sign_in": sign_in,
         }),
     );
 }
@@ -5205,7 +5241,7 @@ fn cli_auto_update_pass(app: &AppHandle) -> bool {
         if !cli_updates::auto_due(*p, &how, Some(&real)) {
             continue;
         }
-        let before = cli_version_now(app, *p);
+        let before = cli_before(app, *p);
         let in_use = || provider_running(&app.state::<AppState>(), *p);
         if let Some(res) = installer::update_once(app, *p, &how, true, in_use) {
             let no_network = res.as_ref().err().is_some_and(|e| cli_updates::offline_error(e));

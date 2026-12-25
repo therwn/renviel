@@ -85,7 +85,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   Windows paths); a space's "New session" / "own branch" items use it before
   the account last used there; with no folder account the Welcome card falls
   back to the most recently active session's account, else the only signed-in
-  one (`welcomeAccount`). Preselection only: an explicit pick
+  one (`welcomeAccount`). With nobody signed in it offers the signed-out
+  accounts first (`welcomeSignedOut`: those with chats, the last used first,
+  three at most, no custom endpoints). Preselection only: an explicit pick
   (`profilePicked`) wins, an account that is gone or has no `account_hint` is
   skipped silently, and the unticked "Use this account for new sessions in
   this folder" saves under `spaceOf(created session)` (worktrees file under

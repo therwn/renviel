@@ -3,7 +3,7 @@ import modelRs from "../src-tauri/src/model.rs?raw";
 import mainRs from "../src-tauri/src/main.rs?raw";
 import {
   cliChannel,
-  cliNotices,
+  cliNotices, cliStays,
   cliUpdateAction,
   cliUpdateLine,
   cliUpdateRefusal,
@@ -67,6 +67,26 @@ describe("CLI updates", () => {
     expect(cliNotices(later, true, first.seen).notify.map((r) => r.provider)).toEqual(["copilot"]);
     // the switch off: Renviel's own copies are told about too
     expect(cliNotices(rows, false, {}).notify.map((r) => r.provider)).toContain("codex");
+  });
+
+  it("offers a new line with a button of its own, says it once, and says to sign in again", () => {
+    const grok = row({ provider: "grok", method: "own", installed: "1.0.116", available: true, automatic: true, new_line: true });
+    expect(cliUpdateAction(grok)).toBe("cliup.newLine");
+    // the CLI's own update command works on: only the new line takes a click
+    const first = cliNotices([grok], true, {});
+    expect(first.notify.map((r) => r.provider)).toEqual(["grok"]);
+    expect(cliNotices([{ ...grok, installed: "1.0.117" }], true, first.seen).notify).toEqual([]);
+    expect(cliNotices([{ ...grok, installed: "2.0.25", new_line: false }], true, {}).notify).toEqual([]);
+    // a Windows copy names no version
+    expect(cliNotices([{ ...grok, installed: null }], true, {}).notify).toHaveLength(1);
+    // staying on it: its own update, unless that runs by itself
+    expect(cliStays(grok, false)).toBe(true);
+    expect(cliStays(grok, true)).toBe(false);
+    expect(cliStays({ ...grok, new_line: false }, false)).toBe(false);
+    // the maker's own updater may move there by itself: said then too
+    for (const auto of [false, true]) {
+      expect(updateToast({ provider: "grok", update: true, auto, done: true, ok: true, version: "2.0.25", sign_in: true }).key).toBe("cliup.toast.newLine");
+    }
   });
 
   it("words the backend's refusals", () => {

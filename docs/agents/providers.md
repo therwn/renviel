@@ -132,10 +132,19 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   two entries with one name couldn't be told apart. Lists that say what Renviel
   works with (the site, the README, the welcome) name only Grok Build since
   2026-12-25; the site's FAQ says that the older Cursor CLI works too. "xAI" stays where OpenCode
-  and Pi list the service under that name. The maker's merged CLI is grok 2.x,
-  behind `grok update --channel unified`.
+  and Pi list the service under that name. The maker's merged CLI is grok 2.x. In
+  anything a person reads it is only "Grok Build" or "the new version", never
+  "Grok Build 2" (2026-12-25).
 - **Grok 1 and Grok 2** (measured on 1.0.116 and 2.0.25, 2026-12-25; both
-  work, nothing is asked of the person). `engine::is_grok_2` tells them by the
+  work). Renviel installs 2.x since 2026-12-25 (`x.ai/cli/unified/install.sh` /
+  `.ps1`; the address without `unified` still installs 1.x). `grok update` of a
+  1.x stays on 1.x, so such a copy gets a button of its own (`cli_updates::new_line`,
+  `Method::NewLine`: the same installer over it) in Settings → Models and one
+  notice, never by itself, because every account signs in again; the end event's
+  `sign_in` makes the window say so, also when the maker's own updater moved it.
+  With automatic updates off the row keeps "Check and update" too (`cliStays`).
+  On Windows the script fails with exit code 0 under `irm | iex`, so
+  `installer::grok_installed` looks for `agent-host.exe` and gives its last lines. `engine::is_grok_2` tells them by the
   file the command leads to (`agent-host…` = 2; on Windows grok.exe the size of
   the `agent-host.exe` beside it), without running it.
   - Sign-in: both keep it in `$GROK_HOME/auth.json`, under different entries,
@@ -147,7 +156,8 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
     before the account's own sign-in, so they are stripped (`auth_env_vars`).
   - Stream (`grok_stream.rs`): tool names and results of its own, read into the
     rows the chat knows. 2 puts no numbers on its requests, so after a turn of
-    several requests the context's fill is unknown and the ring goes.
+    several requests the context's fill is unknown: the ring goes and the side
+    panel's Context names only the window.
   - An action that needs approval ends the turn with only the word
     `cancelled`; the chat says why and names YOLO (`NEEDS_APPROVAL`), or in
     YOLO the hook or rule that asked (`HOOK_NEEDS_APPROVAL`).
@@ -155,8 +165,11 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
     in Renviel keep theirs), unpacks about 360 MB once into `~/.grok/runtime`,
     starts slower, and builds a plan it made without asking. Going back to 1
     loses the turns made with 2.
-  - Not checked: a signed-in 2.x turn, Windows. Pictures didn't reach the
-    model on a custom endpoint.
+  - Checked with a real account on 2.0.25 (2026-12-25, macOS): sign-in, a
+    reading turn, going on in the same session, the approval stop, YOLO with an
+    edit, a command, Renviel's tools and a visual, stopping a running command.
+    Not checked: a signed-in turn on Windows. Pictures didn't reach the model on
+    a custom endpoint.
 - **OpenCode and Pi without a terminal** (`service_login.rs`): they hold other
   services' accounts, so a searchable list comes first (`service_login_list`),
   web sign-ins above, API keys below. OpenCode = its own `opencode serve` on

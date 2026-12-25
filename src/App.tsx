@@ -1031,6 +1031,8 @@ export default function App() {
         if (ev.done && ev.ok) {
           api.detectTools().then(setTools).catch(() => {});
           window.dispatchEvent(new CustomEvent("renviel:cli-installed", { detail: ev.provider }));
+          // the accounts read as signed out now
+          if (ev.sign_in) void refreshProfiles().catch(() => {});
         }
         return;
       }
@@ -1109,18 +1111,22 @@ export default function App() {
       for (const r of out.notify) {
         const name = providerName(r.provider);
         const newer = r.available && !!r.latest;
-        const title = newer
-          ? tt("cliup.notice.newer", { name, latest: r.latest ?? "" })
-          : tt("cliup.notice.old", { name, installed: r.installed ?? "" });
-        const description = newer
-          ? tt("cliup.notice.newerDesc", { installed: r.installed ?? "" })
-          : tt("cliup.notice.oldDesc", { tested: r.below_tested ?? "" });
+        const title = r.new_line
+          ? tt("cliup.notice.newLine", { name })
+          : newer
+            ? tt("cliup.notice.newer", { name, latest: r.latest ?? "" })
+            : tt("cliup.notice.old", { name, installed: r.installed ?? "" });
+        const description = r.new_line
+          ? tt("cliup.notice.newLineDesc")
+          : newer
+            ? tt("cliup.notice.newerDesc", { installed: r.installed ?? "" })
+            : tt("cliup.notice.oldDesc", { tested: r.below_tested ?? "" });
         const action =
-          r.runnable && r.available
+          r.new_line || (r.runnable && r.available)
             ? {
-                label: tt("cliup.update"),
+                label: tt(r.new_line ? "cliup.notice.newLineGo" : "cliup.update"),
                 onClick: () =>
-                  void api.updateCli(r.provider).catch((e) => {
+                  void api.updateCli(r.provider, !!r.new_line).catch((e) => {
                     const why = cliUpdateRefusal(String(e));
                     toast.error(tt(why ?? "cliup.toast.failed", { name }));
                   }),
@@ -4227,11 +4233,13 @@ export default function App() {
           ) : (
             <Welcome
               profiles={profiles}
+              sessions={sessions}
               defaultWorkdir={settings?.default_workdir}
               projects={settings?.projects}
               recentProfileId={recentProfileId}
               onCreate={createSession}
               onAddAccount={() => setSignIn({})}
+              onSignIn={loginProfile}
               onProfilesRefresh={setProfiles}
             />
           )}

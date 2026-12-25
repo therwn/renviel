@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { api, CliUpdate } from "../api";
 import { providerName } from "../providers";
 import { useInstallsRunning } from "@/lib/installs";
-import { cliChannel, cliUpdateAction, cliUpdateLine, cliUpdateRefusal } from "@/lib/cli-updates";
+import { cliChannel, cliStays, cliUpdateAction, cliUpdateLine, cliUpdateRefusal } from "@/lib/cli-updates";
 import { Button } from "@/components/ui/button";
 import { t } from "../i18n";
 import { Card, GroupTitle, Row, Switch } from "./SettingsParts";
@@ -50,8 +50,8 @@ export function CliUpdates({ lang, auto, onAuto }: { lang?: string; auto: boolea
     return () => window.removeEventListener("renviel:cli-installed", on);
   }, [load]);
 
-  const update = (r: CliUpdate) => {
-    api.updateCli(r.provider).catch((e) => {
+  const update = (r: CliUpdate, newLine = r.new_line) => {
+    api.updateCli(r.provider, newLine).catch((e) => {
       const name = providerName(r.provider);
       const why = cliUpdateRefusal(String(e));
       toast.error(why ? T(why, { name }) : T("cliup.toast.failed", { name }), {
@@ -101,6 +101,9 @@ export function CliUpdates({ lang, auto, onAuto }: { lang?: string; auto: boolea
                     {busy ? T("cliup.updating") : T(line.key, line.vars)}
                     {!busy && channel && ` · ${T(channel)}`}
                   </div>
+                  {!busy && r.new_line && (
+                    <div className="text-label text-muted-foreground">{T("cliup.newLineDesc", { name: providerName(r.provider) })}</div>
+                  )}
                   {!busy && r.below_tested && (
                     <div className="flex items-center gap-1 text-label text-warn">
                       <CircleAlert className="size-3.5 shrink-0" />
@@ -123,9 +126,16 @@ export function CliUpdates({ lang, auto, onAuto }: { lang?: string; auto: boolea
                   <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label={T("cliup.updating")} />
                 ) : (
                   action && (
-                    <Button size="sm" variant={r.latest && action !== "cliup.tryUpdate" ? "default" : "outline"} onClick={() => update(r)}>
-                      {T(action)}
-                    </Button>
+                    <div className="flex shrink-0 flex-col items-stretch gap-1.5">
+                      <Button size="sm" variant={(r.latest || r.new_line) && action !== "cliup.tryUpdate" ? "default" : "outline"} onClick={() => update(r)}>
+                        {T(action)}
+                      </Button>
+                      {cliStays(r, auto) && (
+                        <Button size="sm" variant="outline" onClick={() => update(r, false)}>
+                          {T("cliup.tryUpdate")}
+                        </Button>
+                      )}
+                    </div>
                   )
                 )}
               </div>

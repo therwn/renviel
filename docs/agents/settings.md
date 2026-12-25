@@ -5,7 +5,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
 - **Onboarding**: `Onboarding.tsx` — 4-step first-run tour (welcome →
   connect an account: the tiles of Add account (`ServiceTile`), each opening
   `SignInDialog` at its service, which installs the CLI too (2026-12-24; the
-  Welcome card has one button for the same window) →
+  Welcome card has one button for the same window, below one per signed-out
+  account with chats when nobody is signed in: `welcomeSignedOut`) →
   the person's projects → tips for ⌘K, /, @, switch, undo, second opinion).
   The first step also has Settings → Data's usage-counts words and switch
   (only when `build_info().built > 0`); `onDone` hands the choice over as

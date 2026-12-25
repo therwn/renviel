@@ -15,6 +15,11 @@
 //! | **brew** — a Homebrew formula or cask | the person | no | a notice + one click |
 //! | **none** — a Settings path override, an editor extension's copy, anything else | the person | no | nothing |
 //!
+//! A vendor's copy of an earlier line whose own command stays on that line
+//! (`new_line`: Grok Build 1.x) keeps its updates, and the list and one notice
+//! offer the current line with a button: the maker's installer runs over it.
+//! Never by itself, because the accounts have to sign in again.
+//!
 //! Versions are read from files, never by running the CLI: a package.json
 //! (npm), the version folder a vendor installer keeps (`…/claude/versions/2.1.289`),
 //! the Cellar / Caskroom folder (brew). The newest comes from the npm registry
@@ -61,6 +66,9 @@ pub enum Method {
     Own(PathBuf, &'static [&'static str]),
     /// the vendor's install script again
     Script,
+    /// the vendor's install script over a copy of its earlier line, on the
+    /// person's click only (`new_line`; never what `method` answers)
+    NewLine,
     /// the person's own global npm install: the package, the npm prefix, and
     /// whether this user can write there (else only the command is shown)
     NpmGlobal { pkg: &'static str, prefix: PathBuf, writable: bool },
@@ -76,7 +84,7 @@ impl Method {
         match self {
             Method::Npm(_) => "npm",
             Method::Own(..) => "own",
-            Method::Script => "script",
+            Method::Script | Method::NewLine => "script",
             Method::NpmGlobal { .. } => "npm-global",
             Method::Brew { .. } => "brew",
             Method::None => "none",
@@ -186,6 +194,14 @@ pub fn method_in(p: Provider, bin: &Path, real: &Path, script: Option<&Path>, pr
     Method::None
 }
 
+/// Whether `bin` is the vendor's copy of an earlier line that its own update
+/// command never leaves, so that going to the current one takes the person's
+/// click: the accounts have to sign in again. Grok Build 1.x (`grok update`
+/// stays on 1.x).
+pub fn new_line(p: Provider, how: &Method, bin: Option<&Path>) -> bool {
+    p == Provider::Grok && matches!(how, Method::Own(..)) && bin.and_then(crate::engine::is_grok_2) == Some(false)
+}
+
 /// where each vendor's native installer puts the CLI (installer.rs module doc)
 fn in_own_dir(p: Provider, bin: &Path, home: Option<&Path>) -> bool {
     let mut dirs: Vec<PathBuf> = Vec::new();
@@ -193,7 +209,7 @@ fn in_own_dir(p: Provider, bin: &Path, home: Option<&Path>) -> bool {
         match p {
             // claude.ai/install.sh and cursor.com/install: ~/.local/bin
             Provider::Claude | Provider::Cursor => dirs.push(h.join(".local")),
-            // x.ai/cli/install.sh: ~/.grok/bin
+            // x.ai/cli/unified/install.sh: ~/.grok/bin
             Provider::Grok => dirs.push(h.join(".grok")),
             _ => {}
         }
@@ -532,6 +548,9 @@ pub struct CliUpdate {
     pub command: Option<String>,
     /// the version Renviel was checked against, when `installed` is older
     pub below_tested: Option<&'static str>,
+    /// the vendor's current line can be installed over this earlier one
+    /// (`new_line`): a button of its own, never automatic
+    pub new_line: bool,
     /// being installed or updated right now
     pub busy: bool,
 }
@@ -552,7 +571,7 @@ pub fn installed_of(how: &Method, real: Option<&Path>) -> Option<String> {
         Method::Npm(pkg) => installed_version(&installer::cli_prefix(), pkg),
         Method::NpmGlobal { pkg, prefix, .. } => installed_version(prefix, pkg),
         Method::Brew { version, .. } => Some(version.clone()),
-        Method::Own(..) | Method::Script => real.and_then(version_from_path),
+        Method::Own(..) | Method::Script | Method::NewLine => real.and_then(version_from_path),
         Method::None => None,
     }
 }
@@ -593,6 +612,7 @@ pub fn status(p: Provider, bin: Option<&Path>, overridden: bool, force: bool) ->
         automatic: how.automatic() && !vendor_opted_out(p),
         runnable: how.runnable(),
         command: command_of(&how),
+        new_line: new_line(p, &how, bin),
         busy: installer::busy(p),
     }
 }
@@ -806,6 +826,23 @@ mod tests {
         // a Settings path override is never touched
         assert_eq!(method(Provider::Claude, Some(Path::new("/u/.local/bin/claude")), true), Method::None);
         assert_eq!(method(Provider::Codex, None, false), Method::None);
+    }
+
+    /// Grok Build 1.x by the vendor's installer is offered the current line; 2.x,
+    /// a copy Renviel doesn't update and every other CLI aren't.
+    #[test]
+    fn only_an_earlier_line_of_the_vendors_copy_can_move() {
+        let own = Method::Own(PathBuf::from("/u/.grok/bin/grok"), &["update"]);
+        let one = Path::new("/u/.grok/downloads/grok-1.0.116-macos-aarch64");
+        let two = Path::new("/u/.grok/downloads/agent-host-2.0.25-macos-aarch64");
+        assert!(new_line(Provider::Grok, &own, Some(one)));
+        assert!(!new_line(Provider::Grok, &own, Some(two)));
+        assert!(!new_line(Provider::Grok, &Method::None, Some(one)));
+        assert!(!new_line(Provider::Grok, &own, None));
+        assert!(!new_line(Provider::Claude, &own, Some(one)));
+        // never by itself: `method` doesn't answer it, and it isn't automatic
+        assert!(!Method::NewLine.automatic() && Method::NewLine.runnable());
+        assert!(!auto_due(Provider::Grok, &Method::NewLine, Some(one)));
     }
 
     #[test]

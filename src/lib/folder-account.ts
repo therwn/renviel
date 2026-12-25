@@ -86,3 +86,17 @@ export function welcomeAccount<P extends { id: string; account_hint?: string | n
   const ok = (id: string | null | undefined) => (id && signedIn.some((p) => p.id === id) ? id : null);
   return ok(folderId) ?? ok(recentId) ?? (signedIn.length === 1 ? signedIn[0].id : "");
 }
+
+/** The signed-out accounts Welcome offers to sign in again when no account is
+ *  signed in: those with chats (an account made and never used says nothing),
+ *  the most recently used first, three at most. A custom endpoint has no
+ *  sign-in of its own. */
+export function welcomeSignedOut<P extends { id: string; account_hint?: string | null; endpoint?: unknown }>(
+  profiles: readonly P[],
+  sessions: readonly { profile_id: string }[],
+  recentId: string | null | undefined
+): P[] {
+  const used = new Set(sessions.map((s) => s.profile_id));
+  const out = profiles.filter((p) => !p.account_hint && !p.endpoint && used.has(p.id));
+  return out.sort((a, b) => Number(b.id === recentId) - Number(a.id === recentId)).slice(0, 3);
+}
