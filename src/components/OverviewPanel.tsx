@@ -217,8 +217,8 @@ export function OverviewPanel({
   const outputs = files.filter((f) => f.status === "A");
   // the visuals its agents showed: a click brings the card into view
   const visuals = useMemo(() => sessionVisuals(session.messages), [session.messages]);
-  const showVisual = (v: { id: string; title: string }) =>
-    globalThis.dispatchEvent(new CustomEvent<ShowVisual>(SHOW_VISUAL_EVENT, { detail: { session: session.id, id: v.id, title: v.title } }));
+  const showVisual = (v: { id: string; title: string; owner: string }) =>
+    globalThis.dispatchEvent(new CustomEvent<ShowVisual>(SHOW_VISUAL_EVENT, { detail: { session: session.id, id: v.id, title: v.title, owner: v.owner } }));
   // the blocks' order: dragged live by a title (useLiveSort), kept per viewer;
   // New files shows only when there are some
   const [order, setOrder] = useState(() => readOrder(BLOCK_IDS));

@@ -2543,8 +2543,11 @@ fn grok_written_all() -> BTreeMap<String, GrokWritten> {
     std::fs::read_to_string(grok_written_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
-/// Keeps what `text`, the Grok config `path` is about to hold, has of Renviel's
-fn remember_grok_written(path: &Path, text: &str) {
+/// Keeps what `text`, the Grok config `path` is about to hold, has of Renviel's.
+/// `first`: a config without a record may get one that says nothing of it is
+/// Renviel's. Only the caller that knows Settings' servers can tell
+/// ([`grok_written_before`]); from another one it would settle too early.
+fn remember_grok_written(path: &Path, text: &str, first: bool) {
     let block = |begin: &str, end: &str| managed_block_body(text, begin, end).and_then(|b| b.parse::<toml::Table>().ok());
     let servers: BTreeMap<String, String> = block(MCP_TOML_BEGIN, MCP_TOML_END)
         .and_then(|t| Some(t.get("mcp_servers")?.as_table()?.iter().filter_map(|(n, t)| Some((n.clone(), grok_table_hash(t.as_table()?)?))).collect()))
@@ -2559,7 +2562,7 @@ fn remember_grok_written(path: &Path, text: &str) {
     rules.retain(|r| grok_tools_rule(r) || servers.keys().any(|n| *r == format!("MCPTool({n}__*)")));
     rules.extend(allow.iter().filter(|r| r.starts_with("MCPTool(")).cloned());
     let now = GrokWritten { servers, allow, rules };
-    if before == Some(&now) {
+    if before == Some(&now) || (before.is_none() && !first && now == GrokWritten::default()) {
         return;
     }
     // (an account that is gone takes its record with it)
@@ -2639,14 +2642,14 @@ fn read_grok_config(path: &Path, servers: &[(String, &Value)]) -> Option<String>
 
 /// [`write_managed_toml`] for a Grok config: what Renviel wrote is
 /// remembered, and a file Grok could read never becomes one it can't.
-fn write_grok_config(path: &Path, old: &str, kept: &str, had_blocks: bool, blocks: &[(&str, String, &str)]) -> bool {
+fn write_grok_config(path: &Path, old: &str, kept: &str, had_blocks: bool, blocks: &[(&str, String, &str)], first: bool) -> bool {
     let next = managed_toml(kept, had_blocks, blocks);
     let next = next.as_deref().unwrap_or(old);
     if next != old && next.parse::<toml::Table>().is_err() && old.parse::<toml::Table>().is_ok() {
         return false;
     }
     // (first, so that Grok saving the file right after finds it known)
-    remember_grok_written(path, next);
+    remember_grok_written(path, next, first);
     next == old || write_file_atomic(path, next).is_ok()
 }
 
@@ -2783,7 +2786,7 @@ fn sync_grok_config(path: &Path, servers: &Value) {
         let tools = tools_on && !toml_defines_path(&user, &["mcp_servers", crate::renviel_tools::SERVER]);
         blocks.push((GROK_PERM_BEGIN, grok_allow_list(path, &written, tools), GROK_PERM_END));
     }
-    write_grok_config(path, &old, &kept, had_blocks, &blocks);
+    write_grok_config(path, &old, &kept, had_blocks, &blocks, true);
 }
 
 /// Renviel's `[permission]` block for the account whose config is `path`: the
@@ -2831,7 +2834,7 @@ fn write_grok_tools(path: &Path, old: &str, table: Option<String>) -> bool {
     if let Some(t) = table {
         blocks.push((TOOLS_TOML_BEGIN, t, TOOLS_TOML_END));
     }
-    write_grok_config(path, old, &kept, had, &blocks)
+    write_grok_config(path, old, &kept, had, &blocks, false)
 }
 
 /// Whether a server of the project `workdir` is in would stand in for
@@ -3859,34 +3862,27 @@ fn mcp_row_name(server: &str, tool: &str) -> String {
 /// rule forbids says "The user has specified a rule…" instead, and the model
 /// goes on.
 #[derive(Default)]
-pub struct OpencodeRefusal {
-    /// the failed call's row, between its two events
-    call: Option<(String, String)>,
-    step: Option<String>,
-}
+pub struct OpencodeRefusal(Option<String>);
 
 impl OpencodeRefusal {
-    /// every event of the turn, in order
-    pub fn see(&mut self, ev: &StreamEvent) {
-        match ev {
-            StreamEvent::ToolStart { id, name, detail, .. } => {
-                // the row holds the call's whole input: the line says the one part that matters
-                let input: Value = serde_json::from_str(detail).unwrap_or_default();
-                let what = ["command", "filePath", "path", "url", "pattern", "query"].iter().find_map(|k| input.get(k)?.as_str());
-                let line = match one_line(what.unwrap_or_default(), 240) {
-                    what if what.is_empty() => name.clone(),
-                    what if name == "bash" => format!("$ {what}"),
-                    what => format!("{name} · {what}"),
-                };
-                self.call = Some((id.clone(), line));
+    /// every line of the turn, in order (the line, not its events: a row keeps
+    /// only the start of a long input)
+    pub fn see(&mut self, line: &str) {
+        let v: Value = serde_json::from_str(line).unwrap_or_default();
+        let s = |p: &str| v.pointer(p).and_then(|x| x.as_str());
+        match s("/type") {
+            Some("tool_use") if self.0.is_none() && s("/part/state/error").is_some_and(|e| e.starts_with("The user rejected permission to use this specific tool call")) => {
+                let tool = s("/part/tool").unwrap_or("tool");
+                let what = ["command", "filePath", "path", "url", "pattern", "query"].iter().find_map(|k| s(&format!("/part/state/input/{k}")));
+                self.0 = Some(match one_line(what.unwrap_or_default(), 240) {
+                    what if what.is_empty() => tool.to_string(),
+                    what if tool == "bash" => format!("$ {what}"),
+                    what => format!("{tool} · {what}"),
+                });
             }
-            StreamEvent::ToolEnd { id, ok: false, output: Some(o), .. }
-                if self.step.is_none() && o.starts_with("The user rejected permission to use this specific tool call") =>
-            {
-                self.step = self.call.take().filter(|(call, _)| call == id).map(|(_, line)| line);
-            }
-            // it went on after all (its `continue_loop_on_deny`)
-            StreamEvent::Text { .. } => self.step = None,
+            // it went on after all (its `continue_loop_on_deny`): a new step. A
+            // text alone may be the one before the call, printed after it
+            Some("step_start") => self.0 = None,
             _ => {}
         }
     }
@@ -3895,7 +3891,7 @@ impl OpencodeRefusal {
     /// `src/lib/turn-error.ts` shows it in the UI's language.
     pub fn message(self, read_only: bool) -> Option<String> {
         let what = if read_only { "Plan mode only reads." } else { "Choose Auto-approve as its mode to allow such steps." };
-        self.step.map(|step| format!("OpenCode stopped at a step that needs approval. It can't ask in Renviel. {what}\n{step}"))
+        self.0.map(|step| format!("OpenCode stopped at a step that needs approval. It can't ask in Renviel. {what}\n{step}"))
     }
 }
 
@@ -7330,6 +7326,18 @@ mod tests {
         lost(rewritten);
         remove_tools_entry(Provider::Grok, &root);
         assert!(!text().contains("renviel__") && !text().contains("/tools") && text().contains("MCPTool(docs__*)"), "{}", text());
+        // a build that kept no record left it so, and the account's own Grok
+        // opens before the first turn: the next one still knows its part
+        let _ = std::fs::remove_file(&path);
+        remember_grok_written(&root.join("gone.toml"), "", true);
+        assert!(!grok_written_all().contains_key(&*path.to_string_lossy()));
+        std::fs::write(&path, "[mcp_servers.docs]\ncommand = \"/bin/echo\"\nargs = [\"a b\", \"c\"]\n\n[mcp_servers.docs.env]\nK = 'v\"q'\n\n[permission]\nallow = [\"WebSearch\", \"WebFetch\", \"MCPTool(docs__*)\"]\n").unwrap();
+        drop(crate::renviel_tools::hold_grok_rule_now("p-grok-marks", root.clone(), repo.clone()).expect("held"));
+        sync_grok_config(&path, &docs);
+        assert!(text().contains(MCP_TOML_BEGIN), "{}", text());
+        sync_grok_config(&path, &json!({}));
+        assert!(!text().contains("docs"), "{}", text());
+        lost(rewritten);
         // lost while none does, and the account's own Grok opens in the project
         let docs_only = "[mcp_servers.docs]\ncommand = \"/bin/echo\"\nargs = [\"a b\", \"c\"]\n\n[mcp_servers.docs.env]\nK = 'v\"q'\n\n[permission]\nallow = [\"WebSearch\", \"WebFetch\", \"MCPTool(docs__*)\"]\n";
         std::fs::write(&path, docs_only).unwrap();
@@ -10101,9 +10109,10 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
         let fine = call(r#"{"status":"completed","input":{"command":"cat a"},"output":"The user rejected permission to use this specific tool call."}"#);
         let said = r#"{"type":"text","sessionID":"ses_1","part":{"type":"text","text":"done"}}"#;
         let end = r#"{"type":"step_finish","sessionID":"ses_1","part":{"type":"step-finish","reason":"tool-calls"}}"#;
+        let start = r#"{"type":"step_start","sessionID":"ses_1","part":{"type":"step-start"}}"#;
         let message = |lines: &[&str], read_only: bool| {
             let mut r = OpencodeRefusal::default();
-            lines.iter().flat_map(|l| ev(Provider::OpenCode, l)).for_each(|e| r.see(&e));
+            lines.iter().for_each(|l| r.see(l));
             r.message(read_only)
         };
         // the row is a failed one, with what the CLI said
@@ -10118,12 +10127,17 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
         assert!(m.contains("Auto-approve") && m.ends_with("\n$ touch /tmp/x"), "{m}");
         let read = r#"{"type":"tool_use","sessionID":"ses_1","part":{"type":"tool","tool":"read","callID":"call_2","state":{"status":"error","input":{"filePath":"/etc/hosts"},"error":"The user rejected permission to use this specific tool call."}}}"#;
         assert!(message(&[read, end], false).unwrap().ends_with("\nread · /etc/hosts"));
+        // a file with a long text: its path all the same
+        let write = format!(r#"{{"type":"tool_use","sessionID":"ses_1","part":{{"type":"tool","tool":"write","callID":"call_3","state":{{"status":"error","input":{{"content":"{}","filePath":"/tmp/İş.md"}},"error":"The user rejected permission to use this specific tool call."}}}}}}"#, "x".repeat(900));
+        assert!(message(&[&write, end], false).unwrap().ends_with("\nwrite · /tmp/İş.md"));
         // the first of several
         assert!(message(&[&refused, read, end], false).unwrap().ends_with("\n$ touch /tmp/x"));
         let m = message(&[said, &refused, end], true).unwrap();
         assert!(m.contains("Plan mode") && !m.contains("Auto-approve"), "{m}");
+        // what the model wrote before the call can come after it
+        assert!(message(&[start, &refused, said, end], false).is_some());
         // it went on, an ordinary error, a rule of the person's, a step that worked
-        for lines in [vec![refused.as_str(), end, said], vec![&missing, end], vec![&forbidden, end], vec![&fine, end]] {
+        for lines in [vec![start, refused.as_str(), end, start, said], vec![&missing, end], vec![&forbidden, end], vec![&fine, end]] {
             assert_eq!(message(&lines, false), None, "{lines:?}");
         }
     }
@@ -10158,7 +10172,7 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
             let cfg_path = home.join(cfg_file);
             std::fs::create_dir_all(cfg_path.parent().unwrap()).unwrap();
             std::fs::write(&cfg_path, &cfg).unwrap();
-            let run = |perm: &str, prompt: &str, resume: Option<&str>| -> Vec<StreamEvent> {
+            let raw = |perm: &str, prompt: &str, resume: Option<&str>| -> String {
                 let (w, r) = (work.clone(), resume.map(String::from));
                 let mut cmd = turn_cmd_with(Path::new(&bin), provider, &home, prompt, perm, &move |s| {
                     s.workdir = w.clone();
@@ -10170,8 +10184,9 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
                     .block_on(async { tokio::time::timeout(std::time::Duration::from_secs(90), cmd.stdin(std::process::Stdio::null()).output()).await })
                     .expect("the turn finished in time")
                     .expect("the CLI started");
-                String::from_utf8_lossy(&out.stdout).lines().flat_map(|l| ev(provider, l)).collect()
+                String::from_utf8_lossy(&out.stdout).into_owned()
             };
+            let run = |perm: &str, prompt: &str, resume: Option<&str>| -> Vec<StreamEvent> { raw(perm, prompt, resume).lines().flat_map(|l| ev(provider, l)).collect() };
             let name = format!("{provider:?}");
             // allowed: a bash tool call that touches a file, then the answer
             let first = run("auto", "go RUN:[touch YOLO.txt]", None);
@@ -10193,12 +10208,12 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
             assert!(again.iter().any(|e| matches!(e, StreamEvent::SessionStarted { cli_session_id } if *cli_session_id == id)), "{name}: resumed: {again:?}");
             // Ask: a step outside the folder is refused, and the turn says why
             let outside = root.join("OUTSIDE.txt");
-            let ask = run("default", &format!("go RUN:[touch {}]", outside.display()), None);
+            let ask = raw("default", &format!("go SAY:[On it.] RUN:[touch {}]", outside.display()), None);
             let mut refusal = OpencodeRefusal::default();
-            ask.iter().for_each(|e| refusal.see(e));
+            ask.lines().for_each(|l| refusal.see(l));
             let why = refusal.message(false);
             println!("{name}: {why:?}");
-            assert!(why.is_some_and(|w| w.contains("OUTSIDE.txt")) && !outside.exists(), "{name}: the refused step is named: {ask:?}");
+            assert!(why.is_some_and(|w| w.contains("OUTSIDE.txt")) && !outside.exists(), "{name}: the refused step is named: {ask}");
             // plan: the shell is off, so the same request cannot write
             let plan = run("plan", "go RUN:[touch PLAN.txt]", None);
             assert!(plan.iter().any(|e| matches!(e, StreamEvent::Text { .. })), "{name}: a plan run still answers: {plan:?}");

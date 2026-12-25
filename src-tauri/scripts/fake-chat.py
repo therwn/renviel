@@ -73,6 +73,10 @@ class H(BaseHTTPRequestHandler):
                 c = m.get("content")
                 last_user = c if isinstance(c, str) else " ".join(p.get("text", "") for p in c or [] if isinstance(p, dict))
                 break
+        # SAY:[<text>] = what the model writes before its tool call
+        say = re.search(r"SAY:\[([^\]]*)\]", last_user)
+        if say and not has_tool_result:
+            w(chunk({"content": say.group(1)}))
         want = re.search(r"CALL:\[([^|\]]*)\|([^\]]*)\]", last_user)
         if want and not has_tool_result:
             # the tool the prompt names, by its whole name or the end of it

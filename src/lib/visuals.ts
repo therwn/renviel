@@ -23,16 +23,16 @@ export function isVisualRow(kind: string, text: string): boolean {
 
 /** the visuals a session's agents showed, newest first, each once (the
  *  Visuals block in the session's column) */
-export function sessionVisuals(messages: readonly { role: string; kind?: string; text: string; tool?: { output?: string | null } | null }[]): { id: string; title: string }[] {
+export function sessionVisuals(messages: readonly { role: string; kind?: string; text: string; tool?: { output?: string | null } | null }[]): { id: string; title: string; owner: string }[] {
   const seen = new Set<string>();
-  const out: { id: string; title: string }[] = [];
+  const out: { id: string; title: string; owner: string }[] = [];
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
     if (m.role !== "tool" || !isVisualRow(m.kind ?? "", m.text)) continue;
     const ref = visualRef(m.tool?.output);
     if (!ref || seen.has(ref.id)) continue;
     seen.add(ref.id);
-    out.push({ id: ref.id, title: ref.title || visualTitle(m.text) });
+    out.push({ id: ref.id, title: ref.title || visualTitle(m.text), owner: ref.session });
   }
   return out;
 }
@@ -44,6 +44,8 @@ export interface ShowVisual {
   session: string;
   id: string;
   title: string;
+  /** the session that keeps it: another one in a fork */
+  owner: string;
 }
 
 /** the title the agent gave it (the call's input is JSON), else "" */

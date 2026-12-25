@@ -8122,7 +8122,12 @@ async fn run_attempt(
                 }
                 let evs = match driver.as_mut() {
                     Some(d) => d.on_line(&line),
-                    None => engine::parse_event(provider, &line),
+                    None => {
+                        if provider == Provider::OpenCode {
+                            opencode_refused.see(&line);
+                        }
+                        engine::parse_event(provider, &line)
+                    }
                 };
                 let evs = if provider == Provider::Claude { claude_tools.on_line(&line, evs) } else { evs };
                 let evs = claude_steer::with_steering(steering.as_ref(), &line, evs);
@@ -8208,9 +8213,6 @@ async fn run_attempt(
                         *seen = (*seen).max(n);
                     }
                     _ => {}
-                }
-                if provider == Provider::OpenCode {
-                    opencode_refused.see(&ev);
                 }
                 match ev {
                     StreamEvent::Usage { id, input, output, cached, turn } => {

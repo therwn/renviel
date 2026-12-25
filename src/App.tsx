@@ -588,7 +588,7 @@ export default function App() {
   const [visualCode, setVisualCode] = useState<VisualCodeRef | null>(null);
   const showVisualCode = useCallback(
     (v: VisualCodeRef | null) => {
-      setVisualCode(v);
+      setVisualCode(v && { ...v, shownIn: activeRef.current?.id });
       setLayout((l) => (v ? showPanel(l, "code") : closePanel(l, "code")));
     },
     [setLayout]
@@ -949,7 +949,7 @@ export default function App() {
   // the browser tab exists only while it has a page; the Files tab steps
   // aside while the editor shows its own explorer (lib/editor-explorer.ts)
   // (and the Code tab only while the session on screen has its visual open there)
-  const codeHere = !!visualCode && visualCode.session === active?.id;
+  const codeHere = !!visualCode && visualCode.shownIn === active?.id;
   const hidePanels = useMemo<PanelId[]>(
     () => [...(browserUrl ? [] : (["browser"] as PanelId[])), ...(codeHere ? [] : (["code"] as PanelId[])), ...hiddenByView(editorShown)],
     [browserUrl, codeHere, editorShown]

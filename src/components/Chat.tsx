@@ -87,6 +87,7 @@ import { parseClaudeUsage } from "@/lib/claude-usage";
 import { UsageMeters } from "./UsageReply";
 import { ImageGenCard } from "./ImageGenCard";
 import { VisualCard, VisualPending } from "./VisualCard";
+import { VisualCodeContext } from "@/lib/visual-code";
 import { SHOW_VISUAL_EVENT, asksForVisual, isVisualRow, visualRef, visualTitle, type ShowVisual } from "@/lib/visuals";
 import { runModel, shownModel, useConfiguredModel, useModelsVersion, watchModels } from "@/lib/models";
 import { AccountModelPicker } from "./AccountModelPicker";
@@ -3170,7 +3171,7 @@ export default function Chat(props: Props) {
   // `agent`: the suggestion agent presenting it (lib/agents.ts)
   // an html/svg code block shown here: kept as a visual of this session
   // and drawn in a visual's sandboxed frame, whichever provider wrote it
-  const [blockVisual, setBlockVisual] = useState<{ id: string; chart: boolean; title?: string } | null>(null);
+  const [blockVisual, setBlockVisual] = useState<{ id: string; chart: boolean; title?: string; owner?: string } | null>(null);
   // the dialog draws the last one while it fades out (lib/use-last.ts)
   const shownVisual = useLast(blockVisual);
   // the session's column asks for one of its visuals: its card,
@@ -3180,7 +3181,7 @@ export default function Chat(props: Props) {
       const v = (e as CustomEvent<ShowVisual>).detail;
       if (!v || v.session !== session.id) return;
       const card = document.querySelector<HTMLElement>(`[data-visual-id="${CSS.escape(v.id)}"]`);
-      if (!card) return setBlockVisual({ id: v.id, chart: false, title: v.title });
+      if (!card) return setBlockVisual({ id: v.id, chart: false, title: v.title, owner: v.owner });
       card.scrollIntoView({ block: "center", behavior: "smooth" });
       card.dataset.flash = "";
       setTimeout(() => delete card.dataset.flash, 1600);
@@ -4831,7 +4832,10 @@ export default function Chat(props: Props) {
           <DialogContent className="max-w-3xl">
             <DialogTitle>{shownVisual?.title ? t("visual.inChat") : t(shownVisual?.chart ? "chat.tool.chart" : "code.showHere")}</DialogTitle>
             {shownVisual && (
-              <VisualCard session={session.id} id={shownVisual.id} title={shownVisual.title ?? t(shownVisual.chart ? "chat.tool.chartTitle" : "code.blockVisual")} onOpenLink={props.onOpenLink} />
+              // (the Code panel would open behind this dialog)
+              <VisualCodeContext.Provider value={null}>
+                <VisualCard session={shownVisual.owner ?? session.id} id={shownVisual.id} title={shownVisual.title ?? t(shownVisual.chart ? "chat.tool.chartTitle" : "code.blockVisual")} onOpenLink={props.onOpenLink} />
+              </VisualCodeContext.Provider>
             )}
           </DialogContent>
         </Dialog>

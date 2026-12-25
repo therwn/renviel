@@ -26,16 +26,16 @@ describe("the Visuals block", () => {
       { role: "tool", kind: "mcp__renviel__show_visual", text: "{}", tool: null },
     ];
     expect(sessionVisuals(msgs)).toEqual([
-      { id: "c3", title: "from input" },
-      { id: "a1", title: "Rates" },
-      { id: "b2", title: "Map" },
+      { id: "c3", title: "from input", owner: "s1" },
+      { id: "a1", title: "Rates", owner: "s1" },
+      { id: "b2", title: "Map", owner: "s1" },
     ]);
   });
 
   it("brings the card into view, else opens it in the chat's dialog", () => {
     expect(panelSrc).toContain("visuals: visuals.length > 0,");
     expect(chatSrc).toContain("[data-visual-id=");
-    expect(chatSrc).toContain("setBlockVisual({ id: v.id, chart: false, title: v.title })");
+    expect(chatSrc).toContain("setBlockVisual({ id: v.id, chart: false, title: v.title, owner: v.owner })");
     expect(cardSrc).toContain("data-visual-id={id}");
   });
 });

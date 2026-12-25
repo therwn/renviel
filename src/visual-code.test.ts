@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { codeKind, sameVisual } from "./lib/visual-code";
 import { DEFAULT_LAYOUT, isVisible, normalizeLayout, PANELS, showPanel } from "./lib/layout";
 import app from "./App.tsx?raw";
+import chat from "./components/Chat.tsx?raw";
 import card from "./components/VisualCard.tsx?raw";
 import view from "./components/VisualCode.tsx?raw";
 import main from "../src-tauri/src/main.rs?raw";
@@ -33,8 +34,11 @@ describe("a visual's code", () => {
     const old = normalizeLayout({ ...DEFAULT_LAYOUT, slot, order: PANELS.filter((p) => p !== "code") });
     expect(old.slot.code).toBe("right");
     expect(old.order).toContain("code");
-    // only beside the session that drew it
-    expect(app).toContain("visualCode.session === active?.id");
+    // only beside the session it was opened in, which a fork's visuals don't name
+    expect(app).toContain("visualCode.shownIn === active?.id");
+    expect(app).toContain("setVisualCode(v && { ...v, shownIn: activeRef.current?.id });");
+    // over a dialog's own visual the panel couldn't be reached: under the visual there
+    expect(chat).toMatch(/<VisualCodeContext\.Provider value=\{null\}>\s*<VisualCard session=\{shownVisual\.owner \?\? session\.id\}/);
   });
 
   it("is text in the app's document, never markup", () => {

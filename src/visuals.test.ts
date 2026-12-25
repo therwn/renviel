@@ -34,7 +34,7 @@ describe("visuals", () => {
       ["mcp_tool_call", "renviel/show_visual"],
     ]) {
       expect(isVisualRow(kind, text)).toBe(true);
-      expect(sessionVisuals([{ role: "tool", kind, text, tool: { output: out } }])).toEqual([{ id: "v1", title: "Sales" }]);
+      expect(sessionVisuals([{ role: "tool", kind, text, tool: { output: out } }])).toEqual([{ id: "v1", title: "Sales", owner: "s-1" }]);
     }
     expect(isVisualRow("mcp_tool_call", "docs/show_visual_list")).toBe(false);
     expect(isVisualRow("mcp_tool_call", "renviel/update_visual")).toBe(false);

@@ -64,9 +64,10 @@ const MAX_ALL: u64 = 16 * 1024 * 1024;
 fn is_repository(dir: &Path) -> bool {
     let git = dir.join(".git");
     let text = |f: PathBuf| read_file(&f).ok().flatten().unwrap_or_default();
-    // `worktree = <folder>` of a git config
+    // `worktree = <folder>` of a git config (lowercased as ASCII: the places of
+    // the original's bytes stay, which `İ` in lower case would move)
     let worktree = |config: &str| {
-        let value = |l: &str| Some(l[l.to_lowercase().find("worktree")? + 8..].trim_start().strip_prefix('=')?.trim().trim_matches('"').to_string());
+        let value = |l: &str| Some(l[l.to_ascii_lowercase().find("worktree")? + 8..].trim_start().strip_prefix('=')?.trim().trim_matches('"').to_string());
         config.lines().find_map(value)
     };
     let same = |a: PathBuf, b: &Path| std::fs::canonicalize(a).ok().is_some_and(|a| std::fs::canonicalize(b).ok() == Some(a));
@@ -637,6 +638,17 @@ mod tests {
             std::os::unix::fs::symlink("../.git", linked.join(".git")).unwrap();
             assert!(ProjectServers::read_with(&linked, None).meets("renviel"), "a link to the parent's");
         }
+    }
+
+    #[test]
+    fn a_branch_named_after_a_worktree_is_no_worktree() {
+        let (_t, r) = repo("turkish");
+        for line in ["merge = refs/heads/İş-worktree", "url = /Users/demo/İşler/worktree", "İİİ worktree", "WORKTREE"] {
+            put(r.join(".git/config"), &format!("[branch \"x\"]\n\t{line}\n"));
+            assert!(is_repository(&r), "{line}");
+        }
+        put(r.join(".git/config"), "[core]\n\tWorkTree = ../İş\n");
+        assert!(!is_repository(&r));
     }
 
     /// what a project only mentions isn't a server of its own
