@@ -1,6 +1,6 @@
 [package]
 name = "renviel"
-version = "0.0.72"
+version = "0.0.73"
 description = "A desktop app for the coding CLIs you already use, with separate accounts and handoff between providers"
 edition = "2021"
 license = "Apache-2.0"
