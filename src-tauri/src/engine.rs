@@ -610,6 +610,10 @@ struct Efforts {
     /// providers whose levels were seeded without a listing (`known_model_efforts`)
     /// or came from one
     seeded: std::collections::HashSet<Provider>,
+    /// each account's own list (profile id): the same model id can take other
+    /// levels on another plan, and the picker reads several accounts' lists
+    /// one after the other. Empty = this account listed nothing yet
+    accounts: std::collections::HashMap<String, EffortMap>,
 }
 static MODEL_EFFORTS: std::sync::Mutex<Option<Efforts>> = std::sync::Mutex::new(None);
 
@@ -619,6 +623,38 @@ pub fn remember_model_efforts(provider: Provider, models: &[crate::model::ModelI
     let e = map.get_or_insert_with(Default::default);
     e.seeded.insert(provider);
     fill_efforts(&mut e.levels, provider, models, true, true);
+}
+
+/// `remember_model_efforts` for a listing `profile_id`'s own CLI answered: its
+/// turns are checked against this one, whichever account is listed after it.
+pub fn remember_account_efforts(provider: Provider, profile_id: &str, models: &[crate::model::ModelInfo]) {
+    remember_model_efforts(provider, models);
+    if models.is_empty() {
+        return;
+    }
+    let mut own = EffortMap::new();
+    fill_efforts(&mut own, provider, models, true, true);
+    let mut map = MODEL_EFFORTS.lock().unwrap_or_else(|e| e.into_inner());
+    map.get_or_insert_with(Default::default).accounts.insert(profile_id.to_string(), own);
+}
+
+/// The levels `model` takes on this account: its own listing of this run,
+/// else the last one kept for it (read once), else what is known of the
+/// provider (`known_model_efforts`: a typed model, an account never listed).
+fn known_account_efforts(profile: &Profile, model: &str, settings: &Settings) -> Option<Vec<String>> {
+    let key = (profile.provider, model.to_string());
+    let own = |map: &Option<Efforts>| map.as_ref().and_then(|e| e.accounts.get(&profile.id)).map(|m| m.get(&key).cloned());
+    let mut found = own(&MODEL_EFFORTS.lock().unwrap_or_else(|e| e.into_inner()));
+    if found.is_none() {
+        // (read outside the lock; a listing that lands meanwhile wins)
+        let kept = crate::catalog::last(profile, settings);
+        let mut seed = EffortMap::new();
+        fill_efforts(&mut seed, profile.provider, &kept, true, true);
+        let mut map = MODEL_EFFORTS.lock().unwrap_or_else(|e| e.into_inner());
+        map.get_or_insert_with(Default::default).accounts.entry(profile.id.clone()).or_insert(seed);
+        found = own(&map);
+    }
+    found.flatten().or_else(|| known_model_efforts(profile.provider, model, settings))
 }
 
 /// `models`' levels into `map`. `listed`: the CLI printed the list itself,
@@ -686,16 +722,18 @@ fn known_model_efforts(provider: Provider, model: &str, settings: &Settings) -> 
 /// this provider-level form is what the tests pin.
 #[cfg(test)]
 pub fn applied_effort(provider: Provider, session: &Session, settings: &Settings) -> Option<String> {
-    effort_for_model(provider, session, settings, requested_model(provider, session, settings))
+    // no model picked: the CLI's default model's levels (see remember_model_efforts)
+    let model = requested_model(provider, session, settings).unwrap_or_default();
+    effort_for_model(provider, session, settings, || known_model_efforts(provider, &model, settings))
 }
 
-/// `applied_effort` checked against `model`, the one the turn really asks for.
-fn effort_for_model(provider: Provider, session: &Session, settings: &Settings, model: Option<String>) -> Option<String> {
+/// `applied_effort` checked against `levels`, those of the model the turn
+/// really asks for.
+fn effort_for_model(provider: Provider, session: &Session, settings: &Settings, levels: impl FnOnce() -> Option<Vec<String>>) -> Option<String> {
     if !takes_effort(provider) {
         return None;
     }
-    // no model picked: the CLI's default model's levels (see remember_model_efforts)
-    let levels = known_model_efforts(provider, &model.unwrap_or_default(), settings);
+    let levels = levels();
     // Claude's thinking off is Renviel's own level (model.rs THINKING_OFF),
     // valid only where the model's listing holds it: for a model whose levels
     // are unknown (typed, saved from an older list) it never passes unchecked,
@@ -714,7 +752,9 @@ pub fn applied_effort_for(profile: &Profile, session: &Session, settings: &Setti
     if profile.endpoint.is_some() {
         return None;
     }
-    effort_for_model(profile.provider, session, settings, model_for_profile(profile, session, settings))
+    effort_for_model(profile.provider, session, settings, || {
+        known_account_efforts(profile, &model_for_profile(profile, session, settings).unwrap_or_default(), settings)
+    })
 }
 
 /// `chosen` if the model offers it, else `default` if it does — `levels`
@@ -10269,6 +10309,42 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
         remember_model_efforts(Provider::Pi, &[models("a", &["low", "high"]), marked]);
         pi.efforts.insert("pi".into(), "max".into());
         assert_eq!(applied_effort(Provider::Pi, &fresh, &pi), s("max"), "the CLI's default model takes it");
+    }
+
+    /// Two accounts of one provider can list the same model id with other
+    /// levels (a free plan's single level beside a paid plan's four): each
+    /// account's turns keep its own, whichever was listed last.
+    #[test]
+    fn effort_levels_stay_with_the_account_that_listed_them() {
+        let m = |efforts: &[&str]| crate::model::ModelInfo {
+            slug: "effort-test-shared".into(),
+            display_name: "x".into(),
+            description: String::new(),
+            efforts: efforts.iter().map(|e| e.to_string()).collect(),
+            default_effort: None,
+            context_window: None,
+            max_context_window: None,
+            cli_default: true,
+        };
+        let (_, mut paid, settings) = mcp_fixture(Provider::Grok, Path::new("/tmp/renviel-test-home"), None);
+        paid.id = "effort-test-paid".into();
+        let mut free = paid.clone();
+        free.id = "effort-test-free".into();
+        let mut never = paid.clone();
+        never.id = "effort-test-never-listed".into();
+        let mut session = test_session();
+        session.model = Some("effort-test-shared".into());
+        session.effort = Some("high".into());
+        remember_account_efforts(Provider::Grok, &paid.id, &[m(&["low", "high"])]);
+        remember_account_efforts(Provider::Grok, &free.id, &[m(&[])]);
+        // an empty answer (a listing that failed) takes nothing away
+        remember_account_efforts(Provider::Grok, &paid.id, &[]);
+        assert_eq!(applied_effort_for(&paid, &session, &settings).as_deref(), Some("high"));
+        assert_eq!(applied_effort_for(&free, &session, &settings), None);
+        assert_eq!(applied_effort_for(&never, &session, &settings), None, "the provider's last list");
+        remember_account_efforts(Provider::Grok, &paid.id, &[m(&["low", "high"])]);
+        assert_eq!(applied_effort_for(&free, &session, &settings), None, "nor the other way round");
+        assert!(args_of(&build_command(Path::new("/bin/true"), &paid, &session, &settings, "go", &[])).contains(&"high".to_string()));
     }
 
     /// What a turn knows before any listing (catalog::known_offline): a list

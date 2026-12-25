@@ -6090,7 +6090,10 @@ fn list_models(provider: Provider, profile_id: Option<String>, state: State<AppS
     }
     let models = catalog::list(provider, profile.as_ref(), &settings);
     // turns check a default effort against the model's own levels
-    engine::remember_model_efforts(provider, &models);
+    match &profile {
+        Some(p) => engine::remember_account_efforts(provider, &p.id, &models),
+        None => engine::remember_model_efforts(provider, &models),
+    }
     Ok(models)
 }
 
