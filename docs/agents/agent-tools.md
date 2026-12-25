@@ -103,45 +103,45 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   `--approve-mcps`; **Grok** a managed block `# >>> renviel agent tools`
   with `[mcp_servers."renviel"] url, bearer_token_env_var =
   "RENVIEL_TOOLS_TOKEN"` (grok's `GROK_CONFIG` overlay can't set
-  `mcp_servers`: allowlisted keys only), approved by `MCPTool(renviel__*)` at
-  the end of the `allow` list in the approvals block `sync_grok_config` keeps
-  (not `--allow`: an older CLI without the flag would fail every turn; not
-  when the person's own part of the file names a `renviel` server, nor at all
-  when they define `[permission]` themselves, so then an Ask turn's call is
-  refused). The rule is there only while the tools block is
-  (`engine::write_grok_tools`: `put_tools_entry` / `remove_tools_entry` switch
-  block and rule in one write, `sync_grok_config` keeps the rule only beside
-  the block, and the sweep takes out a rule an earlier build left standing):
-  grok 1.0.104's bundled docs say a project's `[mcp_servers]` override the
-  account's (`.grok/config.toml` in the working folder, then at the
-  repository's root, then `$GROK_HOME`), and Renviel leaves Grok's project
-  trust to Grok, so a standing rule would approve a trusted project's own
-  `renviel` server in Ask mode and hand it the turn's token if it named the
-  variable. For the same reason a Grok turn whose
-  working folder, or a folder above it up to the repository's root (all the
-  way up outside a repository), has a `.grok/config.toml` naming a `renviel`
-  server gets no tools (`engine::grok_project_names_tools`, checked in
-  `attach_for`; `reaches` doesn't look, so `preview_handoff`'s pointer line
-  can still name them there). That check reads the project file with a TOML
-  parser (the `toml` crate, TOML 1.1) besides the line reading, so a name
-  spelled with escapes (`[mcp_servers."\u0072enviel"]`, `"r\x65nviel".url`)
-  counts, as grok 1.0.104 decodes it (probed:
-  `grok mcp list` printed the project's server as `renviel`), and a file
-  the parser refuses, or an `mcp_servers` that isn't a table, counts too;
-  the ignored `engine::tests::real_grok_reads_project_servers_like_the_guard`
-  compares the check with `grok mcp list` per spelling (offline, signed
-  out). And since the rule is the account's, not the turn's, any run on a
-  Grok account (attended or not, a side run too) whose folder passes that
-  check keeps it out of the file while it runs
-  (`renviel_tools::hold_grok_rule`, taken in `main::run_attempt` right before
-  the spawn, under the account's locks; `put_tools_entry`, `sync_grok_config`
-  and `write_grok_tools` leave the rule out while a hold is there, and it
-  comes back when the last one ends, if a turn still uses the tools), so
-  another turn using the tools meanwhile doesn't approve that project's
-  server for it (`a_grok_run_in_a_project_naming_renviel_keeps_the_rule_out_meanwhile`).
-  Not verified: whether grok reads its config again during a run (read from
-  nothing; if it does, a turn using the tools while such a run is there gets
-  its Renviel tool calls refused in Ask mode until that run ends); **Pi**
+  `mcp_servers`: allowlisted keys only), approved by one exact rule per tool
+  (`MCPTool(renviel__sessions_list)` …, `renviel_tools::TOOL_NAMES`; grok 2
+  takes `MCPTool(renviel__*)` for a server named `renviel__x` too) at the end
+  of the `allow` list in the approvals block `sync_grok_config` keeps
+  (`engine::grok_allow_list`; not `--allow`: an older CLI without the flag
+  would fail every turn; not when the person's own part of the file names a
+  `renviel` server, nor at all when they define `[permission]` themselves, so
+  then an Ask turn's call is refused). The rules are there only while the
+  tools block is (`engine::write_grok_tools`: `put_tools_entry` /
+  `remove_tools_entry` switch block and rules in one write). A project's
+  server of the same name is taken over the account's, and Renviel leaves
+  Grok's project trust to Grok, so standing rules would approve a trusted
+  project's own `renviel` server in Ask mode and hand it the turn's token if it
+  named the variable. For the same reason a Grok turn in a project that names
+  a server like `renviel` gets no tools (`engine::grok_project_names_tools`,
+  checked in `attach_for`; `reaches` doesn't look, so `preview_handoff`'s
+  pointer line can still name them there). **What counts as naming one**
+  (`grok_project.rs`, measured on 1.0.116 and 2.0.25, 2026-12-25): every file
+  Grok reads servers from, in the working folder and up to the repository's
+  root (all the way up outside one), along the folder's real path too, never
+  the person's own home folder: `.grok/config.toml`, `.cursor/mcp.json`,
+  `.mcp.json`, plugins, agent files. Names are compared as the rules match
+  them: without case, `_` for other characters, and a name that begins with
+  the other's plus `__`. A file that can't be read or parsed counts as naming
+  it. The ignored
+  `engine::tests::real_grok_reads_project_servers_like_the_guard` compares the
+  check with `grok mcp list` (offline, signed out). And since the rules are the
+  account's, not the turn's, any run on a Grok account (attended or not, a side
+  run too) keeps the rules its project's servers would run under out of the
+  file while it runs (`renviel_tools::hold_grok_rule`, taken in
+  `main::run_attempt` right before the spawn, under the account's locks): the
+  tools', and a Settings server's (`MCPTool(<server>__*)`) when the project has
+  a namesake. They come back when the last such run ends
+  (`a_grok_run_in_a_project_naming_renviel_keeps_the_rule_out_meanwhile`).
+  Grok 2 reads the file again while it runs and takes rules added meanwhile,
+  but keeps ones taken out: a turn that began before the hold is not changed
+  by it, and one that begins during it has those calls refused in its default
+  mode. A trusted project's own deny rule can still switch Renviel's tools
+  off; **Pi**
   `<home>/mcp.json` `{url, headers.Authorization: "Bearer
   ${RENVIEL_TOOLS_TOKEN}", exposure: "direct"}` (pi's `${VAR}` in headers, per
   its docs/mcp.md). The entry holds the address and the variable's NAME; each

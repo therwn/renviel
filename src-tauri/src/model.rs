@@ -222,11 +222,9 @@ impl Provider {
             Provider::Copilot => {
                 &["none", "minimal", "low", "medium", "high", "xhigh", "max"]
             }
-            // `grok --effort`: none|minimal|low|medium|high|xhigh|max
-            // (plus per-model ids like "deep" — the universal set is shown)
-            Provider::Grok => {
-                &["none", "minimal", "low", "medium", "high", "xhigh", "max"]
-            }
+            // `grok --effort`: per model, and a level the model doesn't list fails
+            // the turn (catalog.rs `grok_efforts`): the three every one has had
+            Provider::Grok => &["low", "medium", "high"],
             // `pi --thinking`: off|minimal|low|medium|high|xhigh|max, clamped by pi to
             // what the model can do (pi.rs THINKING)
             Provider::Pi => &crate::pi::THINKING,
@@ -312,7 +310,7 @@ impl Provider {
                 "claude-mythos-5.1",
                 "claude-mythos-5.2",
             ],
-            Provider::Grok => &["grok-build", "grok-4.6", "grok-4.5"],
+            Provider::Grok => &["grok-4.6", "grok-4.5"],
             _ => &[],
         }
     }
@@ -358,7 +356,8 @@ impl Provider {
                 "AZURE_OPENAI_API_KEY",
                 "AWS_BEARER_TOKEN_BEDROCK",
             ],
-            Provider::Grok => &["XAI_API_KEY"],
+            // the second is read exactly like the first (11-custom-models.md)
+            Provider::Grok => &["XAI_API_KEY", "GROK_CODE_XAI_API_KEY"],
             // bring-your-own-key: Copilot sends its requests to that address,
             // billed on that key (as of 1.0.86)
             Provider::Copilot => &["COPILOT_PROVIDER_BASE_URL", "COPILOT_PROVIDER_API_KEY"],
@@ -430,7 +429,21 @@ impl Provider {
             // would put every profile's login in one shared keychain entry
             // an inherited value replaces the profile's own auth.json
             Provider::OpenCode => &["OPENCODE_AUTH_CONTENT"],
-            Provider::Grok => &["GROK_AUTH_PATH"],
+            // grok 2 runs on Cursor's service: an exported Cursor key or token is
+            // taken before the account's own sign-in, and an exported address
+            // of that service ends every start ("your organization hasn't allowed
+            // a custom backend"). Seen on 2.0.25; 1.x reads none of the CURSOR_ ones
+            Provider::Grok => &[
+                "GROK_AUTH_PATH",
+                "GROK_AUTH",
+                "CURSOR_API_KEY",
+                "CURSOR_API_KEY_FILE",
+                "CURSOR_AUTH_TOKEN",
+                "CURSOR_AUTH_TOKEN_FILE",
+                "CURSOR_API_ENDPOINT",
+                "CURSOR_BACKEND_URL",
+                "CURSOR_WEBSITE_URL",
+            ],
             // what would switch the agent off the account's own Google sign-in (an
             // inherited Gemini / Vertex key or project, ADC, a gateway) or point it at
             // another home or harness.

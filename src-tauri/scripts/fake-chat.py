@@ -78,12 +78,19 @@ class H(BaseHTTPRequestHandler):
             # the tool the prompt names, by its whole name or the end of it
             # (an MCP tool's name carries its server's in front)
             name = next((t for t in tools if t and (t == want.group(1) or t.endswith(want.group(1)))), None)
+            args = want.group(2) or "{}"
+            # Grok 2 on a server of one's own calls a server's tools through
+            # `CallMcpTool`, not `use_tool`
+            if name is None and want.group(1) == "use_tool" and "CallMcpTool" in tools:
+                asked = json.loads(args)
+                server, _, tool = asked.get("tool_name", "").partition("__")
+                name, args = "CallMcpTool", json.dumps({"server": server, "toolName": tool, "arguments": asked.get("tool_input") or {}})
             if name is None:
                 w(chunk({"content": "No tool named " + want.group(1) + " among: " + ",".join(t or "" for t in tools)}))
                 w(chunk({}, "stop"))
             else:
                 call_id = "call_%d" % int(time.time() * 1000)
-                w(chunk({"tool_calls": [{"index": 0, "id": call_id, "type": "function", "function": {"name": name, "arguments": want.group(2) or "{}"}}]}))
+                w(chunk({"tool_calls": [{"index": 0, "id": call_id, "type": "function", "function": {"name": name, "arguments": args}}]}))
                 w(chunk({}, "tool_calls"))
             w(chunk(None, usage={"prompt_tokens": 120, "completion_tokens": 18, "total_tokens": 138}))
         elif want:

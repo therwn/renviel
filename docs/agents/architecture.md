@@ -90,7 +90,9 @@ Moved verbatim from `AGENTS.md` (Architecture) on 2026-11-26; the index is in `A
   (2026-10-21: grok 1.0.41's own catalog, undocumented, gives grok-4.6
   low…xhigh and grok-4.5 low…high, while every model used to get the flag's
   none…max set, three or four levels the model ignores; `npm run model-watch`
-  compares the table with the installed CLI), an unknown id the flag's set.
+  compares the table with the installed CLI), an unknown id low / medium / high
+  (a level the model doesn't list fails the turn). Grok 2's `default` is its
+  Auto: alone it means the list couldn't be read, and is no list.
   **No effort that does nothing** (2026-10-21, probed against the fake APIs):
   Claude Code 2.1.289 lists Haiku with no levels, and its `--effort` leaves
   Haiku's request byte-for-byte the same (a fixed thinking budget), so the

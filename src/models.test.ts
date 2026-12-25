@@ -38,9 +38,7 @@ describe("effortOptionsFor", () => {
     expect(effortOptionsFor("codex", codex, "typed-id")).toEqual(["low", "medium", "high", "xhigh", "max"]);
     expect(effortOptionsFor("codex", [m("mini", ["medium", "high"])], "gpt-saved")).toEqual(["low", "medium", "high", "xhigh"]);
     // a level outside the usual scale stays, after the others
-    expect(effortOptionsFor("grok", [m("grok-x", ["deep", "low"])], "grok-saved")).toEqual([
-      "none", "minimal", "low", "medium", "high", "xhigh", "max", "deep",
-    ]);
+    expect(effortOptionsFor("grok", [m("grok-x", ["deep", "low"])], "grok-saved")).toEqual(["low", "medium", "high", "deep"]);
     // a listed model is untouched by all this
     expect(effortOptionsFor("codex", codex, "big")).toEqual(["low", "medium", "high", "xhigh", "max"]);
     // no effort flag: still nothing

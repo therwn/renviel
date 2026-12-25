@@ -132,6 +132,27 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   two entries with one name couldn't be told apart. "xAI" stays where OpenCode
   and Pi list the service under that name. The maker's merged CLI is grok 2.x,
   behind `grok update --channel unified`.
+- **Grok 1 and Grok 2** (measured on 1.0.116 and 2.0.25, 2026-12-25; both
+  work, nothing is asked of the person). `engine::is_grok_2` tells them by the
+  file the command leads to (`agent-host…` = 2; on Windows grok.exe the size of
+  the `agent-host.exe` beside it), without running it.
+  - Sign-in: both keep it in `$GROK_HOME/auth.json`, under different entries,
+    and neither takes the other's (`main::grok_sign_in`), so after moving to 2
+    the account reads as signed out until it signs in again. 2's page is
+    Cursor's with "Continue with Grok" (`signIn.pre.grok2`), and it may show a
+    code to compare. An exported `CURSOR_*` key, token or address is taken
+    before the account's own sign-in, so they are stripped (`auth_env_vars`).
+  - Stream (`grok_stream.rs`): tool names and results of its own, read into the
+    rows the chat knows. 2 puts no numbers on its requests, so after a turn of
+    several requests the context's fill is unknown and the ring goes.
+  - An action that needs approval ends the turn with only the word
+    `cancelled`; the chat says why and names YOLO (`NEEDS_APPROVAL`).
+  - 2 ends the servers an agent left running when the turn ends (Dev servers
+    in Renviel keep theirs), unpacks about 360 MB once into `~/.grok/runtime`,
+    starts slower, and builds a plan it made without asking. Going back to 1
+    loses the turns made with 2.
+  - Not checked: a signed-in 2.x turn, Windows. Pictures didn't reach the
+    model on a custom endpoint.
 - **OpenCode and Pi without a terminal** (`service_login.rs`): they hold other
   services' accounts, so a searchable list comes first (`service_login_list`),
   web sign-ins above, API keys below. OpenCode = its own `opencode serve` on

@@ -58,16 +58,19 @@ const cap = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 /** the CLIs' many names for the same few things */
 function family(name: string): string {
   const n = name.toLowerCase().replace(/[\s_-]/g, "");
-  if (["bash", "shell", "command", "runshellcommand", "execcommand", "localshell", "terminal", "runterminalcmd"].includes(n)) return "shell";
+  if (["bash", "shell", "command", "runshellcommand", "execcommand", "localshell", "terminal", "runterminalcmd", "runterminalcommand"].includes(n)) return "shell";
   if (["read", "readfile", "view", "viewfile", "readmanyfiles"].includes(n)) return "read";
   if (["write", "writefile", "create", "createfile"].includes(n)) return "write";
-  if (["edit", "multiedit", "editfile", "strreplace", "strreplaceeditor", "replace", "applypatch", "patch", "filechange", "notebookedit"].includes(n)) return "edit";
+  if (["edit", "multiedit", "editfile", "strreplace", "strreplaceeditor", "replace", "searchreplace", "applypatch", "patch", "filechange", "notebookedit"].includes(n)) return "edit";
   if (["glob", "findfiles", "filesearch", "list", "ls", "listdir", "listdirectory", "listfiles"].includes(n)) return "files";
   if (["grep", "search", "searchfilecontent", "codebasesearch", "rg"].includes(n)) return "grep";
   if (["webfetch", "fetch", "readurl"].includes(n)) return "fetch";
   if (["websearch", "googlewebsearch"].includes(n)) return "websearch";
-  if (["task", "agent", "subagent", "spawnagent"].includes(n)) return "agent";
-  if (["todowrite", "todoread", "updateplan", "todo", "taskcreate", "taskupdate", "tasklist", "taskget"].includes(n)) return "plan";
+  if (["task", "agent", "subagent", "spawnagent", "spawnsubagent"].includes(n)) return "agent";
+  if (["todowrite", "todoread", "updateplan", "todo", "createplan", "taskcreate", "taskupdate", "tasklist", "taskget"].includes(n)) return "plan";
+  if (["delete", "deletefile"].includes(n)) return "delete";
+  // Grok 2's own script tool ({code})
+  if (n === "execute") return "script";
   if (n === "skill") return "skill";
   // Claude Code 2.1.32x offers most tools as deferred ones the model loads
   // first ("select:TaskCreate,TaskUpdate" or a keyword search)
@@ -292,6 +295,12 @@ export function toolPhrase(name: string, detail: string, t: T, row: ToolRowConte
       const f = pick("file_path", "path", "notebook_path", "target_file");
       return f ? t("chat.stage.edited", { target: clip(base(f)) }) : t("chat.stage.editedFiles");
     }
+    case "delete": {
+      const f = pick("file_path", "path", "target_file");
+      return f ? t("chat.stage.deleted", { target: clip(base(f)) }) : cap(humanize(name));
+    }
+    case "script":
+      return t("chat.stage.script");
     case "files": {
       // a glob pattern says little; a folder does
       const dir = inputField(first, ["path", "dir_path", "directory", "target_directory"]);

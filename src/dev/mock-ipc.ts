@@ -1741,6 +1741,8 @@ export function installDevMocks() {
           if (installMode !== null && a.provider === "codex" && !installed.has("codex"))
             return { path: null, ready: false, node_need: null, node_have: null, auto: true };
           return { path: `/usr/local/bin/${a.provider}`, ready: true, node_need: null, node_have: null, auto: true };
+        case "grok_signs_in_through_cursor":
+          return new URLSearchParams(location.search).has("grok2");
         case "install_cli":
           playInstall(String(a.provider));
           return null;

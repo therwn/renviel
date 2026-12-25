@@ -194,7 +194,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   `--no-mcp`); grok `sync_grok_config`: the mcp-servers
   block + `# >>> renviel tool approvals` (`[permission] allow =
   ["WebSearch", "WebFetch", "MCPTool(<server>__*)"…]` — headless Ask mode
-  can't get an answer; a config key older CLIs ignore), skipped when the
+  can't get an answer; a config key older CLIs ignore; a server's rule stays
+  out while a run works in a project with a server of that name, agent-tools.md),
+  skipped when the
   user's config defines `permission` in any form. (qwen's
   `renviel-mcp.json`, amp's `--mcp-config` and kiro's macOS-only
   `~/.kiro/settings/mcp.json` went with them, 2026-11-26.) Managed

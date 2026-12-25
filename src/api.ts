@@ -1666,6 +1666,8 @@ export const api = {
   sessionBranchUntouched: (sessionId: string) => invoke<boolean>("session_branch_untouched", { sessionId }),
   /** a Grok session whose project names a `renviel` tool server gets none of Renviel's tools (main.rs) */
   grokProjectHoldsTools: (sessionId: string) => invoke<boolean>("grok_project_holds_tools", { sessionId }),
+  /** the installed Grok Build signs in on Cursor's page (Grok 2) */
+  grokSignsInThroughCursor: () => invoke<boolean>("grok_signs_in_through_cursor"),
   gitRepoBrief: (sessionId: string) => invoke<RepoBrief>("git_repo_brief", { sessionId }),
   /** the repositories Source Control shows a block for (multi_repo.rs) */
   gitRepos: (sessionId: string) => invoke<RepoBlock[]>("git_repos", { sessionId }),

@@ -124,7 +124,7 @@ export function isReadOnlyPerm(provider: Provider, perm: string): boolean {
  *  `renviel_tools::reaches`: Cursor, Grok and Pi only from an account with
  *  its own folder (the entry goes into that folder's config file), Cursor
  *  and Pi not in their read-only modes. A Grok project whose own
- *  `.grok/config.toml` names a `renviel` server gets none either: Chat asks
+ *  files name a server like `renviel` gets none either: Chat asks
  *  `api.grokProjectHoldsTools` for that (a session's folder, not an account's). */
 export function agentToolsReach(provider: Provider, ownFolder: boolean, perm: string): boolean {
   switch (provider) {
@@ -449,7 +449,8 @@ export const PROVIDERS: ProviderSpec[] = [
     formerly: ["xAI", "Grok"],
     defaultPerm: "default",
     effort: true,
-    effortFallback: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+    // a level the model doesn't list fails the turn: the three every one has had
+    effortFallback: ["low", "medium", "high"],
     model: true,
     // grok's `default` mode can't ask in a headless turn: whatever needs an
     // approval is refused (only read-only tools, and the web and MCP tools

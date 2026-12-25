@@ -290,7 +290,12 @@ pub fn installed_version(prefix: &Path, pkg: &str) -> Option<String> {
 /// `…/claude/versions/2.1.289`, `…/cursor-agent/versions/2026.09.26-dd393fe/…`,
 /// and on macOS, since Claude Code ships as an app bundle (seen 2026-12-22),
 /// `…/claude/versions/bundles/2.1.355@<hash>/claude.app/Contents/MacOS/claude`
+/// and Grok's own file, `…/.grok/downloads/agent-host-2.0.25-macos-aarch64`
+/// (1.x: `grok-1.0.116-…` once it has updated itself, `grok-macos-…` before).
 pub fn version_from_path(real: &Path) -> Option<String> {
+    if let Some(v) = grok_version(real) {
+        return Some(v);
+    }
     let parts: Vec<&str> = real.components().filter_map(|c| c.as_os_str().to_str()).collect();
     let at = parts.iter().position(|s| *s == "versions")?;
     let at = if parts.get(at + 1) == Some(&"bundles") { at + 1 } else { at };
@@ -299,6 +304,17 @@ pub fn version_from_path(real: &Path) -> Option<String> {
     // after an @: keep the version part
     let v = v.split(['-', '@']).next().unwrap_or(v);
     (installer::parse_ver(v).is_some() && plain_version(v)).then(|| v.to_string())
+}
+
+fn grok_version(real: &Path) -> Option<String> {
+    let name = real.file_name()?.to_str()?;
+    let v = if name.eq_ignore_ascii_case("agent-host.exe") || (name.eq_ignore_ascii_case("grok.exe") && crate::engine::is_grok_2(real) == Some(true)) {
+        // Windows: beside it
+        std::fs::read_to_string(real.with_file_name("agent-host.version")).ok()?.trim().to_string()
+    } else {
+        name.strip_prefix("agent-host-").or_else(|| name.strip_prefix("grok-"))?.split('-').next()?.to_string()
+    };
+    (installer::parse_ver(&v).is_some() && plain_version(&v)).then_some(v)
 }
 
 /// a version string worth showing: digits, dots, a pre-release / build tag
@@ -800,6 +816,10 @@ mod tests {
 
     #[test]
     fn versions_are_read_from_files() {
+        let grok = |f: &str| version_from_path(&Path::new("/Users/me/.grok/downloads").join(f));
+        assert_eq!(grok("agent-host-2.0.25-macos-aarch64").as_deref(), Some("2.0.25"));
+        assert_eq!(grok("grok-1.0.116-macos-aarch64").as_deref(), Some("1.0.116"));
+        assert_eq!(grok("grok-macos-aarch64"), None);
         assert_eq!(version_from_path(Path::new("/u/.local/share/claude/versions/2.1.289")).as_deref(), Some("2.1.289"));
         assert_eq!(
             version_from_path(Path::new("/u/.local/share/cursor-agent/versions/2026.09.26-dd393fe/cursor-agent")).as_deref(),

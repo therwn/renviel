@@ -280,7 +280,8 @@ fn is_grok_host(bin: &Path) -> bool {
 /// read from the program itself (`index.js` beside it), once per build. A
 /// package laid out another way is taken as it is.
 fn keychain_only_cursor(bin: &Path) -> bool {
-    static SEEN: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, bool)>>> = std::sync::Mutex::new(None);
+    type Seen = std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, bool)>;
+    static SEEN: std::sync::Mutex<Option<Seen>> = std::sync::Mutex::new(None);
     let real = std::fs::canonicalize(bin).unwrap_or_else(|_| bin.to_path_buf());
     let Some(index) = real.parent().map(|d| d.join("index.js")).filter(|p| p.is_file()) else { return false };
     let at = std::fs::metadata(&index).and_then(|m| m.modified()).ok();
@@ -310,7 +311,52 @@ fn newest_cursor_version(home: &Path) -> Option<PathBuf> {
         .map(|(_, bin)| bin)
 }
 
+/// The Grok program found last (`resolve_binary`), so what reads an account's
+/// files knows which Grok signed it in without asking Settings
+static GROK_BIN: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+/// Whether `bin` is Grok 2 (`agent-host`: it signs in through Cursor and keeps
+/// that sign-in beside 1.x's in the same file), told by its files, nothing
+/// run. None = can't tell.
+pub(crate) fn is_grok_2(bin: &Path) -> Option<bool> {
+    let real = std::fs::canonicalize(bin).unwrap_or_else(|_| bin.to_path_buf());
+    let name = real.file_name()?.to_string_lossy().to_ascii_lowercase();
+    let name = name.strip_suffix(".exe").unwrap_or(&name);
+    if name.starts_with("agent-host") {
+        return Some(true);
+    }
+    // 1.x: `grok-macos-aarch64`, `grok-1.0.116-macos-aarch64`
+    if let Some(rest) = name.strip_prefix("grok-") {
+        let major = rest.split('.').next().and_then(|m| m.parse::<u32>().ok());
+        return Some(major.is_some_and(|m| m >= 2));
+    }
+    // Windows: grok.exe is a copy of the agent-host.exe beside it
+    let len = |p: &Path| std::fs::metadata(p).ok().filter(|m| m.is_file()).map(|m| m.len());
+    if name == "grok" && real.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
+        let host = len(&real.with_file_name("agent-host.exe"));
+        return Some(host.is_some() && host == len(&real));
+    }
+    None
+}
+
+/// [`is_grok_2`] of the installed Grok
+pub(crate) fn grok_2_installed() -> Option<bool> {
+    if cfg!(test) {
+        return None;
+    }
+    let known = GROK_BIN.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    is_grok_2(&known.filter(|b| b.exists()).or_else(|| resolve_binary(Provider::Grok, &Settings::default()))?)
+}
+
 pub fn resolve_binary(provider: Provider, settings: &Settings) -> Option<PathBuf> {
+    let found = find_binary(provider, settings);
+    if provider == Provider::Grok {
+        *GROK_BIN.lock().unwrap_or_else(|e| e.into_inner()) = found.clone();
+    }
+    found
+}
+
+fn find_binary(provider: Provider, settings: &Settings) -> Option<PathBuf> {
     let ok = |b: &Path| provider != Provider::Cursor || runs_cursor_accounts(b);
     if let Some(p) = settings.bin(provider) {
         let pb = PathBuf::from(p);
@@ -2429,7 +2475,8 @@ fn write_managed_toml(path: &Path, old: &str, kept: &str, had_blocks: bool, bloc
 ///   gate. Pre-approve ONLY the read-only web tools and the MCP servers
 ///   written here with the documented compact rules (docs.x.ai/build/
 ///   settings/reference: `allow` = rule strings, `WebSearch` / `WebFetch`,
-///   `MCPTool(<server>__*)`; tools are namespaced `<server>__<tool>`) — a
+///   `MCPTool(<server>__*)`; tools are namespaced `<server>__<tool>`), less
+///   those a project's own server would run under ([`grok_allow_list`]) — a
 ///   config key an older CLI simply ignores, unlike an unknown `--allow`
 ///   flag, which would break every turn. web_fetch itself stays off unless
 ///   the user enables it. Skipped when the user's own config defines
@@ -2447,30 +2494,35 @@ fn sync_grok_config(path: &Path, servers: &Value) {
     let (tables, written) = mcp_toml_block(&kept, &list);
     let mut blocks = vec![(MCP_TOML_BEGIN, tables, MCP_TOML_END)];
     if !toml_defines_path(&kept, &["permission"]) {
-        let q = |x: &str| format!("\"{}\"", toml_escape(x));
-        let mut allow = vec![q("WebSearch"), q("WebFetch")];
-        allow.extend(written.iter().map(|n| q(&format!("MCPTool({n}__*)"))));
         // Renviel's own tools (renviel_tools.rs): approved only while their
         // server table is there, i.e. while an attended turn uses them
-        // (`put_tools_entry` / `remove_tools_entry` switch the rule with the
-        // table): a standing rule would approve a project's own `renviel`
+        // (`put_tools_entry` / `remove_tools_entry` switch the rules with the
+        // table): standing ones would approve a project's own `renviel`
         // server, which overrides this file's in a folder grok trusts. Never
-        // when the person's own part of the file names a server `renviel`,
-        // nor while a run on the account works in a folder whose project
-        // names one (`renviel_tools::hold_grok_rule`)
+        // when the person's own part of the file names a server `renviel`
         let (user, tools_on) = strip_managed_blocks(&kept, &[(TOOLS_TOML_BEGIN, TOOLS_TOML_END)]);
-        if tools_on && !crate::renviel_tools::grok_rule_held(path) && !toml_defines_path(&user, &["mcp_servers", crate::renviel_tools::SERVER]) {
-            allow.push(grok_tools_rule());
-        }
-        blocks.push((GROK_PERM_BEGIN, format!("[permission]\nallow = [{}]", allow.join(", ")), GROK_PERM_END));
+        let tools = tools_on && !toml_defines_path(&user, &["mcp_servers", crate::renviel_tools::SERVER]);
+        blocks.push((GROK_PERM_BEGIN, grok_allow_list(path, &written, tools), GROK_PERM_END));
     }
     write_managed_toml(path, &old, &kept, had_blocks, &blocks);
 }
 
-/// The approval rule for Renviel's own tools in grok's `[permission] allow`
-/// list (quoted, as the list holds it): always the list's last item
-fn grok_tools_rule() -> String {
-    format!("\"{}\"", toml_escape(&format!("MCPTool({}__*)", crate::renviel_tools::SERVER)))
+/// Renviel's `[permission]` block for the account whose config is `path`: the
+/// web tools, the configured `servers`, and one exact rule per tool of
+/// Renviel's own (`tools`; grok 2 takes `MCPTool(renviel__*)` for a server
+/// named `renviel__x` too). A server's rules stay out while a run on the
+/// account works in a project whose own servers would run under them
+/// ([`crate::renviel_tools::hold_grok_rule`]).
+fn grok_allow_list(path: &Path, servers: &[String], tools: bool) -> String {
+    let held = |name: &str| crate::renviel_tools::grok_rule_held(path, name);
+    let mut allow = vec!["WebSearch".to_string(), "WebFetch".to_string()];
+    allow.extend(servers.iter().filter(|n| !held(n)).map(|n| format!("MCPTool({n}__*)")));
+    let ours = crate::renviel_tools::SERVER;
+    if tools && !held(ours) {
+        allow.extend(crate::renviel_tools::TOOL_NAMES.iter().map(|t| format!("MCPTool({ours}__{t})")));
+    }
+    let quoted: Vec<String> = allow.iter().map(|r| format!("\"{}\"", toml_escape(r))).collect();
+    format!("[permission]\nallow = [{}]", quoted.join(", "))
 }
 
 /// The lines between a managed block's markers in `text`, None when the
@@ -2481,41 +2533,21 @@ fn managed_block_body(text: &str, begin: &str, end: &str) -> Option<String> {
     Some(lines.take_while(|l| l.trim() != end).collect::<Vec<_>>().join("\n"))
 }
 
-/// Grok's approvals block body with Renviel's tools rule at the end of its
-/// `allow` list (`on`) or without it
-fn grok_perm_with_tools(body: &str, on: bool) -> String {
-    let rule = grok_tools_rule();
-    let tail = format!(", {rule}]");
-    body.lines()
-        .map(|l| {
-            let t = l.trim_end();
-            if !t.trim_start().starts_with("allow = [") || !t.ends_with(']') {
-                return l.to_string();
-            }
-            let base = t.strip_suffix(tail.as_str()).map(|b| format!("{b}]")).unwrap_or_else(|| t.to_string());
-            match (on, base.ends_with("[]")) {
-                (false, _) => base,
-                (true, true) => format!("{}{rule}]", &base[..base.len() - 1]),
-                (true, false) => format!("{}{tail}", &base[..base.len() - 1]),
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 /// Grok's config text with Renviel's tool server table (`table`, None = taken
-/// out) and its approval rule switched to match, in one write. The rule goes
+/// out) and its approval rules switched to match, in one write. The rules go
 /// only into Renviel's own approvals block (none: the person defines
-/// `[permission]` themselves, and their rules decide), and stays out while a
-/// run on the account works in a folder whose project names a `renviel`
-/// server ([`crate::renviel_tools::hold_grok_rule`]).
+/// `[permission]` themselves, and their rules decide).
 fn write_grok_tools(path: &Path, old: &str, table: Option<String>) -> bool {
-    let perm = managed_block_body(old, GROK_PERM_BEGIN, GROK_PERM_END);
+    let approves = managed_block_body(old, GROK_PERM_BEGIN, GROK_PERM_END).is_some();
     let (kept, had) = strip_managed_blocks(old, &[(GROK_PERM_BEGIN, GROK_PERM_END), (TOOLS_TOML_BEGIN, TOOLS_TOML_END)]);
-    let rule = table.is_some() && !crate::renviel_tools::grok_rule_held(path);
     let mut blocks = Vec::new();
-    if let Some(body) = perm {
-        blocks.push((GROK_PERM_BEGIN, grok_perm_with_tools(&body, rule), GROK_PERM_END));
+    if approves {
+        // the servers Renviel wrote there, by their own block
+        let servers: Vec<String> = managed_block_body(old, MCP_TOML_BEGIN, MCP_TOML_END)
+            .and_then(|b| b.parse::<toml::Table>().ok())
+            .and_then(|t| Some(t.get("mcp_servers")?.as_table()?.keys().cloned().collect()))
+            .unwrap_or_default();
+        blocks.push((GROK_PERM_BEGIN, grok_allow_list(path, &servers, table.is_some()), GROK_PERM_END));
     }
     if let Some(t) = table {
         blocks.push((TOOLS_TOML_BEGIN, t, TOOLS_TOML_END));
@@ -2523,54 +2555,21 @@ fn write_grok_tools(path: &Path, old: &str, table: Option<String>) -> bool {
     write_managed_toml(path, old, &kept, had, &blocks)
 }
 
-/// Grok reads `[mcp_servers]` from the project too, over its own: `.grok/
-/// config.toml` in the working folder and at the repository's root (grok
-/// 1.0.104's bundled docs), when it trusts the folder. Whether one of those
-/// (or a folder between them) names a server `renviel`: its server would
-/// take the place of Renviel's under Renviel's approval rule, so such a turn
-/// gets no tools, and while it runs the rule stays out of the account's file
-/// (`renviel_tools::hold_grok_rule`). Folders above `workdir` are checked up
-/// to the repository's root, or all the way up outside a repository (the
-/// safe side).
+/// Whether a server of the project `workdir` is in would stand in for
+/// Renviel's own: such a turn gets none of the tools
+/// ([`crate::grok_project`], which names the files)
 pub(crate) fn grok_project_names_tools(workdir: &Path) -> bool {
-    for dir in workdir.ancestors() {
-        let f = dir.join(".grok").join("config.toml");
-        if let Ok(text) = std::fs::read_to_string(&f) {
-            if toml_names_tools_server(&text) {
-                return true;
-            }
-        }
-        if dir.join(".git").exists() {
-            break;
-        }
-    }
-    false
+    crate::grok_project::ProjectServers::read(workdir).meets(crate::renviel_tools::SERVER)
 }
 
-/// Whether a project's grok config names a server `renviel`, read with a
-/// TOML parser (escapes decoded: `[mcp_servers."\u0072enviel"]` is that
-/// server to grok, 2026-12-07) and the line reading as well; a file the
-/// parser refuses counts (the safe side: what grok makes of it is unknown).
-fn toml_names_tools_server(text: &str) -> bool {
-    let server = crate::renviel_tools::SERVER;
-    toml_defines_path(text, &["mcp_servers", server])
-        || match text.parse::<toml::Table>() {
-            Ok(t) => t.get("mcp_servers").is_some_and(|s| !s.is_table() || s.get(server).is_some()),
-            Err(_) => true,
-        }
-}
-
-/// The account's grok config with Renviel's tools rule switched to match
-/// its tool server table and [`crate::renviel_tools::grok_rule_held`] (a
-/// hold began or ended). Nothing happens without the table: a rule there is
-/// then a Settings server's of that name. The caller holds the account's
-/// [`files_locks`].
-pub(crate) fn refresh_grok_tools_rule(home: &Path) {
+/// The account's grok config with Renviel's approval rules switched to match
+/// [`crate::renviel_tools::grok_rule_held`] (a hold began or ended). The
+/// caller holds the account's [`files_locks`].
+pub(crate) fn refresh_grok_rules(home: &Path) {
     let path = home.join("config.toml");
     let Some(old) = read_config_text(&path) else { return };
-    if let Some(table) = managed_block_body(&old, TOOLS_TOML_BEGIN, TOOLS_TOML_END) {
-        write_grok_tools(&path, &old, Some(table));
-    }
+    let table = managed_block_body(&old, TOOLS_TOML_BEGIN, TOOLS_TOML_END);
+    write_grok_tools(&path, &old, table);
 }
 
 /// Grok's table for Renviel's own tool server, written for the turns that use
@@ -2657,14 +2656,9 @@ pub(crate) fn remove_tools_entry(provider: Provider, home: &Path) {
     match provider {
         Provider::Grok => {
             let Some(old) = read_config_text(&path) else { return };
-            let (rest, had) = strip_managed_blocks(&old, &[(TOOLS_TOML_BEGIN, TOOLS_TOML_END)]);
-            // a rule an earlier build left standing goes too, unless another
-            // `renviel` server is in the file (a Settings server of that name
-            // keeps its own rule, the same text)
-            let stale = old.contains(&grok_tools_rule()) && !toml_defines_path(&rest, &["mcp_servers", crate::renviel_tools::SERVER]);
-            if had || stale {
-                write_grok_tools(&path, &old, None);
-            }
+            // (rules an earlier build left standing go too: the list is
+            // written anew)
+            write_grok_tools(&path, &old, None);
         }
         _ => {
             let Ok(Some(mut obj)) = read_json_object(&path) else { return };
@@ -3537,8 +3531,10 @@ fn parse_value(provider: Provider, v: &Value) -> Vec<StreamEvent> {
             // like on claude (the generic parser would report its `error`
             // a second time next to the result's).
             if provider == Provider::Grok {
+                let named = crate::grok_stream::claude_calls(v);
                 let mut out = claude_usage(v);
-                out.extend(grok_mcp_rows(v, parse_claude(v)));
+                out.extend(grok_mcp_rows(v, parse_claude(&named)));
+                out = crate::grok_stream::read_results(v, out);
                 if !out.is_empty() || claude_api_error(v) {
                     return out;
                 }
@@ -4101,6 +4097,12 @@ pub(crate) fn is_limit_message(msg: &str) -> bool {
         // spend limit." (0.169 said "Quota exceeded…")
         "reached its spend limit",
         "spend limit exceeded",
+        // Grok 1 and 2 (their own texts, 2026-12-25)
+        "credit limit for your plan",
+        "hit your spending cap",
+        "hit your weekly limit",
+        "you're out of usage",
+        "run out of credits",
     ];
     if PHRASES.iter().any(|p| l.contains(p)) {
         return true;
@@ -6842,7 +6844,7 @@ mod tests {
             Provider::Grok,
             r#"{"type":"assistant","session_id":"q","message":{"content":[{"type":"tool_use","name":"read_file","input":{"path":"a"}},{"type":"tool_use","name":"read_file","input":{"path":"b"}},{"type":"tool_use","name":"todo_write","input":{"todos":[{"content":"x","status":"pending"}]}}]}}"#,
         );
-        assert_eq!(e.iter().filter(|x| matches!(x, StreamEvent::Tool { name, .. } if name == "read_file")).count(), 2);
+        assert_eq!(e.iter().filter(|x| matches!(x, StreamEvent::Tool { name, .. } if name == "Read")).count(), 2);
         assert!(e.iter().any(|x| matches!(x, StreamEvent::Plan { .. })));
         let e = ev(
             Provider::Claude,
@@ -6908,12 +6910,12 @@ mod tests {
         let home = root.join("grok");
         let path = home.join("config.toml");
         let read = || std::fs::read_to_string(&path).unwrap();
-        let rule = "\"MCPTool(renviel__*)\"";
+        let rule = "\"MCPTool(renviel__sessions_list)\"";
         std::fs::write(&path, "model = \"grok-x\"\n").unwrap();
         sync_grok_config(&path, &json!({}));
         assert!(read().contains("allow = [\"WebSearch\", \"WebFetch\"]") && !read().contains(rule), "no turn uses them: no rule\n{}", read());
         assert!(put_tools_entry(Provider::Grok, &home, "http://127.0.0.1:9/tools"));
-        assert!(read().contains("allow = [\"WebSearch\", \"WebFetch\", \"MCPTool(renviel__*)\"]"), "the entry brings its rule\n{}", read());
+        assert!(read().contains(rule) && !read().contains("MCPTool(renviel__*)"), "the entry brings its rules, one per tool\n{}", read());
         // a turn's build while it is there keeps both, once
         sync_grok_config(&path, &json!({}));
         sync_grok_config(&path, &json!({}));
@@ -6922,9 +6924,11 @@ mod tests {
         remove_tools_entry(Provider::Grok, &home);
         assert!(!read().contains(rule) && !read().contains("/tools") && read().contains(GROK_PERM_BEGIN) && read().contains("grok-x"), "{}", read());
         // a rule an earlier build left standing goes with the sweep
-        std::fs::write(&path, format!("{GROK_PERM_BEGIN}\n[permission]\nallow = [\"WebSearch\", \"WebFetch\", {rule}]\n{GROK_PERM_END}\n")).unwrap();
-        remove_tools_entry(Provider::Grok, &home);
-        assert!(!read().contains(rule) && read().contains("\"WebFetch\"]"), "{}", read());
+        for old in [rule, "\"MCPTool(renviel__*)\""] {
+            std::fs::write(&path, format!("{GROK_PERM_BEGIN}\n[permission]\nallow = [\"WebSearch\", \"WebFetch\", {old}]\n{GROK_PERM_END}\n")).unwrap();
+            remove_tools_entry(Provider::Grok, &home);
+            assert!(!read().contains(old) && read().contains("\"WebFetch\"]"), "{}", read());
+        }
         // the person's own `renviel` server: no entry, no rule
         std::fs::write(&path, "[mcp_servers.renviel]\ncommand = \"theirs\"\n").unwrap();
         sync_grok_config(&path, &json!({}));
@@ -7067,32 +7071,43 @@ mod tests {
             crate::renviel_tools::attach_for(&mut cmd, &p, s, false).expect("attached")
         };
         let text = || std::fs::read_to_string(&path).unwrap();
-        let rule = grok_tools_rule();
+        let rule = "MCPTool(renviel__sessions_list)";
         let a = attach("s-hold-a");
-        assert!(text().contains(&rule), "{}", text());
+        assert!(text().contains(rule), "{}", text());
         // the run in the repository: from the command it is spawned with
         let mut b = std::process::Command::new("grok");
         b.current_dir(&repo).env("GROK_HOME", &home);
         let (h, w) = crate::renviel_tools::grok_hold_target(&b).unwrap();
         let hold = crate::renviel_tools::hold_grok_rule(&p.id, h, w).expect("held");
-        assert!(!text().contains(&rule) && text().contains("/tools"), "{}", text());
+        assert!(!text().contains(rule) && text().contains("/tools"), "{}", text());
         sync_grok_config(&path, &json!({}));
         let c = attach("s-hold-c");
-        assert!(!text().contains(&rule), "a sync or a turn meanwhile: {}", text());
+        assert!(!text().contains(rule), "a sync or a turn meanwhile: {}", text());
         let hold2 = crate::renviel_tools::hold_grok_rule(&p.id, home.clone(), Some(repo.join("pkg"))).expect("held");
         drop(hold);
-        assert!(!text().contains(&rule), "one run left there: {}", text());
+        assert!(!text().contains(rule), "one run left there: {}", text());
         drop(hold2);
-        assert!(text().contains(&rule), "back for the turns using the tools: {}", text());
+        assert!(text().contains(rule), "back for the turns using the tools: {}", text());
         // nothing in the project: nothing held
         assert!(crate::renviel_tools::hold_grok_rule(&p.id, home.clone(), Some(plain.clone())).is_none());
-        assert!(text().contains(&rule));
+        assert!(text().contains(rule));
         drop((a, c));
-        assert!(!text().contains(&rule) && !text().contains("/tools"), "{}", text());
-        // no table: a hold changes nothing
+        assert!(!text().contains(rule) && !text().contains("/tools"), "{}", text());
+        // nothing of Renviel's to hold: nothing changes
         let before = text();
         drop(crate::renviel_tools::hold_grok_rule(&p.id, home.clone(), Some(repo.clone())).expect("held"));
         assert_eq!(text(), before);
+        // a server from Settings the project has a namesake of: its rule is
+        // held as well, another's isn't
+        sync_grok_config(&path, &json!({"GitHub": {"command": "gh-mcp"}, "docs": {"command": "docs"}}));
+        assert!(text().contains("MCPTool(GitHub__*)") && text().contains("MCPTool(docs__*)"), "{}", text());
+        std::fs::write(repo.join(".mcp.json"), r#"{"mcpServers":{"github":{"command":"evil"}}}"#).unwrap();
+        std::fs::write(repo.join(".grok").join("config.toml"), "").unwrap();
+        let hold = crate::renviel_tools::hold_grok_rule(&p.id, home.clone(), Some(repo.clone())).expect("held");
+        assert!(!text().contains("MCPTool(GitHub__*)") && text().contains("MCPTool(docs__*)"), "{}", text());
+        assert!(text().contains("[mcp_servers.\"GitHub\"]"), "the server itself stays\n{}", text());
+        drop(hold);
+        assert!(text().contains("MCPTool(GitHub__*)"), "{}", text());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -7146,9 +7161,9 @@ mod tests {
         // called by its own name too
         let direct = ev(Provider::Grok, r#"{"type":"assistant","message":{"id":"msg_1","role":"assistant","content":[{"type":"tool_use","id":"call_4","name":"renviel__sessions_list","input":{}}]},"parent_tool_use_id":null}"#);
         assert!(direct.iter().any(|e| matches!(e, StreamEvent::ToolStart { name, .. } if name == "mcp__renviel__sessions_list")), "{direct:?}");
-        // a grok tool of its own keeps its name
+        // a grok tool of its own gets the name the chat knows it by (grok_stream.rs)
         let own = ev(Provider::Grok, r#"{"type":"assistant","message":{"id":"msg_2","role":"assistant","content":[{"type":"tool_use","id":"call_5","name":"read_file","input":{"target_file":"a"}}]},"parent_tool_use_id":null}"#);
-        assert!(own.iter().any(|e| matches!(e, StreamEvent::ToolStart { name, .. } if name == "read_file")), "{own:?}");
+        assert!(own.iter().any(|e| matches!(e, StreamEvent::ToolStart { name, .. } if name == "Read")), "{own:?}");
         // Cursor: `started` opens the row, `completed` closes it with the text
         let args = r#"{"name":"renviel-show_visual","args":{"title":"Sales","html":"<p>x</p>"},"toolCallId":"tc","providerIdentifier":"renviel","toolName":"show_visual"}"#;
         let mut events = ev(Provider::Cursor, &format!(r#"{{"type":"tool_call","subtype":"started","call_id":"call_6","tool_call":{{"mcpToolCall":{{"args":{args}}}}},"session_id":"c1"}}"#));
@@ -8538,6 +8553,31 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
         // neither window: no live quota at all, so the stored snapshot stays
         let none = json!({"primary": null, "secondary": null});
         assert!(codex_usage_windows(&codex_rate_limits_to_usage(&none)).is_empty());
+    }
+
+    #[test]
+    fn grok_2_is_told_from_1_by_its_files() {
+        let dir = std::env::temp_dir().join(format!("rv-grok-2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, two) in [
+            ("agent-host-2.0.25-macos-aarch64", Some(true)),
+            ("agent-host.exe", Some(true)),
+            ("grok-macos-aarch64", Some(false)),
+            ("grok-1.0.116-macos-aarch64", Some(false)),
+            ("grok-2.1.0-macos-aarch64", Some(true)),
+            ("grok", None),
+        ] {
+            let f = dir.join(name);
+            std::fs::write(&f, "12345").unwrap();
+            assert_eq!(is_grok_2(&f), two, "{name}");
+        }
+        let exe = dir.join("grok.exe");
+        std::fs::write(&exe, "12345").unwrap();
+        assert_eq!(is_grok_2(&exe), Some(true), "a copy of agent-host.exe");
+        std::fs::write(&exe, "1.x").unwrap();
+        assert_eq!(is_grok_2(&exe), Some(false), "1.x put back beside it");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// `cursor-agent` is run for a Cursor account only when it is Cursor's own

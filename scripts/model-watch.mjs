@@ -231,7 +231,7 @@ export function diffGrokEfforts(ours, cli) {
   const out = [];
   const sorted = (l) => [...l].sort().join(",");
   for (const [id, levels] of Object.entries(cli)) {
-    if (!ours[id]) out.push({ level: "drift", text: `grok's catalog has \`${id}\` (levels ${levels.join(", ") || "none"}), our GROK_MODEL_EFFORTS doesn't: the picker offers it the flag's whole set` });
+    if (!ours[id]) out.push({ level: "drift", text: `grok's catalog has \`${id}\` (levels ${levels.join(", ") || "none"}), our GROK_MODEL_EFFORTS doesn't: the picker offers it low, medium and high` });
     else if (sorted(ours[id]) !== sorted(levels)) out.push({ level: "drift", text: `\`${id}\`: ours ${ours[id].join(", ")}, grok's catalog ${levels.join(", ") || "none"}` });
   }
   for (const id of Object.keys(ours)) if (!cli[id]) out.push({ level: "note", text: `\`${id}\` is in GROK_MODEL_EFFORTS, not in this grok's catalog` });

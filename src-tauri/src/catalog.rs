@@ -730,16 +730,17 @@ fn grok_models(profile: Option<&Profile>, settings: &Settings) -> Vec<ModelInfo>
 
 /// The levels each Grok model takes, as grok 1.0.41's own catalog has them
 /// (`"reasoning_efforts"` per model, 2026-10-21; undocumented, may change; the
-/// `--effort` flag accepts the whole none…max set for every model, and the CLI
-/// drops what a model doesn't advertise). Weakest first; the model's default
-/// second. `npm run model-watch` compares this with the installed CLI.
+/// CLI refuses a turn with a level its model doesn't advertise). Weakest
+/// first; the model's default second. `npm run model-watch` compares this with the installed CLI.
 pub(crate) const GROK_MODEL_EFFORTS: &[(&str, &[&str], &str)] = &[
     ("grok-4.6", &["low", "medium", "high", "xhigh"], "high"),
     ("grok-4.5", &["low", "medium", "high"], "high"),
 ];
 
-/// A Grok model's own levels and default, else (a model this table doesn't
-/// know yet) the `--effort` flag's whole set: nothing better is known for it.
+/// A Grok model's own levels and default. For a model this table doesn't know
+/// yet, the three every Grok model had so far: a level the model doesn't list
+/// fails the whole turn ("unknown effort level 'xhigh'; use one of: low,
+/// medium, high", 1.0.116 and 2.0.25).
 fn grok_efforts(slug: &str) -> (Vec<String>, Option<String>) {
     match GROK_MODEL_EFFORTS.iter().find(|(id, _, _)| *id == slug) {
         Some((_, levels, default)) => (levels.iter().map(|e| e.to_string()).collect(), Some(default.to_string())),
@@ -748,7 +749,10 @@ fn grok_efforts(slug: &str) -> (Vec<String>, Option<String>) {
 }
 
 /// The bulleted ids after "Available models:"; the marked one is the CLI's
-/// default. `grok models` prints no levels: each model takes its own from
+/// default. Grok 2's `default` is its Auto: alone, it stands for a list that
+/// couldn't be read (signed out) and is no list; among others it is a choice
+/// without levels, never one sent for the person (`-m default` fails on an
+/// account of its own endpoint, where no `-m` works). `grok models` prints no levels: each model takes its own from
 /// `GROK_MODEL_EFFORTS`.
 fn parse_grok_models(out: &str) -> Vec<ModelInfo> {
     let mut models: Vec<ModelInfo> = Vec::new();
@@ -768,11 +772,18 @@ fn parse_grok_models(out: &str) -> Vec<ModelInfo> {
         if !listing || !id_like || models.iter().any(|m| m.slug == slug) {
             continue;
         }
+        if slug == "default" {
+            models.push(info(slug, Some("Auto"), vec![]));
+            continue;
+        }
         let (efforts, default) = grok_efforts(slug);
         let mut i = info(slug, None, efforts);
         i.default_effort = default;
         i.cli_default = rest.contains("(default)") && !models.iter().any(|m| m.cli_default);
         models.push(i);
+    }
+    if models.iter().all(|m| m.slug == "default") {
+        return vec![];
     }
     models
 }
@@ -1764,10 +1775,16 @@ mod tests {
         assert_eq!(m[1].efforts, ["low", "medium", "high"]);
         assert_eq!(m[0].default_effort.as_deref(), Some("high"));
         // a model the table doesn't know keeps the flag's whole set
-        assert_eq!(parse_grok_models("Available models:\n - grok-9\n")[0].efforts.len(), Provider::Grok.efforts().len());
+        assert_eq!(parse_grok_models("Available models:\n - grok-9\n")[0].efforts, ["low", "medium", "high"]);
         // coloured, repeated or stray bullets; nothing before the heading counts
         let out = "- note: something\n\x1b[1mAvailable models:\x1b[0m\n  \x1b[32m*\x1b[0m grok-5 (default)\n  - grok-5\n  - grok-code-fast-1 (128k)\n  - (none)\n";
         assert_eq!(slugs(&parse_grok_models(out)), ["grok-5", "grok-code-fast-1"]);
+        // grok 2.0.25, signed out, and with models of the person's own
+        assert!(parse_grok_models("You are not authenticated.\n\nDefault model: default\n\nAvailable models:\n  * default (default)\n").is_empty());
+        let m = parse_grok_models("Available models:\n  * default (default)\n  - grok-4.6\n");
+        assert_eq!(slugs(&m), ["default", "grok-4.6"]);
+        assert_eq!((m[0].display_name.as_str(), m[0].efforts.len(), m[0].cli_default), ("Auto", 0, false));
+        assert!(!m[1].cli_default);
         assert!(parse_grok_models("error: unrecognized subcommand 'models'").is_empty());
     }
 
@@ -1968,8 +1985,11 @@ mod tests {
         let out = run_listing(cmd).expect("grok models exited 0");
         println!("{out}");
         let m = parse_grok_models(&out);
-        assert!(!m.is_empty() && m.iter().all(|x| x.slug.starts_with("grok")), "{:?}", slugs(&m));
-        assert_eq!(m.iter().filter(|x| x.cli_default).count(), 1);
+        // (grok 2 signed out names only its `default`: no list)
+        assert!((out.contains("* default") && m.is_empty()) || (!m.is_empty() && m.iter().all(|x| x.slug.starts_with("grok"))), "{:?}\n{out}", slugs(&m));
+        if !m.is_empty() {
+            assert_eq!(m.iter().filter(|x| x.cli_default).count(), 1);
+        }
         let _ = std::fs::remove_dir_all(&home);
     }
 

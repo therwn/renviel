@@ -60,6 +60,14 @@ describe("tool calls in plain words", () => {
     setCurrentLanguage("en");
   });
 
+  it("says Grok Build's own tools in words", () => {
+    expect(toolPhrase("run_terminal_command", '{"command":"npm test"}', t)).toBe("Ran the tests");
+    expect(toolPhrase("search_replace", '{"file_path":"/a/b.ts"}', t)).toBe("Edited b.ts");
+    expect(toolPhrase("Delete", '{"path":"/a/b.ts"}', t)).toBe("Deleted b.ts");
+    expect(toolPhrase("Execute", '{"code":"1+1"}', runningT(t))).toBe("Running a script");
+    expect(toolPhrase("spawn_subagent", '{"description":"Find the bug"}', t)).toBe("Started a subagent: Find the bug");
+  });
+
   it("a step that still runs is said as it happens, a finished one as done", () => {
     expect(toolPhrase("Bash", "npm test", t)).toBe("Ran the tests");
     expect(toolPhrase("Bash", "npm test", runningT(t))).toBe("Running the tests");

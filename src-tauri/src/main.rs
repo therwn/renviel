@@ -29,6 +29,8 @@ mod handoff_e2e_tests;
 mod git_text;
 mod gitlab;
 mod gitops;
+mod grok_project;
+mod grok_stream;
 mod git_stage;
 mod git_scope;
 mod handoff;
@@ -1143,6 +1145,12 @@ fn list_profiles(state: State<AppState>, app: AppHandle) -> Vec<Profile> {
     // added meanwhile gets its name on the next call.
     // (two statements: a guard taken in the reading one would live through it)
     let copy = state.store.lock().unwrap().profiles.clone();
+    // which of its two sign-ins a Grok account's file must hold goes by the
+    // Grok that runs: the one named in Settings, if any
+    if copy.iter().any(|p| p.provider == Provider::Grok) {
+        let settings = state.store.lock().unwrap().settings.clone();
+        engine::resolve_binary(Provider::Grok, &settings);
+    }
     let found = read_profile_facts(&copy);
     let mut store = state.store.lock().unwrap();
     let mut changed = false;
@@ -1726,14 +1734,31 @@ fn cursor_account(p: Provider, home: &std::path::Path) -> Option<String> {
     })
 }
 
-/// grok's `$GROK_HOME/auth.json` is a map of scopes → credentials: the
-/// signed-in email, from an `email` field or the id_token's claims (read
-/// locally, like codex's). "signed in" when neither is there.
-fn grok_account(home: &std::path::Path) -> Option<String> {
-    let v = read_json(&home.join("auth.json"))?;
-    if v.as_object().is_some_and(|o| o.is_empty()) {
-        return None;
-    }
+/// The entries of grok's `auth.json` (scope → credentials) the installed Grok
+/// signs in with. Both generations keep theirs in that one file and neither
+/// takes the other's: 2.x reads `cursor::session`, 1.x its own service's
+/// address (never the SuperGrok link 2.x adds, `…::xai-subscription`). `two`
+/// None = the version isn't known, and any entry counts.
+fn grok_sign_in(auth: &serde_json::Value, two: Option<bool>) -> Option<serde_json::Value> {
+    const TWO: &str = "cursor::session";
+    let all = auth.as_object()?;
+    let mine: serde_json::Map<String, serde_json::Value> = all
+        .iter()
+        .filter(|(scope, _)| match two {
+            Some(true) => *scope == TWO,
+            Some(false) => *scope != TWO && !scope.ends_with("::xai-subscription"),
+            None => true,
+        })
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    (!mine.is_empty()).then_some(serde_json::Value::Object(mine))
+}
+
+/// The email of the account `$GROK_HOME/auth.json` holds for the installed
+/// Grok, from an `email` field or the id_token's claims (read locally, like
+/// codex's). "logged in" when neither is there.
+fn grok_account(home: &std::path::Path, two: Option<bool>) -> Option<String> {
+    let v = grok_sign_in(&read_json(&home.join("auth.json"))?, two)?;
     fn find<'a>(v: &'a serde_json::Value, key: &str) -> Option<&'a str> {
         match v {
             serde_json::Value::Object(o) => o
@@ -1755,7 +1780,7 @@ fn grok_account(home: &std::path::Path) -> Option<String> {
         find(&v, "email")
             .map(String::from)
             .or_else(from_jwt)
-            .unwrap_or_else(|| "signed in".into()),
+            .unwrap_or_else(|| "logged in".into()),
     )
 }
 
@@ -1786,7 +1811,7 @@ fn account_hint(p: &Profile) -> Option<String> {
         Provider::OpenCode => opencode_auth_ids(&home.join("opencode/auth.json")),
         Provider::Copilot => copilot_account(&home),
         Provider::Cursor => cursor_account(p.provider, &home),
-        Provider::Grok => grok_account(&home),
+        Provider::Grok => grok_account(&home, engine::grok_2_installed()),
         // the services its auth.json holds (pi writes `{}` before any sign-in); see pi.rs
         Provider::Pi => pi::account_hint(&home),
         // the agent's token file says a sign-in exists; it names no account
@@ -1890,14 +1915,10 @@ fn auth_kind(p: &Profile) -> Option<String> {
         // a service signed in with an account is a subscription; only API keys bill per token
         Provider::Pi => pi::auth_kind(&home).map(String::from),
         Provider::Grok => {
-            if p.provider
-                .auth_markers()
-                .iter()
-                .any(|m| home.join(m).exists())
-            {
+            if grok_account(&home, engine::grok_2_installed()).is_some() {
                 return Some("oauth".into());
             }
-            if env_set(&["XAI_API_KEY"]) {
+            if env_set(p.provider.billing_env_vars()) {
                 Some("apikey".into())
             } else {
                 None
@@ -2095,7 +2116,10 @@ fn extract_device_code(line: &str) -> Option<String> {
             return Some(t.to_string());
         }
     }
-    None
+    // grok 2: "Make sure your browser shows this code: 500 603"
+    let (_, code) = line.split_once("shows this code: ")?;
+    let code = code.trim();
+    (code.len() == 7 && code.char_indices().all(|(i, c)| if i == 3 { c == ' ' } else { c.is_ascii_digit() })).then(|| code.to_string())
 }
 
 /// Headless sign-ins in flight: profile id → (attempt, CLI pid).
@@ -2598,8 +2622,9 @@ fn login_profile(
                     // · Please run /login" on the first message). `auth login`
                     // ends by itself once the token is stored, so let it.
                     // cursor-agent too: over an earlier sign-in it keeps that
-                    // one's email until it has asked whose the new token is
-                    if matches!(profile.provider, Provider::Claude | Provider::Cursor) {
+                    // one's email until it has asked whose the new token is.
+                    // grok 2 asks whose it is after storing it, too
+                    if matches!(profile.provider, Provider::Claude | Provider::Cursor | Provider::Grok) {
                         let ends = Instant::now() + Duration::from_secs(30);
                         while Instant::now() < ends && matches!(child.try_wait(), Ok(None)) {
                             std::thread::sleep(Duration::from_millis(300));
@@ -7506,6 +7531,9 @@ async fn run_turn(
             }
             if let Some(u) = ctx_used {
                 sess.context_used = Some(u);
+            } else if provider == Provider::Grok && ctx_window.is_some() {
+                // (the last turn's number is no longer true)
+                sess.context_used = None;
             }
             if let Some(w) = ctx_window {
                 sess.context_window = Some(w);
@@ -7982,6 +8010,8 @@ async fn run_attempt(
     let mut cli_id: Option<String> = None;
     let mut ctx_used: Option<u64> = None;
     let mut ctx_window: Option<u64> = None;
+    // Grok turned a step down that needs the person's approval
+    let mut grok_refused = false;
     // latest main-thread context fill (claude-shaped streams)
     let mut fill: Option<u64> = None;
     let mut produced_output = false;
@@ -8254,6 +8284,7 @@ async fn run_attempt(
                         emit_all(app, session_id, live.push(delta_coalesce::Kind::Output(id), &delta, false, std::time::Instant::now()));
                     }
                     StreamEvent::ToolEnd { id, ok, output, exit_code, duration_ms } => {
+                        grok_refused |= provider == Provider::Grok && !ok && grok_stream::refused(output.as_deref());
                         if !bg_tasks.is_async_agent(&id) && subagents.remove(&id) {
                             note_subagent(&mut sub_refs, &StreamEvent::SubagentDone { id: id.clone(), ok }, profile_id);
                             emit_live(app, session_id, &mut live, StreamEvent::SubagentDone { id: id.clone(), ok });
@@ -8383,6 +8414,11 @@ async fn run_attempt(
                         emit_live(app, session_id, &mut live, StreamEvent::UsageLimit { message });
                     }
                     StreamEvent::Error { message } => {
+                        let message = if grok_refused && message.trim() == "cancelled" && !turn_cancelled(running, session_id) {
+                            grok_stream::NEEDS_APPROVAL.to_string()
+                        } else {
+                            message
+                        };
                         saw_error = true;
                         last_error = Some((message.clone(), false));
                         emit_live(app, session_id, &mut live, StreamEvent::Error { message });
@@ -8411,6 +8447,8 @@ async fn run_attempt(
                             emit_live(app, session_id, &mut live, StreamEvent::Context { used, window });
                         }
                     }
+                    // the window without the fill (Grok 2): no reading to show
+                    StreamEvent::Context { used: 0, window } if fill.is_none() => ctx_window = Some(window),
                     StreamEvent::Context { used, window } => {
                         produced_output = true;
                         // a claude-shaped result's token sum is the whole
@@ -9401,8 +9439,17 @@ fn session_branch_untouched(session_id: String, state: State<AppState>) -> bool 
     clean && gitops::commits_beyond_base(&wt).map(|n| n == 0).unwrap_or(false)
 }
 
-/// Whether a Grok session's folder (or its repository) has a `.grok/
-/// config.toml` naming a `renviel` server, so its turns get none of Renviel's
+/// Whether the installed Grok signs in on Cursor's page (Grok 2): what the
+/// sign-in window says beforehand
+#[tauri::command(async)]
+fn grok_signs_in_through_cursor(state: State<AppState>) -> bool {
+    let settings = state.store.lock().unwrap().settings.clone();
+    engine::resolve_binary(Provider::Grok, &settings);
+    engine::grok_2_installed() == Some(true)
+}
+
+/// Whether a Grok session's folder (or its repository) names a server like
+/// `renviel` in a file Grok reads (grok_project.rs), so its turns get none of Renviel's
 /// tools (`renviel_tools::attach_for`): Chat then offers neither "Show as a
 /// visual" nor the verify card there (`providers.ts agentToolsReach`). An
 /// unknown session or another provider's: false (nothing to take away).
@@ -12613,6 +12660,7 @@ fn main() {
             set_session_worktree,
             session_branch_untouched,
             grok_project_holds_tools,
+            grok_signs_in_through_cursor,
             git_repo_brief,
             worktrees::git_branch_choices,
             worktrees::list_worktrees,
@@ -14756,6 +14804,34 @@ mod tests {
         }
     }
 
+
+    /// Grok 1 and 2 keep their sign-ins in one file, and neither takes the
+    /// other's (1.0.116 and 2.0.25, 2026-12-25)
+    #[test]
+    fn a_grok_account_is_signed_in_for_the_grok_that_runs() {
+        let dir = std::env::temp_dir().join(format!("rv-grok-scope-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let one = r#""https://auth.x.ai::b1a0":{"email":"one@x.dev"}"#;
+        let two = r#""cursor::session":{"email":"two@x.dev"}"#;
+        let link = r#""https://auth.x.ai::b1a0::xai-subscription":{"email":"link@x.dev"}"#;
+        let who = |entries: &[&str], major: Option<bool>| {
+            std::fs::write(dir.join("auth.json"), format!("{{{}}}", entries.join(","))).unwrap();
+            super::grok_account(&dir, major)
+        };
+        let is = |s: &str| Some(s.to_string());
+        assert_eq!((who(&[one], Some(false)), who(&[one], Some(true)), who(&[one], None)), (is("one@x.dev"), None, is("one@x.dev")));
+        assert_eq!((who(&[two], Some(false)), who(&[two], Some(true)), who(&[two], None)), (None, is("two@x.dev"), is("two@x.dev")));
+        assert_eq!((who(&[one, two], Some(false)), who(&[one, two], Some(true))), (is("one@x.dev"), is("two@x.dev")));
+        assert_eq!((who(&[two, link], Some(false)), who(&[two, link], Some(true))), (None, is("two@x.dev")));
+        assert_eq!((who(&[], Some(false)), who(&[], Some(true)), who(&[], None)), (None, None, None));
+        assert_eq!(who(&[r#""cursor::session":{"token":"t"}"#], Some(true)), is("logged in"));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(super::grok_account(&dir, None), None);
+        // its sign-in may ask to compare a code
+        assert_eq!(super::extract_device_code("Make sure your browser shows this code: 500 603").as_deref(), Some("500 603"));
+        assert_eq!(super::extract_device_code("shows this code: 500603"), None);
+        assert_eq!(super::extract_device_code("code: AB12-CD34").as_deref(), Some("AB12-CD34"));
+    }
 
     #[test]
     fn list_profiles_reads_files_off_the_lock() {

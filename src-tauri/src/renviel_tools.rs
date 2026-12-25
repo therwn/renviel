@@ -28,6 +28,7 @@
 //! `terminal_read` (all read-only), and the in-app browser's
 //! (agent_browser.rs).
 
+use crate::grok_project::ProjectServers;
 use crate::model::{Provider, Session};
 use crate::{RunningMap, SharedStore};
 use serde_json::{json, Value};
@@ -186,15 +187,15 @@ pub fn entry_in_use(path: &std::path::Path) -> bool {
     FILE_USERS.lock().unwrap().get(path).is_some_and(|n| *n > 0)
 }
 
-/// grok config file → the runs on that account working in a folder whose
-/// project names a `renviel` server ([`hold_grok_rule`])
-static GROK_RULE_HOLDS: LazyLock<Mutex<HashMap<PathBuf, usize>>> = LazyLock::new(Default::default);
+/// grok config file → what the projects name that runs on that account work
+/// in now ([`hold_grok_rule`])
+static GROK_RULE_HOLDS: LazyLock<Mutex<HashMap<PathBuf, Vec<ProjectServers>>>> = LazyLock::new(Default::default);
 
-/// Whether Renviel's tools approval rule must stay out of the grok config at
-/// `path` now: a run on the account works in a folder whose project names a
-/// `renviel` server, which grok takes over the account's under that rule
-pub fn grok_rule_held(path: &std::path::Path) -> bool {
-    GROK_RULE_HOLDS.lock().unwrap().get(path).is_some_and(|n| *n > 0)
+/// Whether the approval rules for `server` must stay out of the grok config
+/// at `path` now: a run on the account works in a folder whose project names a
+/// server that would run under them
+pub fn grok_rule_held(path: &std::path::Path, server: &str) -> bool {
+    GROK_RULE_HOLDS.lock().unwrap().get(path).is_some_and(|runs| runs.iter().any(|p| p.meets(server)))
 }
 
 /// A Grok run's account home (`GROK_HOME`, which every Grok run gets) and
@@ -204,25 +205,27 @@ pub fn grok_hold_target(cmd: &std::process::Command) -> Option<(PathBuf, Option<
     Some((home, cmd.get_current_dir().map(std::path::Path::to_path_buf)))
 }
 
-/// Keeps Renviel's tools approval rule out of a Grok account's config while
-/// a run works in a folder whose project names a `renviel` server (an
-/// unknown folder counts). [`attach_for`] gives such a run no tools, but the
-/// rule is the account's: another turn on it using the tools meanwhile (or
-/// starting later) would otherwise approve the project's server for this
-/// run's grok. The rule comes back when the last such run ends, while the
-/// tool server's table is still there. Takes the account's
+/// Keeps the approval rules a project's own servers would run under out of a
+/// Grok account's config while a run works in that project (an unknown folder
+/// counts as naming every server): Renviel's own tools', and those of a
+/// server from Settings the project has one of the same name as.
+/// [`attach_for`] gives such a run no tools, but the rules are the account's:
+/// another turn on it using the tools meanwhile (or starting later) would
+/// otherwise approve the project's server for this run's grok. Grok 2 reads
+/// the file again while it runs, so a rule added later counts too. The rules
+/// come back when the last such run ends. Takes the account's
 /// [`crate::engine::files_locks`]: call it off the async runtime, with none of
 /// the account's locks held. None = nothing to hold.
 pub fn hold_grok_rule(profile_id: &str, home: PathBuf, workdir: Option<PathBuf>) -> Option<GrokRuleHold> {
-    let dir = workdir.or_else(|| std::env::current_dir().ok());
-    if !dir.as_deref().is_none_or(crate::engine::grok_project_names_tools) {
+    let project = workdir.or_else(|| std::env::current_dir().ok()).map_or_else(ProjectServers::unknown, |d| ProjectServers::read(&d));
+    if project.is_empty() {
         return None;
     }
     let path = crate::engine::tools_entry_path(Provider::Grok, &home)?;
     let _locks = crate::engine::files_locks(profile_id);
-    *GROK_RULE_HOLDS.lock().unwrap().entry(path.clone()).or_insert(0) += 1;
-    crate::engine::refresh_grok_tools_rule(&home);
-    Some(GrokRuleHold(Some(HeldRule { profile_id: profile_id.to_string(), home, path })))
+    GROK_RULE_HOLDS.lock().unwrap().entry(path.clone()).or_default().push(project.clone());
+    crate::engine::refresh_grok_rules(&home);
+    Some(GrokRuleHold(Some(HeldRule { profile_id: profile_id.to_string(), home, path, project })))
 }
 
 /// A run's hold on a Grok account's tools rule ([`hold_grok_rule`]): let go
@@ -233,6 +236,7 @@ struct HeldRule {
     profile_id: String,
     home: PathBuf,
     path: PathBuf,
+    project: ProjectServers,
 }
 
 impl HeldRule {
@@ -240,14 +244,16 @@ impl HeldRule {
     fn release(self) {
         {
             let mut holds = GROK_RULE_HOLDS.lock().unwrap();
-            let n = holds.get(&self.path).copied().unwrap_or(1).saturating_sub(1);
-            if n == 0 {
-                holds.remove(&self.path);
-            } else {
-                holds.insert(self.path.clone(), n);
+            if let Some(runs) = holds.get_mut(&self.path) {
+                if let Some(at) = runs.iter().position(|p| *p == self.project) {
+                    runs.swap_remove(at);
+                }
+                if runs.is_empty() {
+                    holds.remove(&self.path);
+                }
             }
         }
-        crate::engine::refresh_grok_tools_rule(&self.home);
+        crate::engine::refresh_grok_rules(&self.home);
     }
 }
 
@@ -299,8 +305,8 @@ pub fn reaches(profile: &crate::model::Profile, read_only: bool) -> bool {
 ///   own CLI files), never over a server of the person's own of that name.
 ///   Not on Cursor's read-only turns (its one switch, `--approve-mcps`, would
 ///   approve every server) nor Pi's (they run with `--no-mcp`), nor on a Grok
-///   turn whose folder or repository has a `.grok/config.toml` naming a
-///   `renviel` server (grok takes the project's servers over the account's).
+///   turn whose project names a server like `renviel` in a file Grok reads
+///   (grok_project.rs; grok takes the project's servers over the account's).
 ///
 /// For Cursor, Grok and Pi the caller holds the account's
 /// [`crate::engine::files_locks`] (it waits for a plugin run on the account).
@@ -312,8 +318,8 @@ pub fn attach_for(cmd: &mut tokio::process::Command, profile: &crate::model::Pro
     if read_only && matches!(provider, Provider::Cursor | Provider::Pi) {
         return None;
     }
-    // a project `.grok/config.toml` naming a `renviel` server would stand in
-    // for this one under the approval rule the entry switches on
+    // a project's `renviel` server would stand in for this one under the
+    // approval rules the entry switches on
     if provider == Provider::Grok {
         let dir = cmd.as_std().get_current_dir().map(std::path::Path::to_path_buf).or_else(|| std::env::current_dir().ok());
         if dir.as_deref().is_none_or(crate::engine::grok_project_names_tools) {
@@ -499,6 +505,20 @@ fn visual_skill() -> Value {
         "resources": [{"uri": VISUAL_SKILL, "digest": format!("sha256:{digest}"), "size": md.len()}],
     })
 }
+
+/// Every tool of Renviel's by name, whatever Settings offers now: Grok's
+/// approval rules name them one by one (`engine::grok_allow_list`)
+pub const TOOL_NAMES: &[&str] = &[
+    "sessions_list", "session_read", "session_search", "dev_servers", "session_message", "memory_propose", "schedule_propose",
+    "terminal_list", "terminal_read",
+    "browser_open", "browser_snapshot", "browser_console", "browser_network", "browser_screenshot", "browser_eval_read",
+    "browser_click", "browser_type", "browser_press",
+    "computer_apps", "computer_snapshot", "computer_click", "computer_type", "computer_key", "computer_scroll",
+    "image_generate",
+    "show_visual", "visual_guide", "update_visual",
+    "device_list", "device_screenshot", "device_tap", "device_long_press", "device_swipe", "device_key", "device_type",
+    "device_install", "device_launch", "device_open_url",
+];
 
 /// The same list for every client and protocol (show_visual's guide is
 /// visual_guide's answer, not its description), so a turn's list changes only
@@ -1153,6 +1173,33 @@ fn session_search_by(
 #[cfg(test)]
 mod tests {
 
+    /// a tool missing from `TOOL_NAMES` would be refused on Grok in its
+    /// default mode, and end the turn: the names as the sources declare them
+    #[test]
+    fn every_tool_has_its_name_in_the_list() {
+        let mut found = std::collections::BTreeSet::new();
+        for src in [
+            include_str!("renviel_tools.rs"),
+            include_str!("agent_browser.rs"),
+            include_str!("computer_use.rs"),
+            include_str!("image_gen.rs"),
+            include_str!("visuals.rs"),
+            include_str!("devices.rs"),
+        ] {
+            let src = src.split("\n#[cfg(test)]\nmod ").next().unwrap();
+            for part in src.split("\"name\": \"").skip(1) {
+                let (name, rest) = part.split_once('"').unwrap();
+                if rest.trim_start_matches([',', ' ', '\n']).starts_with("\"description\"") && name != "visual" {
+                    found.insert(name);
+                }
+            }
+        }
+        assert_eq!(found, TOOL_NAMES.iter().copied().collect());
+        for t in tool_list(false).as_array().unwrap() {
+            assert!(TOOL_NAMES.contains(&t["name"].as_str().unwrap()), "{t}");
+        }
+    }
+
     /// What the tool list costs the model on every request, per tool (the
     /// default settings: no terminals, devices, computer use or images).
     /// 2026-12-09: 18 tools, 17,487 characters (~4.4k tokens) before the
@@ -1622,7 +1669,7 @@ mod tests {
     /// server's tools from the entry (a turn needs a Cursor sign-in). No
     /// account, nothing but loopback (run it under the sandbox below):
     ///   python3 src-tauri/scripts/fake-chat.py 18778 /tmp/fc.log &
-    ///   sandbox-exec -p '(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip "localhost:*"))' \
+    ///   sandbox-exec -p '(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip "localhost:*") (remote unix-socket))' \
     ///     env RENVIEL_FAKE_CHAT=http://127.0.0.1:18778/v1 RENVIEL_OPENCODE_BIN=… RENVIEL_COPILOT_BIN=… \
     ///     RENVIEL_GROK_BIN=… RENVIEL_CURSOR_BIN=… cargo test real_other_clis_call_renviel_tools -- --ignored --nocapture
     /// A CLI whose variable isn't set is skipped.
@@ -1724,7 +1771,7 @@ mod tests {
             let left = std::fs::read_to_string(home.join("config.toml")).unwrap();
             assert!(!left.contains("/tools") && left.contains("[model.fake]"), "grok: the entry is gone, the person's part stays\n{left}");
             // the approval went with it (the call above ran on it, in Ask mode)
-            assert!(!left.contains("MCPTool(renviel__*)"), "grok: no standing approval\n{left}");
+            assert!(!left.contains("MCPTool(renviel__"), "grok: no standing approval\n{left}");
         }
         if let Ok(bin) = std::env::var("RENVIEL_CURSOR_BIN") {
             let home = root.join("cursor-home");

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { t } from "./i18n";
+import grokStream from "../src-tauri/src/grok_stream.rs?raw";
 import { turnErrorPage, turnErrorText } from "./lib/turn-error";
 
 describe("a turn's error", () => {
@@ -21,6 +22,17 @@ describe("a turn's error", () => {
     }
     expect(turnErrorPage(said)).toBe("https://github.com/settings/copilot");
     expect(turnErrorPage("FAIL")).toBeNull();
+  });
+
+  it("at a step Grok can't ask about names the mode that runs it", () => {
+    // grok_stream.rs NEEDS_APPROVAL
+    const said = /NEEDS_APPROVAL: &str = "([^"]+)"/.exec(grokStream)?.[1] ?? "";
+    expect(said).not.toBe("");
+    for (const lang of ["en", "tr"] as const) {
+      const text = turnErrorText(said, (k, v) => t(lang, k, v));
+      expect(text).toContain("YOLO");
+      if (lang === "tr") expect(text).not.toBe(said);
+    }
   });
 
   it("from a CLI stays as it was printed", () => {

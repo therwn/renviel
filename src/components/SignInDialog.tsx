@@ -134,6 +134,20 @@ function Flow(p: Props & { request: SignInRequest; stepRef: { current: Step }; c
   const service = "service" in step ? step.service : undefined;
   const gate = useCliStatus(provider);
   const gateText = useGateText(provider ?? "codex", gate);
+  // Grok Build 2 signs in on another page than 1 (asked again once it is installed)
+  const [grok2, setGrok2] = useState(false);
+  const grokReady = provider === "grok" && !!gate.status?.ready;
+  useEffect(() => {
+    if (!grokReady) return setGrok2(false);
+    let gone = false;
+    api
+      .grokSignsInThroughCursor()
+      .then((two) => !gone && setGrok2(two))
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
+  }, [grokReady]);
   const [page, setPage] = useState<{ url: string; code: string | null; opened: boolean; manual?: boolean } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [light, setLight] = useState<Box | null>(null);
@@ -504,7 +518,7 @@ function Flow(p: Props & { request: SignInRequest; stepRef: { current: Step }; c
             title={t(title, { name })}
             text={
               <>
-                {t(PRE[step.provider], { name })}
+                {t(step.provider === "grok" && grok2 ? "signIn.pre.grok2" : PRE[step.provider], { name })}
                 {FAQ[step.provider] && (
                   <>
                     {" "}
@@ -633,7 +647,7 @@ function Flow(p: Props & { request: SignInRequest; stepRef: { current: Step }; c
         );
 
       case "web": {
-        const pageName = service ? pageOf(service.id, name) : PAGE_OF[step.provider];
+        const pageName = service ? pageOf(service.id, name) : step.provider === "grok" && grok2 ? PAGE_OF.cursor : PAGE_OF[step.provider];
         const mark = service ? <ServiceMark row={rowOf(service, "web")} host={step.provider} /> : <Mark provider={step.provider} size={40} />;
         const waiting = t(finishing ? "signIn.web.finishing" : "signIn.web.waiting");
         const trouble = linkTerminal && !finishing && (
