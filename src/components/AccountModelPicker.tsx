@@ -10,7 +10,7 @@ import { useInstallsRunning } from "@/lib/installs";
 import { IS_MAC, isMod, modKey } from "@/lib/platform";
 import { tightestWindow } from "@/lib/quota-warn";
 import { windowLeft } from "./usage-ui";
-import { isFixedVersion, moreModels, pickPlan, pickerGroups, pickerOrder, quickModels, type MoreRow } from "@/lib/account-model-picker";
+import { accountTitle, isFixedVersion, moreModels, pickPlan, pickerGroups, pickerOrder, quickModels, type MoreRow } from "@/lib/account-model-picker";
 import { windowAside } from "@/lib/context-window";
 import { cn } from "@/lib/utils";
 import { useT } from "../i18n";
@@ -875,9 +875,6 @@ const TOP_ROW = { i: 0, key: null };
 const CARD = "rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg";
 const ROW = "relative flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-body outline-hidden select-none hover:bg-accent focus:bg-accent";
 const LINE = "mx-2.5 my-1 h-px shrink-0 bg-border/60";
-
-/** "Claude · Work"; the provider alone once when the account wears its name */
-const accountTitle = (p: Profile) => [...new Set([providerName(p.provider), accountName(p)])].join(" · ");
 
 /** the level as rising bars, lit up to it (Off lights none) */
 function EffortBars({ options, idx, on }: { options: string[]; idx: number; on: boolean }) {

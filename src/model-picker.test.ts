@@ -107,7 +107,6 @@ describe("More models", () => {
   it("lists the models under their accounts with what is left there", () => {
     expect(more).toContain("<LimitRing left={left} />");
     expect(more).toContain("accountTitle(g.account)");
-    expect(pickerSrc).toContain("[...new Set([providerName(p.provider), accountName(p)])]");
   });
 
   it("says what running there means before a model is picked", () => {

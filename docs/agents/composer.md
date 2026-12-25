@@ -48,7 +48,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   the accounts that have it. A model without levels keeps the Effort row,
   greyed: "Not adjustable", or its one level's name (with Fast it still
   opens).
-  **More models** (`moreModels`): a search that also takes a typed id, then
+  **More models** (`moreModels`): a search that also takes a typed id (each
+  word is in the model's id or name, or starts a word of the account's
+  heading: "grok build", "copilot opus"), then
   every account's models under "Provider · Account" and its `LimitRing`
   (`tightestWindow`), the session's account first and without what the card
   already shows (an API-key account keeps its heading: that is where it says

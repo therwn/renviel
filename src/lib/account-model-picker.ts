@@ -3,7 +3,8 @@
 // what order, which models the menu and "More models" list, and what a pick
 // does (switch first, then the model, or the model alone).
 import type { ModelInfo, Profile, Provider } from "../api";
-import { PROVIDERS } from "../providers";
+import { PROVIDERS, providerName } from "../providers";
+import { accountName } from "./account-name";
 import { modelInUse, runModel, typedModelId } from "./models";
 
 export interface PickerGroup {
@@ -109,12 +110,18 @@ export interface MoreGroup {
   rows: MoreRow[];
 }
 
+/** An account as the menu's headings name it, "Claude · Work"; the provider
+ *  alone once when the account wears its name. */
+export const accountTitle = (p: Profile) => [...new Set([providerName(p.provider), accountName(p)])].join(" · ");
+
 /**
  * "More models": every account's models under its name, the session's own
  * account first and without what the short menu already shows. A long list is
  * cut (another account's models stay in sight) until its "Show more" is
  * picked; an account alone is cut only while it is searched. A search looks in
- * every account and keeps the ones still being read. A typed id comes after
+ * every account and keeps the ones still being read; each of its words is in
+ * the model's id or name, or starts a word of the account's heading ("grok
+ * build", "copilot opus"; "gpt" isn't every model of a "ChatGPT" account). A typed id comes after
  * what was found, for the session's own account, and for one that lists
  * nothing (typing is the only way there) when it reads like an id, not a plain
  * word; found nowhere, for every account.
@@ -128,8 +135,13 @@ export function moreModels(
   const groups = sorted.map(({ account, list, starred }): MoreGroup => {
     const all = [...starred, ...(list ?? []).filter((m) => !starred.includes(m))];
     const own = account.id === opts.currentId;
+    const title = accountTitle(account).toLowerCase().split(/\s+/);
+    const words = q.split(/\s+/).filter((w) => !title.some((x) => x.startsWith(w)));
     const left = q
-      ? all.filter((m) => `${m.slug} ${m.display_name} ${modelInUse(m, m.slug) ?? ""}`.toLowerCase().includes(q))
+      ? all.filter((m) => {
+          const name = `${m.slug} ${m.display_name} ${modelInUse(m, m.slug) ?? ""}`.toLowerCase();
+          return words.every((w) => name.includes(w));
+        })
       : all.filter((m) => !own || !opts.quick.includes(m.slug));
     // one row more than the cut is shown as it is: "Show 1 more" takes its place
     const most = q ? FOUND_MAX : accounts.length > 1 ? GROUP_MAX : Infinity;

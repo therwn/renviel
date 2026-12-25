@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type ModelInfo, type Profile } from "./api";
 import { sidePlace } from "./components/AccountModelPicker";
-import { GROUP_MAX, isFixedVersion, moreModels, pickPlan, pickerGroups, pickerOrder, quickModels, RECENT_FROM } from "./lib/account-model-picker";
+import { accountTitle, GROUP_MAX, isFixedVersion, moreModels, pickPlan, pickerGroups, pickerOrder, quickModels, RECENT_FROM } from "./lib/account-model-picker";
 import { modelInUse, runModel, shownEffort, shownModel, watchModelLists } from "./lib/models";
 
 const m = (slug: string, extra: Partial<ModelInfo> = {}): ModelInfo => ({
@@ -212,6 +212,24 @@ describe("More models", () => {
     // …and on each when nothing was
     expect(moreModels(accounts, { ...base, query: "my-own/model" }).typed.map((r) => r.account.id)).toEqual(["me", "side"]);
     expect(slugs(moreModels(accounts, { ...base, query: "a" }).groups[0].rows)).toEqual(["a"]);
+  });
+
+  it("finds an account's models by the name in its heading, alone or with the model's", () => {
+    const grok = { ...p("g", "grok"), label: "Side job" };
+    const chat = { ...p("o", "opencode"), label: "ChatGPT" };
+    const accounts = [
+      { account: me, list: [m("gpt-6"), m("gpt-6-luna")], starred: [] },
+      { account: grok, list: [m("grok-4.7"), m("grok-4.6")], starred: [] },
+      { account: chat, list: [m("openai/gpt-6-luna"), m("glm-5")], starred: [] },
+    ];
+    expect(accounts.map((a) => accountTitle(a.account))[1]).toBe("Grok Build · Side job");
+    const hits = (query: string) => moreModels(accounts, { ...base, query }).groups.map((g) => [g.account.id, slugs(g.rows)]);
+    expect(hits("grok build")).toEqual([["g", ["grok-4.7", "grok-4.6"]]]);
+    expect(hits("side job 4.7")).toEqual([["g", ["grok-4.7"]]]);
+    expect(hits("opencode luna")).toEqual([["o", ["openai/gpt-6-luna"]]]);
+    // the start of a word only: "gpt" isn't everything a "ChatGPT" account has
+    expect(hits("gpt")).toEqual([["me", ["gpt-6", "gpt-6-luna"]], ["o", ["openai/gpt-6-luna"]]]);
+    expect(hits("nothing here")).toEqual([]);
   });
 
   it("offers a typed id on an account that lists nothing, whatever others list", () => {
