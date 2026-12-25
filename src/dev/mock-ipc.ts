@@ -20,6 +20,7 @@ import { createIssueQueueMock, queueDemoIssues, type MockIssue } from "./mock-is
 import { createWorktreesMock, mockBranchFolder, mockIncluded } from "./mock-worktrees";
 import { isShowcasePrompt, showcaseSession, showcaseTurn } from "./mock-showcase";
 import { mockRewind, rewindDemo } from "./mock-rewind";
+import { mockBreakdown } from "./mock-context";
 
 // every event also reaches the session-window pages that proxy to this one (mock-windows.ts)
 const emit = (event: string, payload?: unknown) => {
@@ -463,7 +464,7 @@ if (new URLSearchParams(location.search).has("usage")) {
     guide("composer'daki model çipine tıklayın, kaydırıcıyı en sağa (Max) çekin: mor piksel alanı ve ışıltı.", t0 - 600),
     user("Explain the auth flow", t0 - 590),
     reply("p2", "The auth flow verifies the PKCE challenge, then mints a session.", t0 - 560, { model: "claude-sonnet-5-5" }),
-  ]);
+  ], { context_used: 259_300, context_window: 400_000 });
   tour(9, "Terminal bölme", "p1", [
     guide("Terminal panelini açın (⌘J), araç çubuğundaki ⫼ ile bölün; bir bölmeye tıklayınca etkin olur.", t0 - 700),
     user("Run the tests", t0 - 690),
@@ -2004,6 +2005,12 @@ export function installDevMocks() {
             detail: JSON.stringify({ code: "compact", pre_tokens: before, trigger: "renviel" }),
           });
           return structuredClone(x);
+        }
+        case "context_breakdown_of": {
+          const x = byId(a.sessionId);
+          const { context_used: used, context_window: window } = x as { context_used?: number | null; context_window?: number | null };
+          const read = mockBreakdown(used ?? 21_000, window ?? 200_000, !!(settings as Record<string, unknown>).cli_auto_compact);
+          return new Promise((done) => setTimeout(() => done(read), 700));
         }
         case "truncate_session": {
           const x = byId(a.sessionId);

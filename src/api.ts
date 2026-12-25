@@ -365,6 +365,29 @@ export interface DiskUsage {
 /** A session's fields without its transcript: what list helpers read */
 export type SessionInfo = Omit<Session, "messages">;
 
+/** One part of a Claude session's context (src-tauri/src/context_breakdown.rs) */
+export interface ContextPart {
+  /** the CLI's id: `messages`, `system_tools`, `mcp_tools` … */
+  id: string;
+  /** the CLI's own name */
+  name: string;
+  tokens: number;
+  items?: { name: string; tokens: number; title?: string | null }[];
+  /** items past the list's end, and what they take together */
+  more?: number;
+  more_tokens?: number;
+}
+
+export interface ContextBreakdown {
+  model: string;
+  window: number;
+  parts: ContextPart[];
+  /** held back for the CLI's own compaction, 0 while that is off */
+  buffer?: number;
+  /** tools loaded only when needed, not in the window */
+  deferred?: number;
+}
+
 export interface Session {
   id: string;
   title: string;
@@ -1930,6 +1953,8 @@ export const api = {
   imageGenAnswer: (sessionId: string, approvalId: string, profileId: string) =>
     invoke<void>("image_gen_answer", { sessionId, approvalId, profileId }),
   imageGenAccounts: (sessionId: string) => invoke<ImageMaker[]>("image_gen_accounts", { sessionId }),
+  /** what fills a Claude session's context right now; null = it can't be said */
+  contextBreakdown: (sessionId: string) => invoke<ContextBreakdown | null>("context_breakdown_of", { sessionId }),
   /** the person's own request (the + menu): `next` = its message waits in the
    *  queue; no account = the message didn't go out after all */
   imageGenAllow: (sessionId: string, profileId: string | null, next: boolean) =>

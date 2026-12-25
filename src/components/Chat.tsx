@@ -279,6 +279,8 @@ interface Props {
   onReviewTurn?: (sessionId: string) => void;
   /** open Settings → Usage (the context ring's panel); absent in a session window */
   onOpenUsage?: () => void;
+  /** open Customize on the MCP servers or the skills (the same panel); absent in a session window */
+  onOpenCustomize?: (tab: "mcp" | "skills") => void;
   /** the model picker's "Add account…" (App's Add account dialog) */
   onAddAccount?: () => void;
   onStop: () => void;
@@ -2853,6 +2855,8 @@ export default function Chat(props: Props) {
     }
     return null;
   }, [live, session.context_used, session.context_window, session.last_model, session.model, props.settingsModel, models, configured]);
+  // what the ring's panel asks for again: another turn, model or account
+  const turnStamp = `${session.profile_id}|${session.model ?? props.settingsModel ?? ""}|${session.cli_session_id ?? ""}|${session.context_used ?? ""}|${running ? 1 : msgs.length}`;
   // no reading yet: the effective model's own window, if its catalog lists one
   const unmeasuredWindow = useMemo(() => {
     if (ctx) return null;
@@ -5366,6 +5370,8 @@ export default function Chat(props: Props) {
                 1 px stroke, 8 px gap and Send's 14) */}
             <ContextRing
               ctx={ctx}
+              sessionId={session.id}
+              turn={turnStamp}
               unmeasuredWindow={unmeasuredWindow}
               profile={currentProfile}
               provider={provider}
@@ -5374,6 +5380,7 @@ export default function Chat(props: Props) {
               autoCompact={props.autoCompact}
               onCompact={() => void compactNow()}
               onOpenUsage={props.onOpenUsage}
+              onOpenCustomize={props.onOpenCustomize}
             />
           </span>
         </div>

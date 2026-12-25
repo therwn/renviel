@@ -48,6 +48,7 @@ mod browser_profiles;
 mod session_messages;
 mod memory;
 mod cron;
+mod context_breakdown;
 mod task_proposals;
 mod devices;
 mod pr_inbox;
@@ -7404,6 +7405,9 @@ async fn run_turn(
         }
         None => None,
     };
+    // a compaction with no request after it: the last size known, and the sum in
+    // Claude's result, are the conversation's from before it
+    let compacted_last = provider == Provider::Claude && ctx_fill.is_none() && turn_compacted(&typed, bare_command, codex_compact, &tool_lines);
     let scraped_tokens = scraped.as_ref().is_some_and(|ru| ru.turn_in.is_some() || ru.turn_out.is_some());
     if let Some(ru) = scraped {
         real_model = ru.model;
@@ -7537,7 +7541,7 @@ async fn run_turn(
                 },
                 // the context's size after the turn, kept past a model change
                 // (`side_chat::context_size`)
-                context: ctx_fill.or(ctx_used),
+                context: ctx_fill.or(ctx_used).filter(|_| !compacted_last),
             };
             // Claude's running total: kept for the next turn, forgotten when this
             // turn printed none (the next one then has no baseline, so no cost)
@@ -7564,7 +7568,9 @@ async fn run_turn(
             if let Some(m) = real_model {
                 sess.last_model = Some(m);
             }
-            if let Some(u) = ctx_used {
+            if compacted_last {
+                sess.context_used = None;
+            } else if let Some(u) = ctx_used {
                 sess.context_used = Some(u);
             } else if provider == Provider::Grok && ctx_window.is_some() {
                 // (the last turn's number is no longer true)
@@ -10293,6 +10299,56 @@ async fn side_chat(
     answer
 }
 
+/// What fills a Claude session's context, for the ring's panel
+/// (context_breakdown.rs). None = there is nothing to show: another provider,
+/// no conversation yet, one the CLI doesn't hold as shown (a pending rewind or
+/// seed), a CLI that can't say it, a folder whose settings wait for trust.
+#[tauri::command]
+async fn context_breakdown_of(session_id: String, app: AppHandle, state: State<'_, AppState>) -> Result<Option<context_breakdown::Breakdown>, String> {
+    let (profile, mut session, settings) = {
+        let store = state.store.lock().unwrap();
+        let session = store.sessions.get(&session_id).ok_or("session not found")?.clone();
+        let profile = store.profile(&session.profile_id).ok_or("profile not found")?;
+        (profile, session, store.settings.clone())
+    };
+    if profile.provider != Provider::Claude || session.cli_session_id.is_none() || session.cli_rewind.is_some() || session.seed_context.is_some() || installer::refuse_if_busy(Provider::Claude).is_err() {
+        return Ok(None);
+    }
+    let (looked, set) = (app.clone(), settings.clone());
+    let found = tauri::async_runtime::spawn_blocking(move || {
+        let bin = engine::resolve_binary(Provider::Claude, &set)?;
+        // no hook of the person's runs for a look at the numbers
+        let quiet = store::app_dir().join("tmp").join("claude-no-hooks.json");
+        std::fs::create_dir_all(quiet.parent()?).ok()?;
+        store::write_private(&quiet, br#"{"disableAllHooks":true}"#).ok()?;
+        Some((bin, quiet, cli_version_now(&looked, Provider::Claude)))
+    })
+    .await
+    .ok()
+    .flatten();
+    let Some((bin, quiet, version)) = found else { return Ok(None) };
+    // the files don't always say it (the Windows installer's copy, a path of
+    // the person's own): then the CLI does
+    let version = match version {
+        Some(v) => Some(v),
+        None => context_breakdown::printed_version(&bin).await,
+    };
+    if !context_breakdown::answers(version.as_deref()) {
+        return Ok(None);
+    }
+    let folder = folder_gate_off(profile.provider, &session, &settings).await;
+    if matches!(folder.gate, folder_trust::Gate::Refuse(_)) {
+        return Ok(None);
+    }
+    // a fork that keeps nothing, and no message: the session isn't touched
+    session.fork_pending = true;
+    let guards = engine::TurnGuards { ephemeral: true, task_list: settings.claude_task_list, ..Default::default() };
+    let key = format!("{session_id}::context");
+    let mut cmd = build_run_command_off(&state.store, &state.running, &key, &bin, &profile, &session, &settings, "", &[], false, true, guards, &folder).await;
+    cmd.arg("--settings").arg(&quiet).env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1");
+    Ok(context_breakdown::read(cmd).await)
+}
+
 // ---------- handoff / switching ----------
 
 /// Who a handoff note names as the previous agent: the account that handled
@@ -12573,6 +12629,7 @@ fn main() {
             image_gen::image_gen_answer,
             image_gen::image_gen_accounts,
             image_gen::image_gen_allow,
+            context_breakdown_of,
             image_gen::image_gen_now,
             image_gen::image_gen_stop,
             devices::device_agent_answer,

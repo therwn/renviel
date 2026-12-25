@@ -485,6 +485,46 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   (both themes). Not verified: a stale rule false positive for a CLI that
   reports a model id unrelated to the alias the person picked, and the UI in a
   real window.
+- **What fills the context** (Claude only; `context_breakdown.rs`,
+  `main::context_breakdown_of`, `lib/context-breakdown.ts` pure + tested in
+  `src/context-breakdown.test.ts`, `components/ContextBreakdown.tsx`): the
+  ring's panel lists the parts of a Claude session's context: a bar in pieces,
+  one row per part by size, rows that are made of something open in place (one
+  at a time; the panel then keeps its height and scrolls, so the row stays
+  under the pointer), free space last, then the compact line, "Compact now"
+  and the limits as before. Other providers keep the plain bar.
+  - **Source**: Claude Code's `get_context_usage` control request, asked when
+    the panel opens and once per turn (`useBreakdown`), never at a turn's end:
+    a plain `claude -p` turn reads no stdin, so asking there would have changed
+    how every turn runs. It goes to a process of its own, a fork that keeps
+    nothing (`fork_pending` + `TurnGuards::ephemeral`, hooks off through a
+    `--settings` file) with the turn's own command otherwise and no message.
+    Measured on 2.1.358 against a local fake API: 0 requests, no file changed,
+    no hook run, 70 ms plus the MCP servers' start (`mcp_status` until none is
+    `pending`, 5 s at most), the total equal to the last request's size.
+    Always `detail: "summary"`: without it, and on a CLI that ignores it
+    (2.1.98), every part is counted through the account's API, so a version
+    before `SUMMARY_SINCE` or an unknown one isn't asked.
+  - **Nothing is stored.** A pending rewind or seed (the CLI's conversation
+    isn't the one shown), a stale reading (another model's), a folder refused
+    until it is trusted, an update running or no answer: the plain bar.
+  - **Two numbers, one panel**: the ring's leads and the rows are fitted to
+    it. What it has more goes to Messages (the last answer, a running turn;
+    "Other" in the opened row), what it has less shrinks every part alike; the
+    two further apart than double are two states of the conversation: the
+    plain bar. After a `/compact` with no request behind it the ring has no
+    number (`run_turn` `compacted_last`: Claude's result sums up the whole
+    session, the transcript's last request is from before), and the panel goes
+    by the parts' own sum.
+  - Tools the CLI loads only when needed are outside the window: one quiet
+    line, not in the bar. Renviel's own tools aren't registered for the
+    reading (that would take them from a running turn); what they hold is in
+    Messages. The compaction's reserve has a row only while the CLI compacts by
+    itself (`cli_auto_compact`); where its window is smaller than the model's,
+    all past the point it compacts at. Messages are blue and the rest greys:
+    the colours name parts, they are no progress (which is never blue).
+    "Manage MCP servers" / "Manage skills" open Customize (`onOpenCustomize`; a
+    session window has none, then no link).
 - **Compact** (2026-10-18; `lib/compact.ts` pure + tested, `main::compact_session`,
   `codex_rpc` `TurnSpec.compact`, the context ring's popover, the `/compact`
   built-in, the offer above the composer). **Nothing compacts without the

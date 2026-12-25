@@ -906,6 +906,11 @@ export default function App() {
     setScheduledOpen(false);
     setDiffsOf(null);
   }, []);
+  /** Customize on what the person has, from the context ring's panel */
+  const openCustomizeOn = (tab: "mcp" | "skills") => {
+    closePages();
+    setCustomize({ tab, view: "yours" });
+  };
   closePagesRef.current = closePages;
   const fullPage = showSettings || !!customize || scheduledOpen;
   fullPageRef.current = fullPage;
@@ -3000,6 +3005,7 @@ export default function App() {
                 onOpenLink={openLink}
                 onOpenSession={(sid) => void pickSession(sid)}
                 onOpenUsage={openUsage}
+                onOpenCustomize={openCustomizeOn}
               />
             </ResizablePanel>
           </Fragment>
@@ -4065,6 +4071,7 @@ export default function App() {
               }}
               onAddAccount={() => setSignIn({})}
               onOpenUsage={openUsage}
+              onOpenCustomize={openCustomizeOn}
               onReviewTurn={reviewTurn}
               onStop={stop}
               onSwitch={requestSwitch}

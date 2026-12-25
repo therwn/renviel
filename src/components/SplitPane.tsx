@@ -30,6 +30,7 @@ export function SplitPane({
   onOpenLink,
   onOpenSession,
   onOpenUsage,
+  onOpenCustomize,
 }: {
   sessionId: string;
   settings: Settings | null;
@@ -44,6 +45,8 @@ export function SplitPane({
   onOpenSession: (id: string) => void;
   /** Settings → Usage (the context ring's panel) */
   onOpenUsage?: () => void;
+  /** Customize's MCP servers or skills (the same panel) */
+  onOpenCustomize?: (tab: "mcp" | "skills") => void;
 }) {
   const t = useT();
   const { host, state } = useSessionWindow(sessionId);
@@ -104,6 +107,7 @@ export function SplitPane({
             onOpenLink={onOpenLink}
             onOpenSession={openSession}
             onOpenUsage={onOpenUsage}
+            onOpenCustomize={onOpenCustomize}
             view="agent"
             onView={noop}
             dock={{ right: false, bottom: false }}
