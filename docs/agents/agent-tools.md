@@ -1615,7 +1615,18 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   agent all of it and that there is no network. The card: title, an error chip,
   full screen (a dialog, the frame sized to its content), reload, open a still
   copy in the browser (`visual_open`: a file under `~/.renviel/tmp/visuals`)
-  and save a still copy as HTML (`visual_still`). A copy that leaves the app
+  and save a still copy as HTML (`visual_still`), and the code button
+  (2026-12-25; `lib/visual-code.ts`, `components/VisualCode.tsx`,
+  `src/visual-code.test.ts`): the code as the agent wrote it (`visual_code`,
+  the version on screen) in the right side's Code panel (`PanelId` `code`,
+  a `HEAD_PANELS` panel: title, HTML / SVG, copy). It is text there
+  (`textContent`, then highlight.js under `.hl-view`), never markup. App holds
+  which visual it shows and hands it down as `VisualCodeContext`; the panel
+  exists only while its session is on screen, follows the card's version
+  arrows and update_visual, and never comes back open after a restart. With
+  no panels around (a session window, a chat beside, Compare, the visual's own
+  window) the context is null and the code opens under the visual in the card.
+  A refused visual has the button too. A copy that leaves the app
   runs no script (`still_copy`, 2026-12-02): the card asks its frame for
   the page as drawn (`{rv:1, type:"still"}`; BOOT's `still` answers with a
   clone of the document, canvases as PNG images, form values as attributes,

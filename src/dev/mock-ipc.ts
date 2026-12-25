@@ -1903,6 +1903,11 @@ export function installDevMocks() {
           const at = mockVersion(v, typeof a.version === "number" ? a.version : undefined);
           return visualPage(v.title, at.code, !!a.light, at.data, v.state);
         }
+        case "visual_code": {
+          const v = MOCK_VISUALS.get(String(a.id));
+          if (!v) throw "visual:missing";
+          return { title: v.title, code: mockVersion(v, typeof a.version === "number" ? a.version : undefined).code };
+        }
         // a copy that leaves the app (visuals.rs still_copy): the drawn page, no script
         case "visual_still":
         case "visual_open": {

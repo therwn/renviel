@@ -12524,6 +12524,7 @@ fn main() {
             visual_from_block,
             tray_appearance,
             visuals::visual_page,
+            visuals::visual_code,
             visuals::visual_info,
             visuals::visual_state_set,
             visual_snapshot::visual_snapshot,

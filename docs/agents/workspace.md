@@ -6,7 +6,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   draws it; stored per viewer in localStorage `renviel-layout`, sizes via
   react-resizable-panels, v4 since 2026-12-07, behind
   `components/ui/resizable.tsx`'s `autoSaveId`): the left sidebar is fixed; the tool
-  panels Files / Terminal / Tasks / Changes / History / Browser live in a
+  panels Files / Terminal / Tasks / Changes / History / Browser / Code (a
+  visual's, agent-tools.md) live in a
   slot — `right`,
   `right2` (the right column's lower half), `bottom` (under the main view)
   or `float` (an in-app window: title bar drags, corner resizes, dragged

@@ -1,7 +1,7 @@
 import { ReactNode, RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowDownToLine,
-  FileDiff,
+  CodeXml, FileDiff,
   Files,
   Globe,
   History,
@@ -40,10 +40,11 @@ export const PANEL_META: Record<PanelId, { icon: LucideIcon; label: I18nKey }> =
   history: { icon: History, label: "ws.panel.history" },
   browser: { icon: Globe, label: "panel.tab.browser" },
   device: { icon: Smartphone, label: "ws.panel.device" },
+  code: { icon: CodeXml, label: "visual.code" },
 };
 
 /** Panels that name what they show and hold their own buttons in the header. */
-const HEAD_PANELS: ReadonlySet<PanelId> = new Set<PanelId>(["changes"]);
+const HEAD_PANELS: ReadonlySet<PanelId> = new Set<PanelId>(["changes", "code"]);
 
 /** What the dock needs from App. */
 export interface DockHost {

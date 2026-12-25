@@ -429,21 +429,21 @@ body {
   --hl-add-bg: rgb(0 236 126 / 0.1);
   --hl-del-bg: rgb(245 59 58 / 0.14);
 }
-.msg-body .hljs { background: transparent; color: inherit; }
-.msg-body :is(.hljs-comment, .hljs-quote) { color: var(--hl-comment); font-style: italic; }
-.msg-body :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-template-tag) { color: var(--hl-keyword); }
-.msg-body :is(.hljs-string, .hljs-regexp, .hljs-char.escape_, .hljs-meta .hljs-string) { color: var(--hl-string); }
-.msg-body :is(.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet, .hljs-link) { color: var(--hl-number); }
-.msg-body :is(.hljs-title, .hljs-section, .hljs-selector-id) { color: var(--hl-title); }
-.msg-body :is(.hljs-type, .hljs-title.class_, .hljs-class .hljs-title, .hljs-selector-class) { color: var(--hl-type); }
-.msg-body :is(.hljs-attr, .hljs-attribute, .hljs-property, .hljs-selector-attr, .hljs-selector-pseudo) { color: var(--hl-attr); }
-.msg-body :is(.hljs-built_in, .hljs-name, .hljs-tag) { color: var(--hl-builtin); }
-.msg-body :is(.hljs-variable, .hljs-template-variable) { color: var(--hl-variable); }
-.msg-body :is(.hljs-meta, .hljs-meta .hljs-keyword) { color: var(--hl-meta); }
-.msg-body .hljs-addition { background: var(--hl-add-bg); }
-.msg-body .hljs-deletion { background: var(--hl-del-bg); }
-.msg-body .hljs-emphasis { font-style: italic; }
-.msg-body .hljs-strong { font-weight: 600; }
+:is(.msg-body, .hl-view) .hljs { background: transparent; color: inherit; }
+:is(.msg-body, .hl-view) :is(.hljs-comment, .hljs-quote) { color: var(--hl-comment); font-style: italic; }
+:is(.msg-body, .hl-view) :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-template-tag) { color: var(--hl-keyword); }
+:is(.msg-body, .hl-view) :is(.hljs-string, .hljs-regexp, .hljs-char.escape_, .hljs-meta .hljs-string) { color: var(--hl-string); }
+:is(.msg-body, .hl-view) :is(.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet, .hljs-link) { color: var(--hl-number); }
+:is(.msg-body, .hl-view) :is(.hljs-title, .hljs-section, .hljs-selector-id) { color: var(--hl-title); }
+:is(.msg-body, .hl-view) :is(.hljs-type, .hljs-title.class_, .hljs-class .hljs-title, .hljs-selector-class) { color: var(--hl-type); }
+:is(.msg-body, .hl-view) :is(.hljs-attr, .hljs-attribute, .hljs-property, .hljs-selector-attr, .hljs-selector-pseudo) { color: var(--hl-attr); }
+:is(.msg-body, .hl-view) :is(.hljs-built_in, .hljs-name, .hljs-tag) { color: var(--hl-builtin); }
+:is(.msg-body, .hl-view) :is(.hljs-variable, .hljs-template-variable) { color: var(--hl-variable); }
+:is(.msg-body, .hl-view) :is(.hljs-meta, .hljs-meta .hljs-keyword) { color: var(--hl-meta); }
+:is(.msg-body, .hl-view) .hljs-addition { background: var(--hl-add-bg); }
+:is(.msg-body, .hl-view) .hljs-deletion { background: var(--hl-del-bg); }
+:is(.msg-body, .hl-view) .hljs-emphasis { font-style: italic; }
+:is(.msg-body, .hl-view) .hljs-strong { font-weight: 600; }
 
 
 /* instant sidebar resize — kill the 200ms width transition only while dragging */

@@ -6,18 +6,20 @@
 // above it.
 import { addToDraft } from "@/lib/drafts";
 import { stripInvisible } from "@/lib/untrusted";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { toast } from "sonner";
 import { toastError } from "@/lib/error-text";
-import { ChevronLeft, ChevronRight, Copy, Download, ExternalLink, FileCode2, ImageDown, LayoutDashboard, Maximize2, PictureInPicture2, RotateCcw, TriangleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, CodeXml, Copy, Download, ExternalLink, FileCode2, ImageDown, LayoutDashboard, Maximize2, PictureInPicture2, RotateCcw, TriangleAlert } from "lucide-react";
 import { api, pickSavePath } from "../api";
 import { useT } from "../i18n";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "./AgentCard";
 import { appZoom } from "@/lib/use-window-chrome";
 import { afterUpdate, snapshotRect, linkHost, linkOpensDirectly, readRefusal, readVisualMessage, refusalText, themeVars, visualFixText, visualUrl, WEBVIEW2_URL, type VisualRefusal, type VisualUpdate } from "@/lib/visuals";
+import { sameVisual, VisualCodeContext } from "@/lib/visual-code";
+import { VisualCodeInline } from "./VisualCode";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -244,6 +246,22 @@ export function VisualCard({
   const name = newTitle || title || t("visual.untitled");
   const onError = useCallback((m: string) => setError(m), []);
   const version = shown ?? undefined;
+  // its code: in the right side's Code panel, else (no panels here) under the visual
+  const codeHost = useContext(VisualCodeContext);
+  const [inline, setInline] = useState(false);
+  const inPanel = sameVisual(codeHost?.open, { session, id });
+  const codeShown = codeHost ? inPanel : inline;
+  const toggleCode = () => (codeHost ? codeHost.show(inPanel ? null : { session, id, version }) : setInline((o) => !o));
+  // the panel follows the version on screen
+  const panelVersion = codeHost?.open?.version;
+  const showCode = useRef(codeHost?.show);
+  showCode.current = codeHost?.show;
+  const stepped = useRef(version);
+  useEffect(() => {
+    if (stepped.current === version) return;
+    stepped.current = version;
+    if (inPanel && panelVersion !== version) showCode.current?.({ session, id, version });
+  }, [version, inPanel, panelVersion, session, id]);
   // the file name a saved copy gets
   const stem = name.replace(/[^\p{L}\p{N} _-]+/gu, "").trim().slice(0, 60) || "visual";
   const step = (d: number) => {
@@ -367,6 +385,9 @@ export function VisualCard({
             {t("visual.fix")}
           </button>
         )}
+        <button type="button" className={cn(btn, codeShown && "bg-accent text-foreground")} title={t(codeShown ? "visual.codeHide" : "visual.codeShow")} aria-label={t("visual.codeShow")} aria-pressed={codeShown} onClick={toggleCode}>
+          <CodeXml className="size-3.5" />
+        </button>
         {!inWindow && !refused && (
           // beside the chat while it moves on
           <button
@@ -442,6 +463,7 @@ export function VisualCard({
           <VisualFrame key={`${nonce}:${shown ?? "new"}`} session={session} id={id} version={version} push={push} title={name} onLink={onOpenLink} onError={onError} toDraft={toDraft} />
         )}
       </div>
+      {!codeHost && inline && <VisualCodeInline visual={{ session, id, version }} />}
       <Dialog open={full} onOpenChange={setFull}>
         <DialogContent className="flex h-[min(88vh,960px)] w-[min(94vw,1200px)] max-w-none flex-col content-stretch gap-0 p-0 sm:max-w-none">
           <div className="flex items-center gap-2 border-b border-border px-4 py-2.5 pr-12">

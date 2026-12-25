@@ -814,6 +814,14 @@ pub fn visual_page(session_id: String, id: String, light: bool, version: Option<
     Ok(v.page(light))
 }
 
+/// The code as the agent wrote it, for the chat's Code panel: shown as text,
+/// never run there. `version` None = the newest.
+#[tauri::command(async)]
+pub fn visual_code(session_id: String, id: String, version: Option<u32>) -> Result<Value, String> {
+    let v = read(&session_id, &id, version).ok_or("visual:missing")?;
+    Ok(json!({"title": v.title, "code": v.code}))
+}
+
 /// Keeps what the visual's page passed to `rv.state.set`; the card
 /// sends it, for its own visual.
 #[tauri::command(async)]
@@ -1325,6 +1333,12 @@ mod tests {
         assert!(body("").contains("<p>two</p>") && body("").contains("\\u003c/script>"), "the data stays");
         assert!(body("?v=1").contains("<p>one</p>") && body("?v=1").contains("rv.data={\"r\":1}"), "older versions stay");
         assert!(body("?v=2").contains("<p>one</p>"));
+        // its code as written, per version, for the Code panel
+        let code = |v: Option<u32>| visual_code(s.clone(), id.clone(), v).unwrap();
+        assert_eq!(code(None), json!({"title": "Rates 2", "code": "<p>two</p>"}));
+        assert_eq!((&code(Some(1))["code"], &code(Some(2))["code"]), (&json!("<p>one</p>"), &json!("<p>one</p>")));
+        assert_eq!(visual_code(s.clone(), "../x".into(), None).unwrap_err(), "visual:missing");
+        assert_eq!(visual_code(format!("{s}x"), id.clone(), None).unwrap_err(), "visual:missing");
         assert_eq!(info(&s, &id).unwrap(), json!({"versions": 3, "title": "Rates 2"}));
         // nothing to change, another session's visual, an unknown id, a bad one
         assert!(call("update_visual", &s, &json!({"id": id}), None).is_err());

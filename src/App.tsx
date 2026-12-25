@@ -204,6 +204,8 @@ import { LangContext, resolveLang, setCurrentLanguage, tt, useT } from "./i18n";
 import { codexPlanWithoutCli } from "./lib/codex-plan";
 import { playChime } from "./lib/chime";
 import { BrowserTarget, nextTarget, uiZoom } from "./lib/browser";
+import { VisualCodeContext, type VisualCodeRef } from "./lib/visual-code";
+import { VisualCodePanel } from "./components/VisualCode";
 import { pickFileName, pickPrompt, type PickedElement } from "./lib/pick";
 import { CARD_BAR_H, ICON_BTN, TOPBAR_PLAIN, topbarHeight } from "./lib/chrome";
 import { InCard } from "./components/TopBar";
@@ -582,6 +584,15 @@ export default function App() {
     setBrowserFull(false);
     setLayout((l) => closePanel(l, "browser"));
   }, [setLayout]);
+  // the visual whose code the Code panel shows (VisualCard's code button)
+  const [visualCode, setVisualCode] = useState<VisualCodeRef | null>(null);
+  const showVisualCode = useCallback(
+    (v: VisualCodeRef | null) => {
+      setVisualCode(v);
+      setLayout((l) => (v ? showPanel(l, "code") : closePanel(l, "code")));
+    },
+    [setLayout]
+  );
   // the right column opened with nothing remembered and no changes to show: the panels it
   // can hold, centred (Dock.tsx DockChooser; owner, 2026-11-27)
   const [rightChooser, setRightChooser] = useState(false);
@@ -937,10 +948,14 @@ export default function App() {
   const editorShown = !showSettings && !customize && !compareView && !scheduledOpen && !!active && !diffsShown && view === "editor";
   // the browser tab exists only while it has a page; the Files tab steps
   // aside while the editor shows its own explorer (lib/editor-explorer.ts)
+  // (and the Code tab only while the session on screen has its visual open there)
+  const codeHere = !!visualCode && visualCode.session === active?.id;
   const hidePanels = useMemo<PanelId[]>(
-    () => [...(browserUrl ? [] : (["browser"] as PanelId[])), ...hiddenByView(editorShown)],
-    [browserUrl, editorShown]
+    () => [...(browserUrl ? [] : (["browser"] as PanelId[])), ...(codeHere ? [] : (["code"] as PanelId[])), ...hiddenByView(editorShown)],
+    [browserUrl, codeHere, editorShown]
   );
+  const codeOnScreen = isVisible(layout, "code", hidePanels);
+  const visualCodeHost = useMemo(() => ({ open: codeOnScreen ? visualCode : null, show: showVisualCode }), [codeOnScreen, visualCode, showVisualCode]);
   hideRef.current = hidePanels;
   editorShownRef.current = editorShown;
   /** "Continue a terminal session" (ImportSessionsDialog) */
@@ -3341,6 +3356,8 @@ export default function App() {
             }
           />
         );
+      case "code":
+        return visualCode && codeHere ? <VisualCodePanel visual={visualCode} /> : null;
       case "browser":
         return browserUrl ? (
           <BrowserView
@@ -3366,7 +3383,7 @@ export default function App() {
     hide: hidePanels,
     render: renderPanel,
     onActivate: (slot: DockSlot, p: PanelId) => setLayout((l) => ({ ...l, active: { ...l.active, [slot]: p } })),
-    onClose: (p) => (p === "browser" ? closeBrowser() : setLayout((l) => closePanel(l, p))),
+    onClose: (p) => (p === "browser" ? closeBrowser() : p === "code" ? showVisualCode(null) : setLayout((l) => closePanel(l, p))),
     onMove: (p, to, at) =>
       setLayout((l) => movePanel(l, p, to, { width: window.innerWidth, height: window.innerHeight }, at)),
     onFloatRect: (p, r) => setLayout((l) => ({ ...l, float: { ...l.float, [p]: r } })),
@@ -3898,6 +3915,7 @@ export default function App() {
             </Suspense>
           ) : active ? (
             withSplit(
+            <VisualCodeContext.Provider value={visualCodeHost}>
             <Chat
               sessionMenu={sessionMenu(active)}
               rightPanel={rightShown}
@@ -4182,6 +4200,7 @@ export default function App() {
               onOpenLink={openLink}
               windowing={{ kind: "main", open: () => openSessionWindow(active.id) }}
             />
+            </VisualCodeContext.Provider>
             )
           ) : !(profilesLoaded && sessionsLoaded && settingsLoaded) ? null : profiles.some((p) => p.account_hint) ? (
             // a signed-in account: the start view (owner, 2026-11-27); without

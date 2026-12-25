@@ -9,13 +9,13 @@
 
 
 import { placeSubset } from "./live-sort";
-export type PanelId = "files" | "terminal" | "tasks" | "changes" | "history" | "browser" | "device";
+export type PanelId = "files" | "terminal" | "tasks" | "changes" | "history" | "browser" | "device" | "code";
 export type DockSlot = "right" | "right2" | "bottom";
 export type Slot = DockSlot | "float";
 export type Rect = { x: number; y: number; w: number; h: number };
 
 /** tab order inside a slot */
-export const PANELS: PanelId[] = ["files", "terminal", "tasks", "changes", "history", "browser", "device"];
+export const PANELS: PanelId[] = ["files", "terminal", "tasks", "changes", "history", "browser", "device", "code"];
 export const DOCK_SLOTS: DockSlot[] = ["right", "right2", "bottom"];
 
 export interface Layout {
@@ -36,7 +36,7 @@ export interface Layout {
 }
 
 export const DEFAULT_LAYOUT: Layout = {
-  slot: { files: "right", terminal: "right", tasks: "right", changes: "right", history: "right", browser: "right", device: "right" },
+  slot: { files: "right", terminal: "right", tasks: "right", changes: "right", history: "right", browser: "right", device: "right", code: "right" },
   open: [],
   active: {},
   float: {},
@@ -72,10 +72,10 @@ export function normalizeLayout(raw: unknown): Layout {
     if (isRect(r.float?.[p])) float[p] = r.float![p];
     if (isDock(r.home?.[p])) home[p] = r.home![p];
   }
-  // the browser needs a page — it never comes back open on its own
+  // the browser needs a page and Code a visual — they never come back open on their own
   const order = [...new Set(Array.isArray(r.order) ? r.order.filter(isPanel) : [])];
   for (const p of PANELS) if (!order.includes(p)) order.push(p);
-  return { slot, open: open.filter((p) => p !== "browser"), active, float, home, last, order };
+  return { slot, open: open.filter((p) => p !== "browser" && p !== "code"), active, float, home, last, order };
 }
 
 const STORE_KEY = "renviel-layout";
