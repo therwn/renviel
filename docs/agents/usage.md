@@ -50,7 +50,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   limit, the account menu marks other accounts of the SAME provider
   (`chat.accounts.sameProviderLimit`) and `requestSwitch` asks before
   moving to one (`app.switch.sameProviderLimit`) — allowed, but a knowing
-  choice.
+  choice (main window and session windows by one rule, `session-window.ts
+  sameProviderAfterLimit`; "provider" here is `vendorOf`: Cursor and Grok
+  Build are one).
   `onSwitchAndRetry` → `App::switchAndResend`: `preview_handoff(…, resend:
   true)` → `switch_provider(sid, profile, doc, keep = index of the last
   user message)` (drops the dead turn and pushes the divider in one step,

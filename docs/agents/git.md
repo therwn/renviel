@@ -1038,8 +1038,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   stays a normal worktree session for commit / push / PR. A side's chat
   shows "One side of a comparison — show both". Rules
   (`compareCandidates` / `compareProblem`): the sides are DIFFERENT
-  providers (two accounts of one provider on one task read as getting
-  around limits) and never an OpenCode coding plan or an endpoint plan
+  providers (`vendorOf`, so not Cursor beside Grok Build; two accounts of
+  one provider on one task read as getting around limits) and never an OpenCode coding plan or an endpoint plan
   (personal interactive use only). Both start from HEAD — uncommitted changes aren't included
   (the dialog says so). `done` of a compare side refreshes the session
   list (the page reads its sides from it).

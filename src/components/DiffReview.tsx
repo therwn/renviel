@@ -169,7 +169,7 @@ export function ReviewPicker({ session, open, onOpenChange, returnFocus, childre
           <div className="mt-0.5 text-caption leading-snug text-muted-foreground">{t("dr.pick.lead")}</div>
         </div>
         {list.length === 0 ? (
-          <p className="px-3 py-3 text-label leading-snug text-muted-foreground">{t("chat.second.none")}</p>
+          <p className="px-3 py-3 text-label leading-snug text-muted-foreground">{t(api.candidates({ ...session, messages: [] }).length ? "dr.pick.afterLimit" : "chat.second.none")}</p>
         ) : (
           <div role="radiogroup" aria-label={t("dr.pick.label")} onKeyDown={keys} className="max-h-64 overflow-y-auto p-1">
             {list.map((p) => {

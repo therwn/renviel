@@ -173,12 +173,13 @@ export function interactiveOnly(p: {
   return (p.account_hint ?? "").split(",").some((id) => opencodePlanId(id.trim()) || (p.provider === "pi" && PI_PLANS.includes(id.trim())));
 }
 
-/** Whose subscription an account really spends: its own provider.
- *  Cross-provider checks (the usage-limit switch list, compare, workflows)
- *  use this, so a limit never offers one-click switching to the same
- *  vendor's other subscription. */
+/** Whose subscription an account really spends. Its own provider, but Cursor
+ *  and Grok Build are products of one company and count as one (owner,
+ *  2026-12-25). Cross-provider checks (the usage-limit switch list, compare,
+ *  workflows) use this, so a limit never offers one-click switching to the
+ *  same vendor's other subscription. To compare only: never shown as a name. */
 export function vendorOf(p: { provider: Provider; account_hint?: string | null }): Provider {
-  return p.provider;
+  return p.provider === "grok" ? "cursor" : p.provider;
 }
 
 export const sameVendor = (

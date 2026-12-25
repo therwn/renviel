@@ -11,6 +11,7 @@ import {
   IDLE_TURN,
   isBusyRefusal,
   lastUserIndex,
+  limitQuestion,
   sameProviderAfterLimit,
   startsTurn,
   type TurnSnapshot,
@@ -325,8 +326,9 @@ export class SessionWindowHost {
       return false;
     }
     if (a.profile_id === profileId) return true;
-    const provider = sameProviderAfterLimit(a, this.state.profiles, profileId);
-    if (provider && !(await this.deps.confirm(t("app.switch.sameProviderLimit", { name: providerName(provider) }), t("app.switch.sameProviderTitle"), { yes: "switch" }))) return false;
+    const pair = sameProviderAfterLimit(a, this.state.profiles, profileId);
+    const ask = pair && limitQuestion(pair, t);
+    if (ask && !(await this.deps.confirm(ask.text, ask.title, { yes: "switch" }))) return false;
     try {
       const prev = await api.previewHandoff(this.sid, profileId);
       // a message sent while the note was being written makes it stale

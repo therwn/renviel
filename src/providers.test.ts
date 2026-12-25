@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { interactiveOnly, opencodePlanId, PROVIDERS } from "./providers";
+import { interactiveOnly, opencodePlanId, providerName, PROVIDERS, sameVendor } from "./providers";
 import { app } from "./locales/app";
+import { workspace } from "./locales/workspace";
 // the backend's provider facts, as text (Vite's ?raw)
 import modelRs from "../src-tauri/src/model.rs?raw";
 // the marks, as text
@@ -8,6 +9,20 @@ import logoTsx from "./components/ProviderLogo.tsx?raw";
 import sidebarTsx from "./components/Sidebar.tsx?raw";
 import trayTsx from "./components/TrayUsage.tsx?raw";
 import islandTsx from "./components/NotchIsland.tsx?raw";
+
+describe("whose limit an account spends", () => {
+  it("is one for Cursor and Grok Build, and each other provider's own", () => {
+    for (const a of PROVIDERS)
+      for (const b of PROVIDERS) {
+        const pair = [a.id, b.id].sort().join(" ") === "cursor grok";
+        expect(sameVendor({ provider: a.id }, { provider: b.id }), `${a.id} ${b.id}`).toBe(a.id === b.id || pair);
+      }
+    // the texts that name the pair use the names the app uses
+    for (const lang of [workspace.en, workspace.tr] as Record<string, string>[])
+      for (const key of ["ws.wf.err.sameProvider", "ws.compare.err.sameProvider"])
+        for (const id of ["cursor", "grok"] as const) expect(lang[key]).toContain(providerName(id));
+  });
+});
 
 describe("provider permission options", () => {
   it("never repeat an id (a duplicate made one option unreachable)", () => {

@@ -15,7 +15,7 @@ import {
   fillPrompt,
   normalizeWorkflow,
   reviewSince,
-  stepProfile,
+  stepProblem, stepProfile,
   turnOutcome,
   Workflow,
   workflowProblem,
@@ -164,6 +164,14 @@ describe("workflows", () => {
     expect(workflowProblem(wf([step("review", "gh")]), work, [work, copilot])).toBe("ws.wf.err.noReadOnly");
     // two accounts of one provider in one workflow
     expect(workflowProblem(wf([step("run"), step("run", "work2")]), work, [work, work2])).toBe("ws.wf.err.sameProvider");
+    // Cursor and Grok Build are one company's
+    const cursor = prof("cu", "cursor");
+    const grok = prof("gr", "grok");
+    expect(workflowProblem(wf([step("run"), step("run", "gr")]), cursor, [cursor, grok])).toBe("ws.wf.err.sameProvider");
+    expect(stepProfile(step("review"), grok, [grok, cursor, home])).toBe(home);
+    expect(workflowProblem(wf([step("run"), step("review")]), grok, [grok, cursor])).toBe("ws.wf.err.sameProvider");
+    expect(workflowProblem(wf([step("run"), step("review")]), work, [work, work2])).toBe("ws.wf.err.noReviewer");
+    expect(stepProblem(step("run", "gr"), grok, ["cu"], [cursor, grok])).toBe("ws.wf.err.sameProvider");
   });
 
   it("reads a step's outcome from the transcript", () => {
@@ -346,6 +354,9 @@ describe("Compare", () => {
     // a third side: neither Codex account nor Claude, never a coding plan
     expect(compareCandidates(all, [codex, claude]).map((p) => p.id)).toEqual(["ki1", "gr1", "cu1"]);
     expect(compareSidesProblem([codex, claude, kiro], "task")).toBeNull();
+    // Cursor and Grok Build are one company's: one side
+    expect(compareCandidates(all, [codex, cursor]).map((p) => p.id)).toEqual(["a1", "ki1"]);
+    expect(compareSidesProblem([cursor, grok], "task")).toBe("ws.compare.err.sameProvider");
     expect(compareSidesProblem([codex, claude, kiro, grok], "task")).toBeNull();
     expect(compareSidesProblem([codex, claude, kiro, grok, cursor], "task")).toBe("ws.compare.err.pick");
     expect(compareSidesProblem([codex], "task")).toBe("ws.compare.err.pick");

@@ -184,8 +184,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   the send); the outcome is read from the transcript (`turnOutcome`:
   error / usage limit → the run PAUSES — never an automatic switch). The
   queue dispatcher skips a session whose workflow runs. Rules
-  (`workflowProblem`): one account per provider in a workflow (two of one
-  provider read as getting around limits), no OpenCode coding-plan or
+  (`workflowProblem`): one account per provider (`vendorOf`: Cursor and Grok
+  Build are one) in a workflow (two of one provider read as getting around limits), no OpenCode coding-plan or
   endpoint-plan steps (personal interactive use only — `providers.ts
   interactiveOnly`; `INTERACTIVE_ONLY` is empty since Qwen went, 2026-11-26),
   reviews need `READ_ONLY_PROVIDERS`. Saved in settings.json `workflows`

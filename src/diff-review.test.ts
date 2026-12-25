@@ -69,6 +69,13 @@ describe("who may review", () => {
     expect(reviewerCandidates(profiles, session([...limited, { role: "user", kind: "text" }])).map((p) => p.id)).toContain("codex-b");
   });
 
+  it("counts Cursor and Grok Build as one vendor", () => {
+    const two = [profile("grok", "grok"), profile("cursor", "cursor"), profile("claude", "claude")];
+    const on = (kinds: string[]) => ({ profile_id: "grok", messages: kinds.map((kind) => ({ role: "system" as const, kind })) });
+    expect(reviewerCandidates(two, on([])).map((p) => p.id)).toEqual(["claude", "cursor"]);
+    expect(reviewerCandidates(two, on(["usagelimit"])).map((p) => p.id)).toEqual(["claude"]);
+  });
+
   it("lists every usable account when the session's own is gone", () => {
     expect(reviewerCandidates(profiles, { profile_id: "gone", messages: [] }).map((p) => p.id)).toEqual([
       "codex-a",

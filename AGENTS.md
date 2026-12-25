@@ -119,7 +119,9 @@ More of Release / CI:
   turn must come from a person (Renviel never sends on its own). Several
   accounts are fine only as the user's own separate accounts (work/personal);
   switching to another account of the SAME provider to keep going after a
-  limit is not allowed — Renviel never offers it. Never: modify a CLI, spoof
+  limit is not allowed — Renviel never offers it. Cursor and Grok Build count as
+  one provider for this rule (one company; owner, 2026-12-25: `providers.ts
+  vendorOf`). Never: modify a CLI, spoof
   its identity, handle its tokens, or defeat its protections with env tricks.
 
 More gotchas:

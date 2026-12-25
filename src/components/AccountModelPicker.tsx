@@ -662,7 +662,7 @@ export function AccountModelPicker({
             {browsed && (browsed.auth_kind === "apikey" || !isCurrent) && (
               <div className="shrink-0 space-y-0.5 px-4 pb-1.5 text-caption leading-snug text-muted-foreground">
                 {browsed.auth_kind === "apikey" && <div className="font-medium text-warn">{t("chat.accounts.apiKey")}</div>}
-                {afterLimit && !isCurrent && current && sameVendor(browsed, current) && <div className="text-warn">{t("chat.accounts.sameProviderLimit", { name: providerName(provider) })}</div>}
+                {afterLimit && !isCurrent && current && sameVendor(browsed, current) && <div className="text-warn">{browsed.provider === current.provider ? t("chat.accounts.sameProviderLimit", { name: providerName(provider) }) : t("chat.accounts.sameCompanyLimit", { name: providerName(current.provider), other: providerName(browsed.provider) })}</div>}
                 {!isCurrent && (
                   <div className={cn("flex items-start gap-1.5", blocked && "text-warn")}>
                     <ArrowRightLeft className="mt-px size-3 shrink-0" aria-hidden />

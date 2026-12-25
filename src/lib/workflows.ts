@@ -122,15 +122,16 @@ export function fillPrompt(
 
 const signedIn = (p: Profile) => !!p.account_hint;
 
+const canReview = (p: Profile, current: Profile | null) =>
+  signedIn(p) && p.id !== current?.id && READ_ONLY_PROVIDERS.includes(p.provider) && !interactiveOnly(p);
+
 /** The account a step runs on (null = none fits). */
 export function stepProfile(step: WorkflowStep, current: Profile | null, profiles: Profile[]): Profile | null {
   if (step.profile_id) return profiles.find((p) => p.id === step.profile_id && signedIn(p)) ?? null;
   if (step.mode === "run") return current;
   // a review from another provider (another account of the same provider
   // adds little — and multi-account tricks are what provider terms forbid)
-  const ok = (p: Profile) =>
-    signedIn(p) && p.id !== current?.id && READ_ONLY_PROVIDERS.includes(p.provider) && !interactiveOnly(p);
-  return profiles.find((p) => ok(p) && !(current && sameVendor(p, current))) ?? null;
+  return profiles.find((p) => canReview(p, current) && !(current && sameVendor(p, current))) ?? null;
 }
 
 /** Why a workflow can't run on a session whose account is `current`
@@ -142,7 +143,12 @@ export function workflowProblem(wf: Workflow, current: Profile | null, profiles:
   let runOn = current;
   for (const s of wf.steps) {
     const p = stepProfile(s, runOn, profiles);
-    if (!p) return s.mode === "review" ? "ws.wf.err.noReviewer" : "ws.wf.err.account";
+    if (!p) {
+      if (s.mode !== "review" || s.profile_id) return s.mode === "review" ? "ws.wf.err.noReviewer" : "ws.wf.err.account";
+      // the only reviewer is the company's other product: say that, not "none"
+      const pair = profiles.some((x) => canReview(x, runOn) && x.provider !== runOn?.provider);
+      return pair ? "ws.wf.err.sameProvider" : "ws.wf.err.noReviewer";
+    }
     // an OpenCode coding-plan key: personal interactive use only
     if (interactiveOnly(p)) return "ws.wf.err.interactive";
     if (s.mode === "review" && !READ_ONLY_PROVIDERS.includes(p.provider)) return "ws.wf.err.noReadOnly";

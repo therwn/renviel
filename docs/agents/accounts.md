@@ -208,9 +208,12 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   (`deleteSession(sid, false)`: a commit or dirty folder keeps it). `truncate_session`,
   `switch_provider` and `set_session_workdir` refuse while a turn runs, like fork / undo;
   a second undo adds to `pending_note` (`add_pending_note`). `providers.ts vendorOf` = whose
-  subscription an account spends; with Goose and Cline gone (they could route to another
-  vendor's login) it is the account's own provider, kept as the one name the usage-limit
-  card, compare, workflows and diff review ask.
+  subscription an account spends: the account's own provider, except that Cursor and Grok
+  Build are one (one company's products; owner, 2026-12-25). The usage-limit card, the
+  question before a switch, the picker's warning, compare, workflows and diff review ask it;
+  its value is only compared, never shown. Texts for the pair name both products
+  (`app.switch.sameCompanyLimit`, `chat.accounts.sameCompanyLimit`, `chat.quota.whyNotOther`).
+  An OpenCode or Pi account signed in to the same company's service is still its own provider.
 - Adding an account: `login_profile` writes a script exported with the
   profile's home env and opens it in a real terminal (OAuth needs a TTY) —
   `.command` + Terminal.app on macOS, an ASCII-only `.cmd` on Windows

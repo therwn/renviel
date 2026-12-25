@@ -60,9 +60,12 @@ export function CompareDialog({
   }, [open]);
   const byId = (id: string) => profiles.find((p) => p.id === id) ?? null;
   const sides = ids.map(byId);
-  const problem = compareSidesProblem(sides, task);
+  const found = compareSidesProblem(sides, task);
   // what side `i` may pick: the first any account, the others a provider no other side has
   const choices = (i: number) => (i === 0 ? signedIn : compareCandidates(profiles, sides.filter((_, j) => j !== i)));
+  // nothing left to pick for a side, though accounts are signed in: they are of a provider already there
+  const stuck = found === "ws.compare.err.pick" && sides.some((s, i) => !s && choices(i).length === 0 && signedIn.length > sides.filter(Boolean).length);
+  const problem = stuck ? "ws.compare.err.sameProvider" : found;
   const setSide = (i: number, id: string) =>
     setIds((cur) => {
       const next = cur.map((x, j) => (j === i ? id : x));

@@ -10,6 +10,7 @@ import {
   lastUserIndex,
   plainSessionId,
   sameIds,
+  limitQuestion,
   sameProviderAfterLimit,
   SESSION_WINDOW_DRAFT_SCOPE,
   SESSION_WINDOW_PREFIX,
@@ -159,14 +160,25 @@ describe("a session window's view of its turn", () => {
 
   it("asks before another account of the SAME provider right after a usage limit", () => {
     const limited = { profile_id: "p1", messages: [msg("user", "text", "go"), msg("system", "usagelimit", "limit")] };
-    expect(sameProviderAfterLimit(limited, profiles, "p3")).toBe("codex");
+    expect(sameProviderAfterLimit(limited, profiles, "p3")).toEqual({ from: "codex", to: "codex" });
     // another provider is the way out, not a way around
     expect(sameProviderAfterLimit(limited, profiles, "p2")).toBeNull();
     // no limit at the end: a second Codex account is a normal choice (work / personal)
     expect(sameProviderAfterLimit({ profile_id: "p1", messages: [msg("agent", "text", "ok")] }, profiles, "p3")).toBeNull();
     // a second opinion answered after the limit doesn't hide it
     const withSecond = { ...limited, messages: [...limited.messages, msg("agent", "second", "review")] };
-    expect(sameProviderAfterLimit(withSecond, profiles, "p3")).toBe("codex");
+    expect(sameProviderAfterLimit(withSecond, profiles, "p3")).toEqual({ from: "codex", to: "codex" });
+  });
+
+  it("asks between Cursor and Grok Build too, and names both", () => {
+    const two = [{ id: "c", provider: "cursor" as const }, { id: "g", provider: "grok" as const }];
+    const at = (profile_id: string) => ({ profile_id, messages: [msg("system", "usagelimit", "limit")] });
+    const said = (pair: ReturnType<typeof sameProviderAfterLimit>) => limitQuestion(pair!, (key, vars) => `${key} ${JSON.stringify(vars ?? {})}`);
+    expect(said(sameProviderAfterLimit(at("c"), two, "g"))).toEqual({ text: 'app.switch.sameCompanyLimit {"name":"Cursor","other":"Grok Build"}', title: "app.switch.sameCompanyTitle {}" });
+    expect(said(sameProviderAfterLimit(at("g"), two, "c")).text).toBe('app.switch.sameCompanyLimit {"name":"Grok Build","other":"Cursor"}');
+    expect(said({ from: "codex", to: "codex" }).text).toBe('app.switch.sameProviderLimit {"name":"Codex"}');
+    // the main window asks by the same rule
+    expect(appSrc).toContain("sameProviderAfterLimit(a, profilesRef.current, profileId)");
   });
 
   it("small helpers", () => {

@@ -1,4 +1,6 @@
 import type { ChatMsg, Profile, Provider, Session, StreamEvent } from "../api";
+import type { I18nKey } from "../i18n";
+import { providerName, sameVendor } from "../providers";
 import { mergeLive, withApprovals } from "./live";
 import { lastRequestIndex } from "./requests";
 
@@ -120,18 +122,27 @@ export function applySnapshot(view: TurnView, snap: TurnSnapshot, askedAt: numbe
 export const isBusyRefusal = (e: unknown): boolean => /already running/i.test(String(e));
 
 /** Switching right after a usage limit to another account of the SAME provider gets
- *  around that limit (against most providers' terms): the person is asked first.
- *  Returns the provider to name in the question, else null. Mirrors App.requestSwitch. */
+ *  around that limit (against most providers' terms): the person is asked first, in
+ *  the main window (App.requestSwitch) and in session windows alike. Returns the two
+ *  products to name in the question (`limitQuestion`; not the same one when one company
+ *  has both, `vendorOf`), else null. */
 export function sameProviderAfterLimit(
   session: Pick<Session, "messages" | "profile_id">,
   profiles: readonly Pick<Profile, "id" | "provider">[],
   targetId: string,
-): Provider | null {
+): { from: Provider; to: Provider } | null {
   const cur = profiles.find((p) => p.id === session.profile_id);
   const target = profiles.find((p) => p.id === targetId);
-  if (!cur || !target || cur.provider !== target.provider) return null;
+  if (!cur || !target || !sameVendor(cur, target)) return null;
   const last = [...session.messages].reverse().find((m) => !(m.role === "agent" && m.kind === "second"));
-  return last?.role === "system" && last.kind === "usagelimit" ? cur.provider : null;
+  return last?.role === "system" && last.kind === "usagelimit" ? { from: cur.provider, to: target.provider } : null;
+}
+
+export function limitQuestion(pair: { from: Provider; to: Provider }, t: (key: I18nKey, vars?: Record<string, string | number>) => string): { text: string; title: string } {
+  const name = providerName(pair.from);
+  return pair.from === pair.to
+    ? { text: t("app.switch.sameProviderLimit", { name }), title: t("app.switch.sameProviderTitle") }
+    : { text: t("app.switch.sameCompanyLimit", { name, other: providerName(pair.to) }), title: t("app.switch.sameCompanyTitle") };
 }
 
 /** Index of the session's last request (-1: none); a steered row is passed over. */

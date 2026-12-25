@@ -13,7 +13,7 @@ import { queueDeviceAsk, rememberDevices } from "./lib/devices";
 import { typedMcpValue } from "./lib/mcp-secrets";
 import { closeComputerAsks, queueComputerAsk } from "./lib/computer-use";
 import { WhatsNewDialog } from "./components/WhatsNewDialog";
-import { INSTALL, agentToolsReach, providerName, readOnlyPermOf, sameVendor } from "./providers";
+import { INSTALL, agentToolsReach, providerName, readOnlyPermOf } from "./providers";
 import { NOTES_PROMPT_KEY, NOTES_WHY, goalSeesSend, memoryAutoKeeps, notesBlock, notesTurn } from "./lib/suggest-notes";
 import SignInDialog, { type SignInRequest } from "./components/SignInDialog";
 import { progressWords } from "./components/CliGate";
@@ -234,7 +234,7 @@ import { owedHandoff, transcriptStamp, type PendingSwitch } from "./lib/handoff"
 import { IS_MAC, baseName, inTerminal, isMod, modKey } from "./lib/platform";
 import { useQuotaWarnings } from "./lib/quota-notify";
 import { useSessionWindows } from "./lib/use-session-windows";
-import { isBusyRefusal, isForeignTurnStart } from "./lib/session-window";
+import { isBusyRefusal, isForeignTurnStart, limitQuestion, sameProviderAfterLimit } from "./lib/session-window";
 import { accountName, uniqueAccountName } from "./lib/account-name";
 
 // the editor pulls in CodeMirror — loaded the first time it opens
@@ -2088,22 +2088,9 @@ export default function App() {
       // right after a usage limit, another account of the SAME provider is
       // getting around that limit — most providers' terms forbid it and it
       // can get the accounts suspended. The user decides, knowingly.
-      const cur = profilesRef.current.find((p) => p.id === a.profile_id);
-      const target = profilesRef.current.find((p) => p.id === profileId);
-      const last = [...a.messages].reverse().find((m) => !(m.role === "agent" && m.kind === "second"));
-      if (
-        cur &&
-        target &&
-        sameVendor(cur, target) &&
-        last?.role === "system" &&
-        last.kind === "usagelimit" &&
-        !(await confirmDialog(
-          tt("app.switch.sameProviderLimit", { name: providerName(cur.provider) }),
-          tt("app.switch.sameProviderTitle"),
-          { yes: "switch" }
-        ))
-      )
-        return false;
+      const pair = sameProviderAfterLimit(a, profilesRef.current, profileId);
+      const ask = pair && limitQuestion(pair, tt);
+      if (ask && !(await confirmDialog(ask.text, ask.title, { yes: "switch" }))) return false;
       try {
         await switchSession(a.id, profileId);
         return true;

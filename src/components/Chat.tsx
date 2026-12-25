@@ -75,7 +75,7 @@ import { toast } from "sonner";
 import { toastError } from "@/lib/error-text";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { api, ChatMsg, ClaudeCommand, ModelInfo, pickDir, pickFiles, pickSavePath, PlanItem, Profile, Provider, Session, SessionMessage, Settings, Shortcut, TaskProposal, Source, StreamEvent, TranscriptView } from "../api";
-import { READ_ONLY_PROVIDERS, agentToolsReach, interactiveOnly, providerCaps, providerName, providerSpec, sameVendor, vendorOf } from "../providers";
+import { READ_ONLY_PROVIDERS, agentToolsReach, interactiveOnly, providerCaps, providerName, providerSpec, vendorOf } from "../providers";
 import { accountDetail, stampedAccountName, uniqueAccountName } from "@/lib/account-name";
 import { AccountsContext } from "@/lib/accounts-context";
 import { SideChat } from "./SideChat";
@@ -1978,7 +1978,10 @@ function UsageLimitCard({
   // to get past its limit breaks most providers' terms, and Renviel never
   // offers it (AGENTS.md → Provider terms)
   const targets = others.filter((p) => vendorOf(p) !== vendor);
-  const sameVendor = others.some((p) => vendorOf(p) === vendor);
+  const left = others.filter((p) => vendorOf(p) === vendor);
+  const sameVendor = left.length > 0;
+  // (a left-out account of the company's other product is named as what it is)
+  const otherProduct = left.find((p) => p.provider !== provider)?.provider;
   // the person picks (owner, 2026-10-22: the card recommending one provider
   // read wrong): a list grouped by provider, nothing chosen until they choose
   const [pick, setPick] = useState("");
@@ -2032,7 +2035,7 @@ function UsageLimitCard({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             {resume}
             {sameVendor && (
-              <FaqLink id="accounts" label={t("chat.quota.whyNot", { name: providerName(provider) })} className="text-label" />
+              <FaqLink id="accounts" label={otherProduct ? t("chat.quota.whyNotOther", { name: providerName(otherProduct) }) : t("chat.quota.whyNot", { name: providerName(provider) })} className="text-label" />
             )}
           </div>
         ) : undefined
