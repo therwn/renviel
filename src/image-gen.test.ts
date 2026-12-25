@@ -2,7 +2,7 @@
 // before a picture is spent, and the rules the backend states.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IMPORT_NEVER } from "./lib/settings-import";
-import { firstMaker, isPictureCall, madeWith, makerName, makerNote, parseImageAsk, rememberMaker, stillWaiting, type ImageMaker } from "./lib/image-gen";
+import { firstMaker, isPictureCall, madeWith, makerName, makerNote, parseImageAsk, pictureText, rememberMaker, stillWaiting, type ImageMaker } from "./lib/image-gen";
 import { liveImages } from "./lib/agent-images";
 import { imageGenSize } from "./components/ImageGenCard";
 import { imagegen } from "./locales/imagegen";
@@ -58,6 +58,18 @@ describe("the chat's row", () => {
     for (const t of ['image_generate {"prompt":"x"}', "image_generate", "renviel/image_generate"]) expect(isPictureCall("mcp_tool_call", t)).toBe(true);
     for (const t of ["docs/image_generate_list", "docs/image_generate", "search image_generate"]) expect(isPictureCall("mcp_tool_call", t)).toBe(false);
   });
+  it("a made picture is named by what was asked for", () => {
+    const detail = JSON.stringify({ count: 1, prompt: 'A "red"  kite\nover the sea' });
+    expect(pictureText(detail)).toBe('A "red" kite over the sea');
+    // a row whose JSON was cut off, and one that doesn't say
+    expect(pictureText(detail.slice(0, 30))).toBe('A "red"');
+    expect(pictureText("image_generate")).toBe("");
+    expect([...pictureText(JSON.stringify({ prompt: "x".repeat(400) }))]).toHaveLength(160);
+    const path = `/Users/me/.renviel/attachments/agent-images/s1/${"a".repeat(64)}.png`;
+    const [made] = liveImages([{ type: "tool", name: "mcp__renviel__image_generate", detail, images: [{ path, mime: "image/png" }] } as never]);
+    expect(made.alt).toBe('A "red" kite over the sea');
+  });
+
   it("shows a made picture larger than one the agent only read", () => {
     const img = { path: `/Users/me/.renviel/attachments/agent-images/s1/${"a".repeat(64)}.png`, mime: "image/png" };
     const row = (name: string, detail = "") => liveImages([{ type: "tool", name, detail, images: [img] } as never])[0].made;

@@ -349,7 +349,7 @@ function Viewer({ images, at, onAt, onAsk }: { images: ToolImage[]; at: number; 
                 type="button"
                 aria-current={i === at}
                 title={p.alt || t("pics.nth", { n: i + 1, of: images.length })}
-                aria-label={p.alt || t("pics.nth", { n: i + 1, of: images.length })}
+                aria-label={[t("pics.nth", { n: i + 1, of: images.length }), p.alt].filter(Boolean).join(", ")}
                 onClick={() => go(i)}
                 className={cn(
                   "h-10 w-14 shrink-0 overflow-hidden rounded-lg border transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",

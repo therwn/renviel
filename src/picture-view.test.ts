@@ -41,6 +41,8 @@ describe("the picture viewer", () => {
     expect(wheelFactor(-100, true)).toBeCloseTo(wheelFactor(-100, false), 5);
     expect(wheelFactor(-120, true)).toBeLessThan(1.3);
     expect(wheelFactor(3, true)).toBeCloseTo(0.97, 2);
+    // a quick spin arrives as one large step
+    expect(wheelFactor(-400, false)).toBeGreaterThan(2);
   });
 
   it("rests the app's shortcuts and leaves other layers their keys", () => {
@@ -57,7 +59,7 @@ describe("the picture viewer", () => {
   });
 
   it("names a saved file after the description", () => {
-    expect(saveName("A red kite, over a calm sea at dusk", "/x/1.jpg")).toBe("a-red-kite-over-a-calm.jpg");
+    expect(saveName("A red kite, over a calm sea at dusk", "/x/1.jpg")).toBe("a-red-kite-over-a-calm-sea-at-dusk.jpg");
     expect(saveName("../../etc/passwd", "/x/1.png")).toBe("etc-passwd.png");
     expect(saveName("Kırmızı uçurtma", "/x/1.webp")).toBe("kırmızı-uçurtma.webp");
     expect(saveName("", "/x/1.PNG")).toBe("picture.png");

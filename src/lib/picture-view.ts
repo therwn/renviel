@@ -57,10 +57,10 @@ export function zoomTo(v: View, z: number, fit: number, max: number, at = { x: 0
 }
 
 /** What a wheel event multiplies the zoom by. A pinch comes as ctrl + wheel
- *  with small steps; a mouse's own notch with Ctrl held is ~100, so the step
- *  is capped at about what the plain notch does. */
+ *  with small steps; a mouse's own notch with Ctrl held is ~100, so there the
+ *  step is capped at what the plain notch does. */
 export function wheelFactor(dy: number, ctrl: boolean): number {
-  return Math.exp(Math.max(-0.25, Math.min(0.25, -dy * (ctrl ? 0.01 : 0.0025))));
+  return Math.exp(ctrl ? Math.max(-0.25, Math.min(0.25, -dy * 0.01)) : -dy * 0.0025);
 }
 
 /** The percentage button and a double click: the fit and the picture's own
@@ -78,7 +78,7 @@ export function saveName(alt: string | undefined, path: string): string {
     .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
     .trim()
     .split(" ")
-    .slice(0, 6)
+    .slice(0, 10)
     .join("-")
     .toLowerCase();
   const stem = [...words].slice(0, 60).join("").replace(/-+$/, "");

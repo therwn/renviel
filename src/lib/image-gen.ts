@@ -92,6 +92,21 @@ export function isPictureCall(name: string, text = ""): boolean {
  *  own): shown larger than a screenshot or an image the agent only read */
 export const makesPictures = (name: string, text = "") => isPictureCall(name, text) || /^(run )?(image_generation|generate_image)\b/i.test(name);
 
+/** what the call asked to have drawn, short enough for a tooltip ("" when the
+ *  row doesn't say; the row's JSON can be cut off) */
+export function pictureText(text: string): string {
+  const raw = /"prompt"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(text)?.[1];
+  if (!raw) return "";
+  let said = raw;
+  try {
+    said = JSON.parse(`"${raw}"`) as string;
+  } catch {
+    /* cut inside an escape: as it is */
+  }
+  said = said.replace(/\s+/g, " ").trim();
+  return said.length > 160 ? `${[...said].slice(0, 159).join("").trimEnd()}…` : said;
+}
+
 /** a call that gave up waiting (the question is still open, or the picture
  *  still being made): the agent calls again (image_gen.rs) */
 export const stillWaiting = (output: string | null | undefined) => /The picture is still being made\.|The person hasn't answered yet whether the picture/.test(output ?? "");

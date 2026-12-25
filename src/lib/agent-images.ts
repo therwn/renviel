@@ -1,5 +1,5 @@
 import type { ChatMsg, StreamEvent, ToolImage } from "../api";
-import { makesPictures } from "./image-gen";
+import { makesPictures, pictureText } from "./image-gen";
 import { turnStart } from "./requests";
 
 /** `made` = made for the person, not a screenshot or a file it read */
@@ -25,7 +25,8 @@ function collect(rows: Iterable<{ name: string; text: string; images?: ToolImage
       if (out.length >= MAX_TURN_IMAGES) return out;
       if (!isAgentImage(img.path) || seen.has(img.path)) continue;
       seen.add(img.path);
-      out.push(made ? { ...img, made } : img);
+      // one made for the person is named by what was asked for
+      out.push(made ? { ...img, alt: img.alt || pictureText(text), made } : img);
     }
   }
   return out;
