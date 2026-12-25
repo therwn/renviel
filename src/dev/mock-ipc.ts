@@ -1340,7 +1340,7 @@ async function fakeTurn(sid: string, prompt: string, quick = false) {
     if (by) {
       pictureYes.set(sid, by.id);
       pictureStop.delete(sid);
-      pictureNow.set(sid, { session_id: sid, provider: by.provider, label: by.label });
+      pictureNow.set(sid, { session_id: sid, provider: by.provider, label: by.label, account_hint: by.account_hint });
       void emit("image-gen", pictureNow.get(sid));
       for (let i = 0; i < 60 && !pictureStop.has(sid); i++) await sleep(100);
       pictureNow.delete(sid);

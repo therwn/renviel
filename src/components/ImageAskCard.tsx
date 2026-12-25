@@ -144,8 +144,8 @@ export function ImageAskCard({
       className={cn(CARD_W, CARD_SURFACE, "@container w-full px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/50")}
     >
       {/* one row or two by the card's width alone, never by the account's name */}
-      <div className="flex flex-col gap-x-4 gap-y-2.5 @lg:flex-row @lg:items-center">
-        <div className="min-w-0 @lg:flex-1">
+      <div className="flex flex-col gap-x-4 gap-y-2.5 @2xl:flex-row @2xl:items-center">
+        <div className="min-w-0 @2xl:flex-1">
           <div id={titleId} className="flex items-center gap-2 font-medium">
             <StatusBadge tone="amber" busy={busy}>
               <span className="sr-only">{t("ws.approval.status")}</span>
@@ -166,7 +166,7 @@ export function ImageAskCard({
             </button>
           )}
         </div>
-        <div className="flex min-w-0 items-center gap-1.5 @lg:shrink-0">
+        <div className="flex min-w-0 items-center gap-1.5 @2xl:shrink-0">
           {maker ? (
             <>
               <MakerMenu accounts={ask.accounts} value={maker} onChange={setPicked} disabled={busy} />

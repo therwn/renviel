@@ -2326,6 +2326,7 @@ export interface ImageGenNow {
   session_id: string;
   provider: Provider | null;
   label: string;
+  account_hint?: string | null;
 }
 
 export function onImageGen(cb: (r: ImageGenNow) => void) {

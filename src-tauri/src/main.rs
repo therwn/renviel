@@ -5774,14 +5774,28 @@ fn resync_payload(running: &HashMap<String, RunEntry>, cards: impl Fn(&str) -> V
 /// The pictures Renviel's own tool made, on the row of the call that asked for
 /// them, for every agent: only some of the CLIs' streams carry a tool's
 /// pictures, so the ones its text names are read from this session's folder.
-/// The same picture arriving both ways is kept once (its copy is named by its
-/// content).
+/// What the CLI hands back beside that is left out: Claude Code turns a large
+/// picture into a smaller JPEG, which showed as a second one (2026-12-25).
 fn with_made_pictures(session_id: &str, evs: Vec<StreamEvent>) -> Vec<StreamEvent> {
     let owner = session_id.split("::").next().unwrap_or(session_id);
+    let ours = |ev: &StreamEvent| match ev {
+        StreamEvent::ToolEnd { id, ok: true, output: Some(text), .. } => {
+            let found: Vec<_> = image_gen::named_in(owner, text).into_iter().filter(|p| p.is_file()).collect();
+            (!found.is_empty()).then(|| (id.clone(), found))
+        }
+        _ => None,
+    };
+    let made: HashMap<_, _> = evs.iter().filter_map(ours).collect();
+    if made.is_empty() {
+        return evs;
+    }
     let mut out = Vec::with_capacity(evs.len());
     for ev in evs {
-        if let StreamEvent::ToolEnd { id, ok: true, output: Some(text), .. } = &ev {
-            for path in image_gen::named_in(owner, text) {
+        if matches!(&ev, StreamEvent::RawImage { tool_id: Some(id), .. } if made.contains_key(id)) {
+            continue;
+        }
+        if let StreamEvent::ToolEnd { id, .. } = &ev {
+            for path in made.get(id).into_iter().flatten() {
                 out.push(StreamEvent::RawImage {
                     tool_id: Some(id.clone()),
                     source: model::ImageSource::File { path: path.to_string_lossy().into_owned() },
@@ -12939,6 +12953,34 @@ mod tests {
         // no launch install that fails once per version
         let at = src.find("async fn update_check(").unwrap();
         assert!(src[at..at + 4000].contains("needs_owner: update_needs_owner(),"));
+    }
+
+    /// A made picture shows once: Renviel's own file, not the copy the CLI
+    /// hands back (Claude Code re-encodes a large one). Every other tool keeps
+    /// its pictures, and so does an answer naming a file that isn't there.
+    #[test]
+    fn a_made_picture_shows_once() {
+        use super::{model, store, with_made_pictures, StreamEvent};
+        let sid = "made-once";
+        let dir = store::app_dir().join("attachments").join("generated").join(sid);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("image-0a1b2c3d4e.png"), b"x").unwrap();
+        let end = |id: &str, name: &str| StreamEvent::ToolEnd { id: id.into(), ok: true, output: Some(format!("Made 1\n(renviel-image:{sid}/{name})")), exit_code: None, duration_ms: None };
+        let raw = |id: &str| StreamEvent::RawImage { tool_id: Some(id.into()), source: model::ImageSource::Base64 { data: "eA==".into() }, alt: String::new() };
+        let shown = |evs: Vec<StreamEvent>| {
+            with_made_pictures(sid, evs)
+                .into_iter()
+                .filter_map(|e| match e {
+                    StreamEvent::RawImage { tool_id, source, .. } => Some((tool_id.unwrap(), matches!(source, model::ImageSource::File { .. }))),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let here = "image-0a1b2c3d4e.png";
+        assert_eq!(shown(vec![end("a", here), raw("a"), raw("b")]), [("a".to_string(), true), ("b".to_string(), false)]);
+        assert_eq!(shown(vec![raw("a"), end("a", here)]), [("a".to_string(), true)]);
+        assert_eq!(shown(vec![end("a", "image-gone.png"), raw("a")]), [("a".to_string(), false)]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A copy on a read-only volume (its disk image, a translocated app) is told

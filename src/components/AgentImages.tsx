@@ -65,7 +65,7 @@ function Thumb({ img, onOpen }: { img: ShownImage; onOpen: () => void }) {
         onOpen();
       }}
       disabled={!src || broken}
-      title={img.alt || fileName(img.path)}
+      title={label}
       aria-label={label}
       className={cn(
         "flex shrink-0 items-center justify-center overflow-hidden border border-border bg-secondary/40 hover:border-foreground/30 disabled:cursor-default",

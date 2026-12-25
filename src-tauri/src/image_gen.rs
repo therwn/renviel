@@ -74,6 +74,7 @@ struct Grant {
     profile: String,
     provider: Provider,
     label: String,
+    hint: Option<String>,
     left: usize,
     /// given with a message (the + menu): gone with that message's turn
     direct: bool,
@@ -81,7 +82,7 @@ struct Grant {
 
 impl Grant {
     fn of(p: &Profile, left: usize, direct: bool) -> Grant {
-        Grant { profile: p.id.clone(), provider: p.provider, label: p.label.clone(), left, direct }
+        Grant { profile: p.id.clone(), provider: p.provider, label: p.label.clone(), hint: p.account_hint.clone(), left, direct }
     }
 }
 
@@ -91,6 +92,7 @@ struct Job {
     key: String,
     provider: Provider,
     label: String,
+    hint: Option<String>,
     stop: Arc<AtomicBool>,
     /// calls waiting for it now (counted in by `admit`)
     waiting: usize,
@@ -297,11 +299,13 @@ pub struct Now {
     pub session_id: String,
     pub provider: Option<Provider>,
     pub label: String,
+    /// the app names an account by its sign-in where it has no name of its own
+    pub account_hint: Option<String>,
 }
 
 fn now_of(st: &State, session: &str) -> Now {
     let j = st.jobs.iter().find(|j| j.session == session && j.done.is_none());
-    Now { session_id: session.into(), provider: j.map(|j| j.provider), label: j.map(|j| j.label.clone()).unwrap_or_default() }
+    Now { session_id: session.into(), provider: j.map(|j| j.provider), label: j.map(|j| j.label.clone()).unwrap_or_default(), account_hint: j.and_then(|j| j.hint.clone()) }
 }
 
 #[tauri::command]
@@ -570,9 +574,9 @@ fn admit(session: &str, turn: u64, key: &str, prompt: &str, size: &str, count: u
             }
             if let Some(g) = st.grants.get_mut(session).filter(|g| g.left >= count) {
                 g.left -= count;
-                let (account, provider, label) = (g.profile.clone(), g.provider, g.label.clone());
+                let (account, provider, label, hint) = (g.profile.clone(), g.provider, g.label.clone(), g.hint.clone());
                 let stop = Arc::new(AtomicBool::new(false));
-                st.jobs.push(Job { session: session.into(), key: key.into(), provider, label, stop: stop.clone(), waiting: 1, done: None });
+                st.jobs.push(Job { session: session.into(), key: key.into(), provider, label, hint, stop: stop.clone(), waiting: 1, done: None });
                 drop(st);
                 // (others waiting for the same picture join it)
                 wake();
@@ -972,7 +976,7 @@ mod tests {
     }
 
     fn grant(profile: &str, left: usize) -> Grant {
-        Grant { profile: profile.into(), provider: Provider::Codex, label: "Work".into(), left, direct: left == DIRECT }
+        Grant { profile: profile.into(), provider: Provider::Codex, label: "Work".into(), hint: None, left, direct: left == DIRECT }
     }
 
     /// a call of its own each time: the account it may use
@@ -1033,7 +1037,7 @@ mod tests {
 
     fn job(session: &str, key: &str) -> Arc<AtomicBool> {
         let stop = Arc::new(AtomicBool::new(false));
-        state().jobs.push(Job { session: session.into(), key: key.into(), provider: Provider::Codex, label: "Work".into(), stop: stop.clone(), waiting: 1, done: None });
+        state().jobs.push(Job { session: session.into(), key: key.into(), provider: Provider::Codex, label: "Work".into(), hint: None, stop: stop.clone(), waiting: 1, done: None });
         stop
     }
 

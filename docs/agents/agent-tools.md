@@ -1238,7 +1238,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   Pictures go to `~/.renviel/attachments/generated/<session>/` (0600, removed
   with the session) and back to the agent as MCP images with their paths; for
   CLIs that drop a tool's images the chat takes them from the tool's own answer
-  (`renviel-image:<session>/<file>`, `main::with_made_pictures`). The
+  (`renviel-image:<session>/<file>`, `main::with_made_pictures`), and the
+  CLI's own copy is left out for every one (Claude Code hands a large picture
+  back as a smaller JPEG: two of the same showed). The
   `renviel` server gets 300 s per call where a CLI lets us say so
   (`TOOL_TIMEOUT_MS`: Claude Code's `MCP_TOOL_TIMEOUT` when the person set
   none, Codex's `tool_timeout_sec`); the others get an answer after 50 s that

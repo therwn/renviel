@@ -6,6 +6,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, onImageGen, type ImageGenNow } from "../api";
 import { useT } from "../i18n";
+import { accountName } from "../lib/account-name";
 import { ProviderLogo } from "./ProviderLogo";
 
 /** the session the rows belong to */
@@ -55,7 +56,7 @@ export function ImageGenCard({ detail, asking = null }: { detail: string; asking
       </div>
       <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
         {making.provider && <ProviderLogo provider={making.provider} className="size-3.5 shrink-0" />}
-        <span className="min-w-0 flex-1 truncate">{making.label}</span>
+        <span className="min-w-0 flex-1 truncate">{making.provider ? accountName({ ...making, provider: making.provider }) : making.label}</span>
         <button
           type="button"
           disabled={stopped}
