@@ -4406,11 +4406,14 @@ export default function Chat(props: Props) {
           codeKey(e, { onShow: showBlock });
         }}
       >
+        {/* from 4xl on the rail is drawn: 12px more on each side keep the
+            messages clear of it, and the column is wider by as much, so a wide
+            pane's text stays as wide (the composer below does the same) */}
         <div
           ref={contentRef}
           role="log"
           aria-label={t("chat.transcript")}
-          className="chat-log density-gap mx-auto flex w-full min-w-0 max-w-(--chat-max) flex-col gap-4 px-5 py-4"
+          className="chat-log density-gap mx-auto flex w-full min-w-0 max-w-(--chat-max) flex-col gap-4 px-5 py-4 @4xl/chat:max-w-[calc(var(--chat-max)+1.5rem)] @4xl/chat:px-8"
         >
           {session.forked_from && (
             <div className="flex items-center justify-center gap-1.5 text-label text-muted-foreground">
@@ -4753,7 +4756,7 @@ export default function Chat(props: Props) {
       <div className="sr-only" aria-live="polite">{announce}</div>
       </div>
 
-      <footer className="chat-composer mx-auto w-full max-w-(--chat-max) px-5 pb-2.5 pt-2">
+      <footer className="chat-composer mx-auto w-full max-w-(--chat-max) px-5 pb-2.5 pt-2 @4xl/chat:max-w-[calc(var(--chat-max)+1.5rem)] @4xl/chat:px-8">
         <div ref={composerRef} className="relative">
         {(menu.length > 0 || (mentionFrag != null && !slashDismissed && mentionFrag.length > 0)) && (
           <SuggestList items={menu} at={slashIdx} onAt={setSlashIdx} onPick={pickMenu} />

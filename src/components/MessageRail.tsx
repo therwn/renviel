@@ -12,7 +12,7 @@ import { railFit, railPreview, railWindow, tickWidth } from "@/lib/message-rail"
  *  back to the live edge). Drawn only when the transcript overflows and
  *  holds more than one request. It stays at the pane's edge whatever the
  *  column's width; where the column fills the pane it sits inside the
- *  content's own 20px padding, so it never covers a message. */
+ *  content's own 32px padding (Chat.tsx), 12px clear of the messages. */
 export function MessageRail({
   msgs,
   requests,
@@ -29,7 +29,7 @@ export function MessageRail({
 }) {
   const t = useT();
   const activePos = Math.max(0, requests.indexOf(active));
-  // as many 24px ticks as the pane has room for (it changes with the window)
+  // as many ticks as the pane has room for (it changes with the window)
   const nav = useRef<HTMLElement>(null);
   const [fit, setFit] = useState(() => railFit(0));
   useEffect(() => {
@@ -59,22 +59,26 @@ export function MessageRail({
         const p = previews[i];
         return (
           <div key={idx} className="group/tick relative">
-            {/* each tick takes clicks over 24×24: a 12px row
-                (RAIL_PITCH) whose ::after reaches 6px above and below it,
-                24px wide and out to the pane's edge, so the rail has no dead strip */}
+            {/* an 8px row (RAIL_PITCH) that takes its own clicks, 24px wide and
+                out to the pane's edge; the ends reach 8px further, so the
+                rail has no dead strip */}
             <button
               type="button"
               aria-label={t("chat.rail.go", { n: pos + 1, m: requests.length, title: p.title })}
               aria-current={isActive ? "true" : undefined}
               onClick={() => onSelect(idx, pos === requests.length - 1)}
-              className="relative flex h-3 w-6 items-center justify-start rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 after:absolute after:-inset-y-1.5 after:-left-2 after:right-0 after:content-['']"
+              className={cn(
+                "relative flex h-2 w-6 items-center justify-start rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 after:absolute after:inset-y-0 after:-left-2 after:right-0 after:content-['']",
+                i === 0 && "after:-top-2",
+                i === shown.length - 1 && "after:-bottom-2"
+              )}
             >
               {/* the width comes from a variable, so the hover / focus rule can
                   override it (an inline `width` would always win) */}
               <span
                 className={cn(
                   "block h-[2px] w-(--tw) rounded-full transition-[width,height,background-color] duration-150",
-                  "group-hover/tick:h-[3px] group-hover/tick:w-5 group-has-[:focus-visible]/tick:w-5",
+                  "group-hover/tick:h-[3px] group-hover/tick:w-4 group-has-[:focus-visible]/tick:w-4",
                   isActive ? "bg-foreground" : "bg-muted-foreground/40 group-hover/tick:bg-foreground"
                 )}
                 style={{ "--tw": `${w}px` } as React.CSSProperties}

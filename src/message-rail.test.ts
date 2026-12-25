@@ -81,14 +81,14 @@ describe("railPreview", () => {
 });
 
 describe("railFit", () => {
-  it("fits 24px ticks into 70% of the pane, at most 24rem", () => {
-    // a 12px pitch (owner, 2026-11-30); the hit area is still 24px tall
-    expect(RAIL_PITCH).toBe(12);
+  it("fits the ticks into 70% of the pane, at most 24rem", () => {
+    expect(RAIL_PITCH).toBe(8);
     expect(RAIL_MAX * RAIL_PITCH).toBeLessThanOrEqual(RAIL_MAX_PX);
     expect(railFit(0)).toBe(RAIL_MAX);
     expect(railFit(2000)).toBe(RAIL_MAX);
-    expect(railFit(400)).toBe(16); // 280px of room: 23 would fit, 16 at most
-    expect(railFit(50)).toBe(2);
+    expect(railFit(400)).toBe(16); // 280px of room: 35 would fit, 16 at most
+    expect(railFit(50)).toBe(4);
+    expect(railFit(10)).toBe(2);
     for (const h of [120, 300, 555, 800]) expect(railFit(h) * RAIL_PITCH).toBeLessThanOrEqual(Math.max(2 * RAIL_PITCH, h * 0.7));
   });
 });

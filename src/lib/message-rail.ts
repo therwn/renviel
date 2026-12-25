@@ -8,10 +8,10 @@ import { isRequestAt } from "./requests";
  *  view: as many as fit (`railFit`), at most `RAIL_MAX`. */
 export const RAIL_MAX = 16;
 
-/** One tick's row (owner, 2026-11-30: the 24px pitch spread the ticks too far
- *  apart): 12px, and each tick still takes clicks over 24×24 (WCAG 2.5.8)
- *  with a hit area reaching 6px into its neighbours' rows. */
-export const RAIL_PITCH = 12;
+/** One tick's row: 8px (24, then 12 until 2026-12-25, read as separate marks
+ *  rather than one rail). A row takes only its own clicks: areas reaching into
+ *  the neighbours' rows gave the lower half of a row to the next tick. */
+export const RAIL_PITCH = 8;
 
 /** The rail's height cap: 70% of the pane, never past 24rem. */
 export const RAIL_MAX_PX = 384;
@@ -50,7 +50,7 @@ export function railWindow(total: number, active: number, max = RAIL_MAX): { sta
 /** Tick length in px by its distance from the highlighted one: the
  *  highlighted tick is the longest and the rail tapers off from it. */
 export function tickWidth(distance: number): number {
-  return Math.max(6, 16 - Math.min(distance, 5) * 2);
+  return Math.max(6, 12 - Math.min(distance, 3) * 2);
 }
 
 /** Which request is "in view": the last whose top is at or above `line`

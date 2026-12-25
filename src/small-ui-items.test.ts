@@ -100,11 +100,11 @@ describe("hit areas of at least 24px", () => {
     expect(ringSrc).toMatch(/data-context-ring\n[\s\S]{0,200}"relative flex size-6 /);
   });
 
-  it("gives every rail tick a 24×24 hit area", () => {
-    // a 12px row (owner, 2026-11-30) whose ::after reaches 6px above and below:
-    // 24px tall, 24px wide (and out to the pane's edge)
-    expect(railSrc).toMatch(/relative flex h-3 w-6 [^"]*after:-inset-y-1\.5 after:-left-2/);
-    expect(railSrc).not.toMatch(/NOT 24px tall/);
+  it("gives every rail tick its own row's clicks, out to the pane's edge", () => {
+    // an 8px row; one reaching into its neighbours took their clicks
+    expect(railSrc).toMatch(/relative flex h-2 w-6 [^"]*after:inset-y-0 after:-left-2/);
+    // the column keeps clear of the rail, and the composer lines up with it
+    expect(chatSrc.match(/px-5 [^"]*@4xl\/chat:max-w-\[calc\(var\(--chat-max\)\+1\.5rem\)\] @4xl\/chat:px-8/g)?.length).toBe(2);
     expect(railSrc).toContain("railWindow(requests.length, activePos, fit)");
   });
 });

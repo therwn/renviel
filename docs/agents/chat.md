@@ -306,7 +306,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   edge holds the Beta handle and the scrollbar), one per
   request (user rows), drawn when the transcript overflows and holds ≥ 2
   requests; as many as fit 70% of the pane, at most 24rem
-  (`railFit`: `RAIL_MAX` 16 on a 24px pitch, measured with a ResizeObserver,
+  (`railFit`: `RAIL_MAX` 16 ticks of `RAIL_PITCH`, measured with a ResizeObserver,
   never fewer than two) around the one in view, the longest tick
   is the one in view and they taper (`tickWidth`); hover / keyboard focus shows the
   request and the start of its answer to the rail's right (plain text,
@@ -316,15 +316,21 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   the transcript themselves (wheel, swipe, a scroll key, the scrollbar), since
   where the scroll rests says nothing about which request they chose.
   It stays at the pane's edge whatever the column's width; where the column
-  fills the pane it sits inside the content's own 20px padding, so no message
+  fills the pane it sits inside the content's own padding, so no message
   is covered.
   Since 2026-11-30 (owner: the ticks sat too far apart, and in a narrow chat
   the rail ran into the messages): a 12px pitch (`RAIL_PITCH`; each tick's
   ::after still makes a 24px-tall hit area), and no rail under the column's
   own width (`@max-4xl/chat:hidden`), where the column fills the pane.
+  Since 2026-12-25 (still too far apart, and 4px over the messages where the
+  column fills the pane): an 8px pitch, ticks 12px at most, each row taking only
+  its own clicks (the overlapping areas gave a row's lower half to the next
+  tick), and from 4xl on the column and the composer have `px-8` with a max
+  width 1.5rem over `--chat-max`, so a tick ends 12px before the messages and a
+  wide pane's text keeps its width.
   **Chat width**: the transcript's content and the composer's footer are a
   centred column, `max-w-4xl` (56rem; 48rem read as cramped, owner
-  2026-10-10), `px-5`
+  2026-10-10), the same padding
   each so they line up; the scroll viewport stays full width (its scrollbar
   at the window's edge) and the rail stays at the pane's edge. The follow-the-end rule changed with it: a wheel up, a swipe
   down or ↑ / PgUp / Home RELEASES following at once (`releasedRef`), which
