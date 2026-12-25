@@ -540,9 +540,9 @@ impl Provider {
             // a Windows tester's auto-opened tab said "Not found" while the
             // printed link worked — point at the printed link
             Provider::Claude => "Sign in in the browser tab that opens (Claude Pro or Max). If that tab says Not found, copy the link printed below into your browser instead. If the page shows a code, paste it here.",
-            Provider::OpenCode => "Pick a provider. OpenAI (ChatGPT Plus/Pro), GitHub Copilot and xAI (SuperGrok) sign in with your subscription. Z.AI Coding Plan and the other coding plans take their plan API key. OpenCode Zen, Anthropic, DeepSeek, Z.AI and Xiaomi MiMo take an API key that bills per token. Then exit.",
+            Provider::OpenCode => "Pick a provider. OpenAI (ChatGPT Plus/Pro), GitHub Copilot and xAI (a Grok plan) sign in with your subscription. Z.AI Coding Plan and the other coding plans take their plan API key. OpenCode Zen, Anthropic, DeepSeek, Z.AI and Xiaomi MiMo take an API key that bills per token. Then exit.",
             Provider::Copilot => "Complete the GitHub auth flow, then exit.",
-            Provider::Grok => "Complete the Grok sign-in when it opens, then quit.",
+            Provider::Grok => "Complete the Grok Build sign-in when it opens, then quit.",
             Provider::Pi => "Type /login, pick the service and sign in (an account or an API key). Claude Pro and Max are for Claude Code only: use a Claude account in Renviel for those. Then type /quit.",
             Provider::Antigravity => "Sign in with your Google account in the browser tab that opens.",
         }

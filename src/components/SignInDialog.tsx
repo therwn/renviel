@@ -133,7 +133,7 @@ function Flow(p: Props & { request: SignInRequest; stepRef: { current: Step }; c
   const service = "service" in step ? step.service : undefined;
   const gate = useCliStatus(provider);
   const gateText = useGateText(provider ?? "codex", gate);
-  // Grok Build 2 signs in on another page than 1 (asked again once it is installed)
+  // the new Grok Build signs in on another page than the earlier one (asked again once it is installed)
   const [grok2, setGrok2] = useState(false);
   const grokReady = provider === "grok" && !!gate.status?.ready;
   useEffect(() => {

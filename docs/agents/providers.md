@@ -120,7 +120,9 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   the README and the site; the site's FAQ says what Cursor is called now. "xAI" stays where OpenCode
   and Pi list the service under that name. The maker's merged CLI is grok 2.x. In
   anything a person reads it is only "Grok Build" or "the new version", never
-  "Grok Build 2" (2026-12-25).
+  "Grok Build 2" (2026-12-25). Its plans are Free, Plus, Premium, Super and Ultra now
+  (grok.com/pricing; "SuperGrok" is on none of the maker's pages read, earlier plans go on as "legacy"), so the
+  sign-in window says "Free or paid" and names no plan.
 - **Grok 1 and Grok 2** (measured on 1.0.116 and 2.0.25, 2026-12-25; both
   work). Renviel installs 2.x since 2026-12-25 (`x.ai/cli/unified/install.sh` /
   `.ps1`; the address without `unified` still installs 1.x). `grok update` of a
