@@ -57,7 +57,7 @@ export function FilesPanel({ session, onOpenFile }: { session: Session; onOpenFi
           {session.workdir}
         </span>
         <div className="flex shrink-0 items-center">
-          {/* the folder in VS Code / Cursor / Zed / a terminal (only the installed ones) */}
+          {/* the folder in VS Code / Grok Build / Zed / a terminal (only the installed ones) */}
           <OpenInMenu path={session.workdir} targets={openTargets} />
           <RefreshButton busy={tree.busy} onClick={tree.refresh} className={ICON_BTN_SM} />
         </div>

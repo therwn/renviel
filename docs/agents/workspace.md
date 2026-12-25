@@ -741,7 +741,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   the text reader doesn't, as it would stay on in that app until it quits,
   so their web content may come back thin or empty, `text_note` `empty`).
 - **Open in…** (`open_in.rs`, `lib/open-in.ts`, `components/OpenInMenu.tsx`):
-  the session's folder (or an explorer entry) in VS Code, Cursor, Zed or the
+  the session's folder (or an explorer entry) in VS Code, Grok Build (the
+  desktop app called Cursor until 2026-11-30; id `cursor`), Zed or the
   system terminal. `detect_open_targets` lists only what is installed (an
   allowlist of four ids, in that order; read once and shared for 2 minutes);
   `open_in_app(path, target)` takes an ID, never a program name, canonicalizes
@@ -764,6 +765,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   never in the top bar or a drag region. Verified on this Mac: detection (Cursor
   and Terminal found, VS Code / Zed absent), the argv of every launcher in
   tests, and the three doors in the browser mock (`?open=none` / `fail`).
+  Grok Build is looked for under both names (2026-12-25): a new install is
+  `Grok Build.app` / `Grok Build.exe`, an updated one may still be
+  `Cursor.app`, and the menu says the name that is there (`shown_name`).
   **Not verified**: actually launching an app (nothing was opened on the
   owner's machine), and everything Windows at runtime — the install folders
   of Cursor and Zed are from memory, `wt`'s alias resolution, `code.cmd`'s

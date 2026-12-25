@@ -129,7 +129,9 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   `ProviderSpec.formerly`, so accounts an older build called "xAI" still
   count as auto-named. The Cursor app took the name Grok Build too, but its
   own CLI is still installed as "Cursor CLI", so that account stays "Cursor":
-  two entries with one name couldn't be told apart. "xAI" stays where OpenCode
+  two entries with one name couldn't be told apart. Lists that say what Renviel
+  works with (the site, the README, the welcome) name only Grok Build since
+  2026-12-25; the site's FAQ says that the older Cursor CLI works too. "xAI" stays where OpenCode
   and Pi list the service under that name. The maker's merged CLI is grok 2.x,
   behind `grok update --channel unified`.
 - **Grok 1 and Grok 2** (measured on 1.0.116 and 2.0.25, 2026-12-25; both

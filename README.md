@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  Use Codex, Claude Code, Cursor, OpenCode and other coding CLIs in one desktop app.
+  Use Codex, Claude Code, Grok Build, OpenCode and other coding CLIs in one desktop app.
 </p>
 
 <p align="center">

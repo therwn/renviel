@@ -2062,7 +2062,7 @@ export const api = {
   createEntry: (path: string, dir: boolean) => invoke<void>("create_entry", { path, dir }),
   renameEntry: (from: string, to: string) => invoke<void>("rename_entry", { from, to }),
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
-  /** the editors / terminals installed here (VS Code, Cursor, Zed, terminal) */
+  /** the editors / terminals installed here (VS Code, Grok Build, Zed, terminal) */
   detectOpenTargets: () => invoke<OpenTarget[]>("detect_open_targets"),
   /** a folder or file in one of them (the terminal takes the folder) */
   openInApp: (path: string, target: OpenTargetId) => invoke<void>("open_in_app", { path, target }),

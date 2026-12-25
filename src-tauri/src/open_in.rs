@@ -1,5 +1,5 @@
 //! "Open in…": a folder or file in the editor or terminal the person uses —
-//! VS Code, Cursor, Zed, the system terminal. The Files panel's menu, the
+//! VS Code, Grok Build (Cursor until 2026-11-30), Zed, the system terminal. The Files panel's menu, the
 //! explorer's context menu and ⌘K offer the ones that are installed.
 //!
 //! Every launch is argv only: the path is ONE argument and never part of a
@@ -23,7 +23,26 @@ pub struct OpenTarget {
 
 /// The allowlist (id, name shown). `open_in_app` accepts nothing else.
 const TARGETS: [(&str, &str); 4] =
-    [("vscode", "Visual Studio Code"), ("cursor", "Cursor"), ("zed", "Zed"), ("terminal", "Terminal")];
+    [("vscode", "Visual Studio Code"), ("cursor", GROK_BUILD), ("zed", "Zed"), ("terminal", "Terminal")];
+
+/// Cursor's desktop app is called Grok Build now. A new install carries that
+/// name, an updated one keeps the old file name: both are looked for, and the
+/// menu says the one that is on this machine. The id stays.
+const GROK_BUILD: &str = "Grok Build";
+
+/// The name the menu shows for `id` started by `l`.
+fn shown_name(id: &str, name: &'static str, l: &Launcher) -> &'static str {
+    match l {
+        // Windows has Windows Terminal or the plain console
+        Launcher::Console => "Command Prompt",
+        Launcher::MacApp(p) | Launcher::Exe(p)
+            if id == "cursor" && p.file_stem().is_some_and(|s| s.eq_ignore_ascii_case("cursor")) =>
+        {
+            "Cursor"
+        }
+        _ => name,
+    }
+}
 
 fn target_name(id: &str) -> Option<&'static str> {
     TARGETS.iter().find(|(i, _)| *i == id).map(|(_, n)| *n)
@@ -131,19 +150,19 @@ fn command_for(spec: &Spec) -> Command {
 
 /* ------------------------------------------------------------ macOS */
 
-/// The first `<root>/<bundle>` that exists.
+/// The first `<root>/<bundle>` that exists, by the order of the names first.
 #[cfg_attr(target_os = "windows", allow(dead_code))]
-fn find_app(roots: &[PathBuf], bundle: &str) -> Option<PathBuf> {
-    roots.iter().map(|r| r.join(bundle)).find(|p| p.is_dir())
+fn find_app(roots: &[PathBuf], bundles: &[&str]) -> Option<PathBuf> {
+    bundles.iter().flat_map(|b| roots.iter().map(move |r| r.join(b))).find(|p| p.is_dir())
 }
 
 #[cfg_attr(target_os = "windows", allow(dead_code))]
-fn mac_bundle(id: &str) -> Option<&'static str> {
+fn mac_bundles(id: &str) -> Option<&'static [&'static str]> {
     match id {
-        "vscode" => Some("Visual Studio Code.app"),
-        "cursor" => Some("Cursor.app"),
-        "zed" => Some("Zed.app"),
-        "terminal" => Some("Terminal.app"),
+        "vscode" => Some(&["Visual Studio Code.app"]),
+        "cursor" => Some(&["Grok Build.app", "Cursor.app"]),
+        "zed" => Some(&["Zed.app"]),
+        "terminal" => Some(&["Terminal.app"]),
         _ => None,
     }
 }
@@ -190,8 +209,10 @@ fn windows_install_candidates(id: &str, local: Option<&Path>, pf: Option<&Path>,
             add(pf86, r"Microsoft VS Code\Code.exe");
         }
         "cursor" => {
-            add(local, r"Programs\cursor\Cursor.exe");
-            add(pf, r"Cursor\Cursor.exe");
+            for exe in [r"Grok Build\Grok Build.exe", r"cursor\Grok Build.exe", r"cursor\Cursor.exe"] {
+                add(local, &format!(r"Programs\{exe}"));
+                add(pf, exe);
+            }
         }
         "zed" => {
             add(local, r"Programs\Zed\Zed.exe");
@@ -202,13 +223,14 @@ fn windows_install_candidates(id: &str, local: Option<&Path>, pf: Option<&Path>,
     out
 }
 
-/// The PATH names that find an editor on Windows (its shim or exe).
+/// The PATH names that find an editor on Windows (its shim or exe), and what
+/// its executable may be called.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-fn windows_path_name(id: &str) -> Option<(&'static str, &'static str)> {
+fn windows_path_names(id: &str) -> Option<(&'static [&'static str], &'static [&'static str])> {
     match id {
-        "vscode" => Some(("code", "Code.exe")),
-        "cursor" => Some(("cursor", "Cursor.exe")),
-        "zed" => Some(("zed", "Zed.exe")),
+        "vscode" => Some((&["code"], &["Code.exe"])),
+        "cursor" => Some((&["grok-build", "cursor"], &["Grok Build.exe", "Cursor.exe"])),
+        "zed" => Some((&["zed"], &["Zed.exe"])),
         _ => None,
     }
 }
@@ -219,7 +241,7 @@ fn windows_path_name(id: &str) -> Option<(&'static str, &'static str)> {
 fn locate(id: &str) -> Option<Launcher> {
     #[cfg(not(target_os = "windows"))]
     {
-        find_app(&mac_roots(), mac_bundle(id)?).map(Launcher::MacApp)
+        find_app(&mac_roots(), mac_bundles(id)?).map(Launcher::MacApp)
     }
     #[cfg(target_os = "windows")]
     {
@@ -233,11 +255,12 @@ fn locate(id: &str) -> Option<Launcher> {
             return Some(Launcher::Exe(exe));
         }
         // on PATH: the shim (code.cmd …) → the .exe next to it, else the shim itself
-        let (name, exe_name) = windows_path_name(id)?;
-        let found = crate::engine::which(name)?;
+        let (names, exes) = windows_path_names(id)?;
+        let found = names.iter().find_map(|n| crate::engine::which(n))?;
         let is_shim = found.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
         if is_shim {
-            Some(Launcher::Exe(exe_above_shim(&found, exe_name, &|p| p.is_file()).unwrap_or(found)))
+            let exe = exes.iter().find_map(|e| exe_above_shim(&found, e, &|p| p.is_file()));
+            Some(Launcher::Exe(exe.unwrap_or(found)))
         } else {
             Some(Launcher::Exe(found))
         }
@@ -253,9 +276,7 @@ pub fn detect_open_targets() -> Vec<OpenTarget> {
         .iter()
         .filter_map(|(id, name)| {
             let launcher = locate(id)?;
-            // Windows has Windows Terminal or the plain console
-            let name = if *id == "terminal" && launcher == Launcher::Console { "Command Prompt" } else { name };
-            Some(OpenTarget { id: (*id).into(), name: name.into() })
+            Some(OpenTarget { id: (*id).into(), name: shown_name(id, name, &launcher).into() })
         })
         .collect()
 }
@@ -294,7 +315,7 @@ mod tests {
     fn only_the_allowlisted_targets_are_known() {
         let ids: Vec<&str> = TARGETS.iter().map(|(i, _)| *i).collect();
         assert_eq!(ids, ["vscode", "cursor", "zed", "terminal"]);
-        assert_eq!(target_name("cursor"), Some("Cursor"));
+        assert_eq!(target_name("cursor"), Some("Grok Build"));
         // a program name, a path, an option, nothing
         for bad in ["code", "/bin/sh", "-a", "", "VSCODE", "vscode ", "terminal; rm -rf /"] {
             assert_eq!(target_name(bad), None, "{bad:?}");
@@ -317,11 +338,20 @@ mod tests {
         // a file named like a bundle isn't one
         std::fs::write(a.join("Zed.app"), "x").unwrap();
         let roots = vec![a.clone(), b.clone()];
-        assert_eq!(find_app(&roots, "Cursor.app"), Some(a.join("Cursor.app")));
-        assert_eq!(find_app(&roots, "Visual Studio Code.app"), Some(b.join("Visual Studio Code.app")));
-        assert_eq!(find_app(&roots, "Zed.app"), None);
-        assert_eq!(mac_bundle("terminal"), Some("Terminal.app"));
-        assert_eq!(mac_bundle("rm"), None);
+        assert_eq!(find_app(&roots, mac_bundles("cursor").unwrap()), Some(a.join("Cursor.app")));
+        assert_eq!(find_app(&roots, &["Visual Studio Code.app"]), Some(b.join("Visual Studio Code.app")));
+        assert_eq!(find_app(&roots, &["Zed.app"]), None);
+        assert_eq!(mac_bundles("terminal"), Some(["Terminal.app"].as_slice()));
+        assert_eq!(mac_bundles("rm"), None);
+        // the new name wins, wherever it is, and the menu says what is there
+        let said = |p: PathBuf| shown_name("cursor", GROK_BUILD, &Launcher::MacApp(p));
+        assert_eq!(said(a.join("Cursor.app")), "Cursor");
+        std::fs::create_dir_all(b.join("Grok Build.app")).unwrap();
+        let found = find_app(&roots, mac_bundles("cursor").unwrap()).unwrap();
+        assert_eq!(found, b.join("Grok Build.app"));
+        assert_eq!(said(found), "Grok Build");
+        assert_eq!(shown_name("zed", "Zed", &Launcher::MacApp("/Applications/Zed.app".into())), "Zed");
+        assert_eq!(shown_name("terminal", "Terminal", &Launcher::Console), "Command Prompt");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -413,11 +443,14 @@ mod tests {
                 pf.join(r"Microsoft VS Code\Code.exe"),
             ]
         );
-        assert_eq!(windows_install_candidates("cursor", Some(local), None, None), [local.join(r"Programs\cursor\Cursor.exe")]);
+        assert_eq!(
+            windows_install_candidates("cursor", Some(local), None, None),
+            [r"Grok Build\Grok Build.exe", r"cursor\Grok Build.exe", r"cursor\Cursor.exe"].map(|e| local.join(format!(r"Programs\{e}")))
+        );
         assert_eq!(windows_install_candidates("zed", None, None, None), Vec::<PathBuf>::new());
         assert!(windows_install_candidates("terminal", Some(local), Some(pf), None).is_empty());
-        assert_eq!(windows_path_name("vscode"), Some(("code", "Code.exe")));
-        assert_eq!(windows_path_name("terminal"), None);
+        assert_eq!(windows_path_names("vscode"), Some((["code"].as_slice(), ["Code.exe"].as_slice())));
+        assert_eq!(windows_path_names("terminal"), None);
     }
 
     /// Reads this machine: only allowlisted ids come back, in the allowlist's
