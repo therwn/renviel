@@ -44,15 +44,12 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   `primitives.test.ts` refuses a rounded box with a coloured stroke AND a
   tinted fill (badges and chips keep their pill). Nothing else (owner, 2026-10-22: the card was too
   crowded): the "Or wait for the reset" line and the providers' extra-credit
-  links (`EXTRA_USAGE`: Codex credits, Claude usage credits, Cursor
-  on-demand, Factory Extra Usage, Amp credits; Factory and Amp are gone
-  as providers too) were removed. Switching is never automatic. Right after a
+  links (`EXTRA_USAGE`: Codex credits, Claude usage credits and others) were removed. Switching is never automatic. Right after a
   limit, the account menu marks other accounts of the SAME provider
   (`chat.accounts.sameProviderLimit`) and `requestSwitch` asks before
   moving to one (`app.switch.sameProviderLimit`) — allowed, but a knowing
   choice (main window and session windows by one rule, `session-window.ts
-  sameProviderAfterLimit`; "provider" here is `vendorOf`: Cursor and Grok
-  Build are one).
+  sameProviderAfterLimit`).
   `onSwitchAndRetry` → `App::switchAndResend`: `preview_handoff(…, resend:
   true)` → `switch_provider(sid, profile, doc, keep = index of the last
   user message)` (drops the dead turn and pushes the divider in one step,
@@ -161,8 +158,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   session. Activity is dated per message (never `session.updated_at`), in
   local days, skips a fork's copied prefix, and every event is attributed to
   the account that ran it (`accountAttribution`). Dates use the UI language's
-  locale. Dev mock: `?usage` seeds ~2.5 months of history, Pi, Cursor,
-  OpenCode, Grok, Copilot and Antigravity accounts (eight providers in all)
+  locale. Dev mock: `?usage` seeds ~2.5 months of history, Pi,
+  OpenCode, Grok, Copilot and Antigravity accounts (seven providers in all)
   and live / snapshot limits. (2b, 2026-12-09) **Unattended work** after
   the providers: the daily token budget for unattended work (one field,
   saved on blur, "Today: X of Y tokens") and, over the last 7 or 30 days
@@ -210,14 +207,13 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   and such turns show nothing (decision: never "$0.00"). The CLI already does
   the multiplication, so Renviel doesn't compute from the catalog rates itself.
   **Nothing found**: codex 0.160.0 (`turn.completed`, rollouts, `debug models`;
-  `credits` is the account's balance), qwen (removed 2026-11-26), copilot,
-  cursor-agent 2026.09.26 (only account-level credit grants).
+  `credits` is the account's balance), qwen (removed 2026-11-26), copilot.
   **Leads NOT wired** because no real line was captured: `total_cost_usd` /
   `cost_is_partial` on grok (undocumented, as of 1.0.41). Claude's `list_models` "$in/$out per Mtok" text is only
   compared by model-watch, never used to compute. **The fallback table**: USD
   per 1M tokens for models read on the vendors' own pages (Anthropic, OpenAI
   Standard, Gemini paid, xAI; `PRICES_CHECKED` 2026-12-22); anything else
-  (Cursor / Copilot plans, Kimi, Qwen, retired ids) has none. Claude ids
+  (Copilot plans, Kimi, Qwen, retired ids) has none. Claude ids
   parse to family + version; a dated price (Gemini 3.6 and 3.8 Flash until
   2026-12-31, Gemini 4 Carbon and Argon until 2026-11-30) is picked by the
   turn's own date. Not counted there: cache writes,

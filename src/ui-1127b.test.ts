@@ -27,7 +27,6 @@ describe("permission levels", () => {
       claude: ["bypassPermissions"],
       opencode: ["auto"],
       copilot: ["yolo"],
-      cursor: ["force"],
       grok: ["yolo"],
       pi: ["all"],
       antigravity: ["yolo"],

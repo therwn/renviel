@@ -287,6 +287,6 @@ describe("a side run refused for an untrusted folder", () => {
     expect(sideRefusal(undefined)).toBeNull();
   });
   it("keeps only the file names it can show", () => {
-    expect(sideRefusal('folder-trust:{"provider":"cursor","files":[".cursor/mcp.json",3,null]}')?.files).toEqual([".cursor/mcp.json"]);
+    expect(sideRefusal('folder-trust:{"provider":"grok","files":[".cursor/mcp.json",3,null]}')?.files).toEqual([".cursor/mcp.json"]);
   });
 });

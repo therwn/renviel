@@ -170,13 +170,13 @@ describe("who spent what", () => {
     ]);
   });
 
-  it("keeps a removed provider's turns under that provider, not the session's current account", () => {
-    // a session that ran on Gemini CLI (removed) and was later moved to Claude:
+  it.each(["gemini", "cursor"])("keeps a removed provider's turns under that provider, not the session's current account (%s)", (id) => {
+    // a session that ran on a removed provider and was later moved to Claude:
     // the Rust side keeps the unknown id in provider_id
     const gone = (ms: number, tokens: number): ChatMsg => ({
       ...agent(ms, tokens, "claude", "Old G"),
       provider: null,
-      provider_id: "gemini",
+      provider_id: id,
     });
     const s = session(
       "rm",
@@ -184,7 +184,7 @@ describe("who spent what", () => {
       { profile_id: "cl" }
     );
     const [u] = usageInWindow([s], -Infinity, Infinity, fallback, attr);
-    expect(u.by.get(accountKey("gemini", "g:Old G"))?.tokens).toBe(700);
+    expect(u.by.get(accountKey(id, "g:Old G"))?.tokens).toBe(700);
     expect(u.by.get(accountKey("claude", "p:cl"))?.tokens).toBe(300);
   });
 

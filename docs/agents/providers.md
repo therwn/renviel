@@ -44,19 +44,7 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   `auth.json` holding a service (pi writes `{}` first: `pi::account_hint`,
   label = the services' names; only API keys = `auth_kind` "apikey");
   antigravity `antigravity-acp/acp_token.json` (under
-  GEMINI_HOME; the sign-in also waits for the agent's `authenticate` answer); cursor file store (`profile_env` sets
-  `AGENT_CLI_CREDENTIAL_STORE=file` — official, cursor CLI changelog
-  2026-06 — on turns AND logins; without it the token goes to one shared
-  macOS Keychain entry, and since the account's own home has no keychain,
-  macOS asks to reset it: "A keychain cannot be found to store
-  “cursor-user.”" (2026-12-25). An older build that doesn't know the switch
-  is therefore no Cursor CLI to Renviel on macOS, and neither is a
-  `cursor-agent` that is really Grok 2's `agent-host`
-  (`engine::runs_cursor_accounts`): both read as not installed, and Install
-  brings the current one; a path to one in Settings says it isn't used): `.cursor/auth.json` on macOS, `%APPDATA%\Cursor\
-  auth.json` on Windows = `<profile>/Cursor/auth.json` (every home var
-  points at the profile dir), email in `$XDG_CONFIG_HOME/cursor/
-  cli-config.json` = `<profile>/cursor/…`; copilot: the token is in the OS
+  GEMINI_HOME; the sign-in also waits for the agent's `authenticate` answer); copilot: the token is in the OS
   keychain, the login in `$COPILOT_HOME/config.json` — **JSONC** (it opens
   with `//` comments; plain serde failed, so no copilot login was ever
   detected — `read_json` strips comments via `strip_json_comments`)
@@ -65,7 +53,7 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   Kiro's sqlite detection went with them, 2026-11-26.) Every login path
   (headless, .command, .cmd) applies `profile_env` and strips
   `auth_env_vars` exactly like turns do.
-- **Sign-in flows**: headless (`login_headless`: codex, claude, cursor,
+- **Sign-in flows**: headless (`login_headless`: codex, claude,
   copilot, grok, antigravity) spawn the CLI with piped output; `extract_url`
   (after `strip_ansi` — codex colors its device URL, some CLIs wrap OSC-8
   links) and `extract_device_code` feed `login-url` / `login-code`, shown by
@@ -80,9 +68,8 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   fields) changed since the spawn, or exit 0 with a hint — old credentials
   alone don't count (so "Sign in again" works on an expired account);
   after the change the loop waits ≤10s while `account_hint` is still the
-  bare "logged in" (cursor-agent writes auth.json first, cli-config.json
-  `authInfo.email` a moment later — killing it at the token left the
-  account nameless); a
+  bare "logged in" (a CLI may write who it is a moment after the token:
+  killing it at the token left the account nameless); a
   **Claude is let finish** (found 2026-10-03 on a fresh install: the account
   showed in the sidebar, the first message said "Not logged in · Please run
   /login"): `claude auth login` writes the account to `.claude.json` BEFORE the
@@ -91,8 +78,7 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   30s for the CLI to exit by itself (it ends once the token is stored). Not
   covered by a test (needs a real login); verify a fresh Claude account on macOS
   by `CLAUDE_CONFIG_DIR=<profile> claude auth status` right after Add account.
-  Cursor is let finish the same way: over an earlier sign-in it keeps that
-  one's email until it has asked whose the new token is. A browser sign-in has
+  A browser sign-in has
   15 minutes (`service_login::WAIT`), whichever CLI it is. When one ends well,
   its end-of-sign-in day goes; when `list_profiles` meets another person than
   the one the limits, credits and plan were read for (`Profile::readings_of`,
@@ -127,11 +113,11 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   the maker's announcement of 2026-11-30): the CLI is Grok Build (command
   `grok`), the company SpaceXSI, once xAI. The old names stay in
   `ProviderSpec.formerly`, so accounts an older build called "xAI" still
-  count as auto-named. The Cursor app took the name Grok Build too, but its
-  own CLI is still installed as "Cursor CLI", so that account stays "Cursor":
-  two entries with one name couldn't be told apart. Lists that say what Renviel
-  works with (the site, the README, the welcome) name only Grok Build since
-  2026-12-25; the site's FAQ says that the older Cursor CLI works too. "xAI" stays where OpenCode
+  count as auto-named. The Cursor
+  app and its CLI were merged into Grok Build (their docs and prices lead
+  there, a Cursor account signs in to it), so the account type "Cursor" went on
+  2026-12-25 (**Removed providers**) and Grok Build is the only name in the app,
+  the README and the site; the site's FAQ says what Cursor is called now. "xAI" stays where OpenCode
   and Pi list the service under that name. The maker's merged CLI is grok 2.x. In
   anything a person reads it is only "Grok Build" or "the new version", never
   "Grok Build 2" (2026-12-25).
@@ -245,9 +231,9 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   resolves (its real path, and for npm shims the JS file they run,
   `installer::node_script`):
   - **npm** — Renviel's prefix `~/.renviel/cli` → AUTOMATIC (reinstall).
-  - **own** — the vendor installer's copy (`in_own_dir`: `~/.local` for claude
-    / cursor, `~/.grok` — the link or its target) with an update command that
-    asks nothing (`claude update`, `cursor-agent update`, `grok update`, read
+  - **own** — the vendor installer's copy (`in_own_dir`: `~/.local` for claude,
+    `~/.grok` — the link or its target) with an update command that
+    asks nothing (`claude update`, `grok update`, read
     from their `--help` 2026-11-09) → AUTOMATIC (the vendors' own default):
     Claude only when npm's `@anthropic-ai/claude-code` (same numbers) has a
     newer version than the `versions/<v>` folder it runs from (since 2.1.355 on
@@ -256,7 +242,7 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
     (`vendor_opted_out`; the `autoUpdates: false` + `autoUpdatesProtectedForNative:
     true` pair is written by Claude's own installer and doesn't count, which
     kept every native copy out of the automatic updates until 2026-12-22);
-    cursor / grok,
+    grok,
     whose newest can't be read, at most once a day (`own_due`).
   - **script** — a vendor-script copy without such a command → one click
     ("Install the newest"), never automatic (none left since Amp and Kiro
@@ -272,7 +258,7 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   - **none** — a Settings path override (`overridden`), an editor extension's
     copy (`~/.vscode|.cursor|.windsurf/extensions/…`), anything else → nothing.
   Versions are read from files, never by running the CLI (package.json, the
-  vendor's version folder — cursor's date before its build hash — the Cellar
+  vendor's version folder, the Cellar
   folder); the newest from the npm registry or Homebrew's API
   (`formulae.brew.sh/api/formula|cask/<name>.json`), cached 12 h in
   `~/.renviel/cli-versions.json` (`Source`, `CACHE_LOCK`; offline = the last
@@ -286,7 +272,7 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   (`cli_updates::pass_due`, checked every 5 min, so a night asleep counts), `auto_due` channels only, each only while
   nothing uses that CLI. A pass waits while the network is down
   (`cli_updates::online`: `registry.npmjs.org` resolves; a Mac just awake ran
-  its first tick before the Wi-Fi, and Cursor's and Grok's own updaters
+  its first tick before the Wi-Fi, and Grok's own updater
   failed with `getaddrinfo ENOTFOUND` / "Couldn't reach", 2026-12-07). An
   update whose error reads as no network (`cli_updates::offline_error`) ends
   with `cli_updates::OFFLINE` (`cli-update:offline` + the tool's text): an
@@ -334,7 +320,7 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   node_modules, an editor extension, Homebrew folders, version folders, the
   seed, the cache), the ignored `real_channels_on_this_machine` (2026-11-10:
   claude own 2.1.289 → 2.1.321 from npm, an npm-global CLI (then gemini, since
-  removed) in a root-owned `/usr/local` = command only, cursor own 2026.09.26, grok own via
+  removed) in a root-owned `/usr/local` = command only, grok own via
   its `~/.local/bin` link), 7 vitest, the browser mock (every channel's row, the
   Update, the copy command, the old-version warning). **Not verified**: a real
   npm / brew / vendor update run by Renviel, the notices in the Tauri window,
@@ -344,20 +330,16 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
 - **One-click CLI install** (`installer.rs`, `install_cli` → `cli-install`
   events; `install_once`: a provider already installing doesn't start
   twice, and installs run one at a time — they share the Node download and
-  npm prefix): claude/cursor/grok run the vendor's documented one-liner
+  npm prefix): claude/grok run the vendor's documented one-liner
   (bash `set -o pipefail` on macOS; Windows PowerShell without the inherited
   `PSModulePath`, which PowerShell 7 fills with its own modules, and with `$ProgressPreference=
-  'SilentlyContinue'` — PS 5.1's progress bar crawls on cursor's 77 MB
-  download — then `refresh_path` appends the User/Machine PATH
+  'SilentlyContinue'` — PS 5.1's progress bar slows a large
+  download to a crawl — then `refresh_path` appends the User/Machine PATH
   the installer edited). `engine::which` checks each installer's own dir and puts
   vendor-native locations BEFORE npm/Homebrew globals (an old npm claude in
   `%APPDATA%\npm` from before `auth login --claudeai` shadowed the fresh
   native one): Windows `~\.local\bin` (claude), `~\.grok\bin`,
-  `%LOCALAPPDATA%\cursor-agent` (+ `base_command` runs the newest
-  `versions\<v>\node.exe index.js` directly — cursor-agent.cmd → powershell
-  → node broke newline args and 8191-char lines); macOS `~/.local/bin`,
-  `~/.grok/bin`. cursor's candidates are only `cursor-agent`
-  (grok's installer links an `agent` too). npm CLIs install with `npm i -g
+  macOS `~/.local/bin`, `~/.grok/bin`. npm CLIs install with `npm i -g
   --prefix ~/.renviel/cli` (app-owned prefix → no admin / EACCES; found by
   `engine::app_cli_bin`; opencode gets `--allow-scripts=opencode-ai` — npm
   11.19 warns about, npm 12 skips, scripts outside allow-scripts, and its
@@ -510,7 +492,15 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   fallback, the grey monogram in `ProviderLogo`). **2026-11-26** (owner's call): Qwen Code (`qwen`), Kiro (`kiro`)
   and Amp (`amp`) went the same way (`REMOVED_PROVIDERS`; `amp.rs`,
   `amp_tests.rs`, `QwenKeyDialog` / `qwen_configure`, the Kiro sqlite and
-  Windows checks, transcript replay `replay_prompt` went with them).
+  Windows checks, transcript replay `replay_prompt` went with them). **2026-12-25**:
+  Cursor (`cursor`), merged by its maker into Grok Build (no end date was
+  given for the old CLI, and `cursor.com/install` still served it), the same
+  way. With it went its permission card and the message override behind it,
+  `vendorOf` (the two counted as one company at a limit), its version folders
+  and the keychain checks. What stays under that name is Grok Build's: it signs
+  in on Cursor's page (`cursor::session`), its `CURSOR_*` variables are
+  stripped, and it reads a project's `.cursor/` files; "Open in" still knows the
+  Cursor editor.
 - **Pi (`pi`, added 2026-11-26, owner's call).** pi.dev, Earendil Works, MIT;
   npm `@earendil-works/pi-coding-agent` (moved from `@mariozechner/…`, which
   points there; Node >= 22.19 from its `engines`). Probed on 1.6.1 (macOS) with

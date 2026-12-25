@@ -108,7 +108,7 @@ Moved verbatim from `AGENTS.md` (Release / CI) on 2026-11-26; the index is in `A
   (3) `pricing.ts`: `PRICES_CHECKED` older than 30 days, the "$in/$out per
   Mtok" Claude Code prints, and models.dev's cost fields for anthropic /
   openai / google / xai (models priced there and not here are notes). What it
-  can't: anything behind a login (Codex, OpenCode, Cursor lists
+  can't: anything behind a login (Codex and OpenCode lists
   are per account and read live by the app), a model newer than the
   INSTALLED CLI knows (update the CLIs first), the vendors' price pages
   themselves (models.dev is a community catalog: a difference only says

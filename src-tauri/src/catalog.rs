@@ -1,9 +1,8 @@
 //! Model catalogs for the composer, ⌘K and Settings → Models pickers.
 //!
 //! What a CLI accepts for `--model` depends on the ACCOUNT that runs the
-//! turn — its login (codex plan, cursor plan, opencode's connected
-//! providers, pi's signed-in services) — so
-//! every list is read as the session's profile: its home redirect and
+//! turn — its login (codex plan, opencode's connected providers,
+//! pi's signed-in services) — so every list is read as the session's profile: its home redirect and
 //! profile env, with the same inherited keys stripped as a turn. Reading the
 //! user's global login instead offered models the profile can't run.
 
@@ -17,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-/// Listing CLIs may hit the network (cursor's plan, opencode's models.dev,
+/// Listing CLIs may hit the network (opencode's models.dev,
 /// codex's remote catalog); a hung one must not keep the picker loading.
 const LIST_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -128,10 +127,7 @@ pub(crate) fn known_offline(provider: Provider, settings: &Settings) -> (Vec<Mod
 /// the person set up there. The CLI then picks, by its own rules.
 pub(crate) fn listed_default(profile: &Profile, settings: &Settings, workdir: Option<&Path>) -> Option<String> {
     let provider = profile.provider;
-    // Cursor's mark is the account's current model (`(current)`), state the
-    // person changes in cursor-agent itself: a saved listing can be behind
-    // it, and a flag from it would undo their choice. The CLI picks there.
-    if !spawns_cli(provider) || provider == Provider::Cursor || configured_model(profile, settings, workdir).is_some() {
+    if !spawns_cli(provider) || configured_model(profile, settings, workdir).is_some() {
         return None;
     }
     let version = cli_version_key(provider, settings)?;
@@ -165,8 +161,8 @@ pub(crate) enum Configured {
 /// the account's own terminal), a Bedrock / Vertex / Foundry switch; Codex's
 /// config.toml `model` (the TUI's `/model`) or `profile`; Grok's config.toml
 /// model keys. `workdir` adds the project's own settings (`.claude/settings*.json`,
-/// `.codex/config.toml`): a turn knows its folder, a listing doesn't. Cursor's
-/// listing already marks the configured model; the rest list nothing marked.
+/// `.codex/config.toml`): a turn knows its folder, a listing doesn't.
+/// The rest list nothing marked.
 pub(crate) fn configured_model(profile: &Profile, settings: &Settings, workdir: Option<&Path>) -> Option<Configured> {
     let home = profile_home(profile);
     match profile.provider {
@@ -313,7 +309,6 @@ fn spawns_cli(provider: Provider) -> bool {
         provider,
         Provider::Codex
             | Provider::OpenCode
-            | Provider::Cursor
             | Provider::Claude
             | Provider::Grok
             | Provider::Pi
@@ -346,8 +341,6 @@ fn live(provider: Provider, profile: Option<&Profile>, settings: &Settings) -> V
         Provider::Claude => claude_models(profile, settings),
         Provider::Grok => grok_models(profile, settings),
         Provider::OpenCode => opencode_models(provider, profile, settings),
-        // cursor's list depends on the plan — without a login there is none
-        Provider::Cursor => profile.map(|p| cursor_models(p, settings)).unwrap_or_default(),
         // the agent's own model option, read as the account (antigravity.rs);
         // without a sign-in there is none
         Provider::Antigravity => match (profile, engine::resolve_binary(Provider::Antigravity, settings)) {
@@ -1199,18 +1192,6 @@ fn parse_opencode_models(text: &str) -> Vec<ModelInfo> {
     models
 }
 
-/// `cursor-agent --list-models`, run as the profile (its login lives in the
-/// profile's home): "Available models", then `<id> - <name> (current,
-/// default)` per model, then a "Tip:" line.
-fn cursor_models(profile: &Profile, settings: &Settings) -> Vec<ModelInfo> {
-    let Some(bin) = engine::resolve_binary(Provider::Cursor, settings) else {
-        return vec![];
-    };
-    let mut cmd = listing_command(&bin, Provider::Cursor, Some(profile), settings);
-    cmd.arg("--list-models");
-    run_listing(cmd).map(|out| parse_cursor_models(&out)).unwrap_or_default()
-}
-
 fn pi_models(profile: &Profile, settings: &Settings) -> Vec<ModelInfo> {
     let Some(bin) = engine::resolve_binary(Provider::Pi, settings) else {
         return vec![];
@@ -1218,41 +1199,6 @@ fn pi_models(profile: &Profile, settings: &Settings) -> Vec<ModelInfo> {
     let mut cmd = listing_command(&bin, Provider::Pi, Some(profile), settings);
     cmd.arg("--list-models");
     run_listing(cmd).map(|out| crate::pi::parse_models(&out)).unwrap_or_default()
-}
-
-pub fn parse_cursor_models(out: &str) -> Vec<ModelInfo> {
-    // (row, its marks: "current" = what a turn without --model runs, then
-    // "default" = the CLI's own pick when nothing is configured)
-    let rows: Vec<(ModelInfo, String)> = out
-        .lines()
-        .map(|l| crate::strip_ansi(l).trim().to_string())
-        .filter(|l| {
-            !l.is_empty()
-                && !l.starts_with("Available models")
-                && !l.starts_with("Models matching")
-                && !l.starts_with("Tip:")
-                && !l.starts_with("No models")
-        })
-        .filter_map(|l| {
-            let slug = l.split_whitespace().next()?.to_string();
-            let tail = l.split_once(" - ").map(|(_, rest)| rest);
-            let split = tail.and_then(|rest| rest.rsplit_once(" ("));
-            let name = tail.map(|rest| split.map(|(n, _)| n).unwrap_or(rest).trim().to_string());
-            let marks = split.map(|(_, m)| m.to_ascii_lowercase()).unwrap_or_default();
-            Some((info(&slug, name.as_deref(), vec![]), marks))
-        })
-        .collect();
-    let default = rows
-        .iter()
-        .position(|(_, m)| m.contains("current"))
-        .or_else(|| rows.iter().position(|(_, m)| m.contains("default")));
-    rows.into_iter()
-        .enumerate()
-        .map(|(i, (mut m, _))| {
-            m.cli_default = Some(i) == default;
-            m
-        })
-        .collect()
 }
 
 /// A TOML "basic" or 'literal' string at the start of `s` → (text, rest).
@@ -1343,17 +1289,17 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("renviel-known-offline-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut settings = Settings::default();
-        for (name, provider) in [("cursor-agent", Provider::Cursor), ("claude", Provider::Claude)] {
+        for (name, provider) in [("codex", Provider::Codex), ("claude", Provider::Claude)] {
             let bin = dir.join(name);
             std::fs::write(&bin, "a stand-in: its path, size and time are the saved list's key").unwrap();
             settings.bins.insert(provider.as_str().into(), bin.display().to_string());
         }
-        let v = cli_version_key(Provider::Cursor, &settings).unwrap();
+        let v = cli_version_key(Provider::Codex, &settings).unwrap();
         let m = |slug: &str| info(slug, None, vec!["low".into()]);
-        saved::put(Some("seed-a"), Provider::Cursor, &v, &[m("a")]);
-        saved::put(Some("seed-b"), Provider::Cursor, &v, &[m("a"), m("b")]);
-        saved::put(Some("seed-c"), Provider::Cursor, "another build", &[m("z")]);
-        let (models, listed) = known_offline(Provider::Cursor, &settings);
+        saved::put(Some("seed-a"), Provider::Codex, &v, &[m("a")]);
+        saved::put(Some("seed-b"), Provider::Codex, &v, &[m("a"), m("b")]);
+        saved::put(Some("seed-c"), Provider::Codex, "another build", &[m("z")]);
+        let (models, listed) = known_offline(Provider::Codex, &settings);
         assert!(listed);
         assert_eq!(slugs(&models), ["a", "b"]);
         let (models, listed) = known_offline(Provider::Claude, &settings);
@@ -1399,7 +1345,7 @@ mod tests {
         .unwrap();
         let ask = |p: &Profile, s: &crate::model::Session, st: &Settings| engine::model_for_profile(p, s, st);
         assert_eq!(ask(&profile, &session, &settings), None, "nothing listed yet: the CLI picks");
-        let unmarked = parse_cursor_models("a - A\nb - B");
+        let unmarked = [info("a", None, vec![]), info("b", None, vec![])];
         saved::put(Some("listed-default"), Provider::Codex, &v, &unmarked);
         assert_eq!(ask(&profile, &session, &settings), None, "a first row the CLI didn't mark is never sent");
         let listed = parse_codex_models(r#"{"models":[{"slug":"b","priority":2},{"slug":"a","priority":1}]}"#);
@@ -1471,23 +1417,6 @@ mod tests {
         assert!(toml_names_a_model("default_model = \"grok-4.6\"\n"));
         assert!(toml_names_a_model("[model]\nname = \"x\"\n"));
         assert!(!toml_names_a_model("# model = \"x\"\n[permission]\nallow = []\n"));
-    }
-
-    #[test]
-    fn cursor_model_list_is_parsed() {
-        let out = "Available models\n\nauto - Auto (current, default)\ngpt-6 - GPT-6\nclaude-opus-4-8 - Claude Opus 4.8\n\nTip: use --model <id> to switch.";
-        let m = parse_cursor_models(out);
-        assert_eq!(slugs(&m), ["auto", "gpt-6", "claude-opus-4-8"]);
-        assert_eq!(m[0].display_name, "Auto");
-        assert_eq!(m[2].display_name, "Claude Opus 4.8");
-        // the row a turn without --model runs is the one the pickers show
-        assert!(m[0].cli_default && !m[1].cli_default && !m[2].cli_default);
-        assert_eq!(marked_default(&m).as_deref(), Some("auto"));
-        // "current" wins over another row's "default"; none marked = none
-        let m = parse_cursor_models("a - A (default)\nb - B (current)\nc - C");
-        assert_eq!(marked_default(&m).as_deref(), Some("b"));
-        assert_eq!(m.iter().filter(|x| x.cli_default).count(), 1);
-        assert_eq!(marked_default(&parse_cursor_models("a - A\nb - B")), None);
     }
 
     #[test]
@@ -1592,8 +1521,8 @@ mod tests {
         }
         // API billing allowed: env keys stay, as they do for turns
         assert!(!env(Provider::OpenCode, true).iter().any(|(k, _)| k == "ANTHROPIC_API_KEY" || k == "DEEPSEEK_API_KEY"));
-        let cursor = env(Provider::Cursor, false);
-        assert!(has(&cursor, "AGENT_CLI_CREDENTIAL_STORE", &Some("file".into())));
+        let copilot = env(Provider::Copilot, false);
+        assert!(has(&copilot, "GH_CONFIG_DIR", &Some(home.join("gh").display().to_string())), "the account's own env, as in a turn");
     }
 
     /// A listing isn't about a project: it runs in the app's own folder, not
@@ -1604,7 +1533,7 @@ mod tests {
         let dir = crate::store::app_dir();
         std::fs::create_dir_all(&dir).unwrap();
         let settings = Settings::default();
-        for provider in [Provider::Codex, Provider::OpenCode, Provider::Grok, Provider::Cursor] {
+        for provider in [Provider::Codex, Provider::OpenCode, Provider::Grok, Provider::Pi] {
             let cmd = listing_command(Path::new("cli"), provider, None, &settings);
             assert_eq!(cmd.get_current_dir(), Some(dir.as_path()), "{provider:?}");
         }

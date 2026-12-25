@@ -33,7 +33,6 @@ pub fn provider_name(p: Provider) -> &'static str {
         Provider::Claude => "Claude",
         Provider::OpenCode => "OpenCode",
         Provider::Copilot => "Copilot",
-        Provider::Cursor => "Cursor",
         Provider::Grok => "Grok Build",
         Provider::Pi => "Pi",
         Provider::Antigravity => "Antigravity",
@@ -610,6 +609,19 @@ fn side_account(v: &serde_json::Value) -> (Option<Provider>, String) {
     (provider, label)
 }
 
+/// A divider's `from` side for an account that is gone (removed, or of a
+/// provider this build no longer has): what its last message was stamped with.
+/// The provider is an id the window can name, None when no message says.
+pub fn gone_side(msgs: &[ChatMsg]) -> (Option<String>, String) {
+    msgs.iter()
+        .rev()
+        .find_map(|m| {
+            let id = m.provider.map(|p| p.as_str().to_string()).or_else(|| m.provider_id.clone())?;
+            Some((Some(id), m.profile_label.clone().unwrap_or_default()))
+        })
+        .unwrap_or_default()
+}
+
 /// The account that handled the latest request, when the session has
 /// switched away since without running anything (the send right after the
 /// switch failed, so the session's own account never ran): the first switch
@@ -914,6 +926,21 @@ mod tests {
         .unwrap();
         *s.messages = msgs;
         s
+    }
+
+    /// An account that is gone is still named on the divider: a removed
+    /// provider's by its id, which the note's own reader takes as unknown
+    #[test]
+    fn a_gone_account_is_named_by_its_last_message() {
+        let mut old: ChatMsg = serde_json::from_value(serde_json::json!({"role": "agent", "kind": "text", "text": "hi", "ts": 1, "provider": "cursor", "profile_label": "Work"})).unwrap();
+        let mine = ChatMsg::new("user", "text", "next");
+        let (id, label) = gone_side(&[old.clone(), mine.clone()]);
+        assert_eq!((id.as_deref(), label.as_str()), (Some("cursor"), "Work"));
+        assert_eq!(side_account(&serde_json::json!({"provider": id, "label": label})), (None, "Work".to_string()));
+        old.provider_id = None;
+        old.provider = Some(Provider::Codex);
+        assert_eq!(gone_side(&[old]).0.as_deref(), Some("codex"));
+        assert_eq!(gone_side(&[mine]), (None, String::new()));
     }
 
     /// Grok's own rows: a deletion, and the names and texts sessions saved
@@ -1248,7 +1275,7 @@ mod tests {
 
     }
 
-    /// Edit / retry in a codex / claude / cursor… session: the fresh CLI
+    /// Edit / retry in a copilot / grok… session: the fresh CLI
     /// session used to start blank — the edited request reached an agent
     /// that had never seen the turns before it. (Claude and Codex cut their own
     /// session instead: `a_claude_cut_waits_for_claude_and_keeps_its_session`.)
@@ -1257,15 +1284,15 @@ mod tests {
         let turns = || {
             vec![
                 ChatMsg::new("user", "text", "Refactor auth to use PKCE"),
-                reply(Provider::Cursor, "Work", "Added PKCE checks."),
+                reply(Provider::Copilot, "Work", "Added PKCE checks."),
                 ChatMsg::new("user", "text", "now add rate limiting"),
-                reply(Provider::Cursor, "Work", "Added a limiter."),
+                reply(Provider::Copilot, "Work", "Added a limiter."),
             ]
         };
         let mut s = session(turns());
         s.cli_session_id = Some("x".into());
         // edit "now add rate limiting"
-        assert!(truncate(&mut s, 2, Some(Provider::Cursor)).is_none());
+        assert!(truncate(&mut s, 2, Some(Provider::Copilot)).is_none());
         assert!(s.cli_session_id.is_none());
         let seed = s.seed_context.clone().unwrap();
         assert!(seed.starts_with("The user edited or retried a later message"), "{seed}");
@@ -1276,7 +1303,7 @@ mod tests {
 
         // the first message: nothing before it to carry
         let mut s = session(turns());
-        truncate(&mut s, 0, Some(Provider::Cursor));
+        truncate(&mut s, 0, Some(Provider::Copilot));
         assert!(s.seed_context.is_none());
 
         // an owed switch note already carries it — one note, not two

@@ -1716,24 +1716,6 @@ fn copilot_user(home: &std::path::Path) -> Option<(String, String)> {
     None
 }
 
-/// cursor-agent with file credentials: $HOME/.cursor/auth.json (HOME is the
-/// profile dir); the account email sits in .cursor/cli-config.json →
-/// authInfo.email when present.
-fn cursor_account(p: Provider, home: &std::path::Path) -> Option<String> {
-    p.auth_markers().iter().any(|m| home.join(m).exists()).then(|| {
-        // $XDG_CONFIG_HOME/cursor (= the profile dir) or ~/.cursor
-        ["cursor/cli-config.json", ".cursor/cli-config.json", ".config/cursor/cli-config.json"]
-            .iter()
-            .find_map(|f| {
-                read_json(&home.join(f))?
-                    .pointer("/authInfo/email")?
-                    .as_str()
-                    .map(String::from)
-            })
-            .unwrap_or_else(|| "logged in".into())
-    })
-}
-
 /// The entries of grok's `auth.json` (scope → credentials) the installed Grok
 /// signs in with. Both generations keep theirs in that one file and neither
 /// takes the other's: 2.x reads `cursor::session`, 1.x its own service's
@@ -1811,7 +1793,6 @@ fn account_hint(p: &Profile) -> Option<String> {
         }),
         Provider::OpenCode => opencode_auth_ids(&home.join("opencode/auth.json")),
         Provider::Copilot => copilot_account(&home),
-        Provider::Cursor => cursor_account(p.provider, &home),
         Provider::Grok => grok_account(&home, engine::grok_2_installed()),
         // the services its auth.json holds (pi writes `{}` before any sign-in); see pi.rs
         Provider::Pi => pi::account_hint(&home),
@@ -1927,7 +1908,7 @@ fn auth_kind(p: &Profile) -> Option<String> {
         }
         Provider::OpenCode => opencode_auth_kind(&home.join("opencode/auth.json")),
         _ => {
-            // subscription-first providers (cursor, copilot):
+            // subscription-first providers (copilot, antigravity):
             // a detected login means account login, not API keys. The hint
             // list_profiles just computed — detecting it again read kiro's
             // a file a second time on every 2 s poll
@@ -2093,7 +2074,7 @@ fn strip_ansi(line: &str) -> String {
     out
 }
 
-/// First https:// URL printed on a line (codex/cursor style auth links).
+/// First https:// URL printed on a line (codex style auth links).
 fn extract_url(line: &str) -> Option<String> {
     let line = strip_ansi(line);
     let rest = &line[line.find("https://")?..];
@@ -2606,10 +2587,9 @@ fn login_profile(
                 let now = login_fingerprint(&profile);
                 if !acp && now.is_some() && now != before {
                     // some CLIs write the token first and the account details
-                    // a moment later from the same process (cursor-agent:
-                    // .cursor/auth.json, then cli-config.json authInfo) —
-                    // killing it at the token left the account as "logged in"
-                    // for good. Give it up to 10s to name the account.
+                    // a moment later from the same process: killing it at the
+                    // token left the account as "logged in" for good. Give it
+                    // up to 10s to name the account.
                     let named = Instant::now() + Duration::from_secs(10);
                     while account_hint(&profile).as_deref() == Some("logged in")
                         && Instant::now() < named
@@ -2622,10 +2602,8 @@ fn login_profile(
                     // an account that is named but not signed in ("Not logged in
                     // · Please run /login" on the first message). `auth login`
                     // ends by itself once the token is stored, so let it.
-                    // cursor-agent too: over an earlier sign-in it keeps that
-                    // one's email until it has asked whose the new token is.
-                    // grok 2 asks whose it is after storing it, too
-                    if matches!(profile.provider, Provider::Claude | Provider::Cursor | Provider::Grok) {
+                    // grok 2 too: it asks whose the token is after storing it
+                    if matches!(profile.provider, Provider::Claude | Provider::Grok) {
                         let ends = Instant::now() + Duration::from_secs(30);
                         while Instant::now() < ends && matches!(child.try_wait(), Ok(None)) {
                             std::thread::sleep(Duration::from_millis(300));
@@ -6042,7 +6020,7 @@ fn login_command_script(o: &LoginScript) -> String {
 
 /// Model catalog as the account sees it (catalog.rs): codex → `codex debug
 /// models`, claude → its `list_models` control request, opencode → `opencode
-/// models`, cursor → `--list-models`, grok → `grok models`, all run as the
+/// models`, pi → `--list-models`, grok → `grok models`, all run as the
 /// profile (a failed read answers with the last list that CLI printed);
 /// The skills and slash commands a Claude account's CLI offered the last time it
 /// ran (claude_commands.rs): what the composer's `/` menu lists under "Claude
@@ -6217,51 +6195,39 @@ fn billing_guard(settings: &Settings, profile: &Profile, token_present: bool) ->
 }
 
 /// The one-turn permission override a send may carry, never stored:
-/// - Cursor's "force" (everything runs): a person's send only (never an
-///   automation's), on an account whose current mode is not read-only;
-/// - "read-only": the provider's read-only mode (`Provider::read_only_perm`)
-///   for this turn ("Suggest notes from this session": the agent only reads
-///   and proposes memory notes, which then wait for the person even with
-///   auto-accept on, renviel_tools.rs `memory_propose`). It only lowers, so
-///   any send may carry it; an account already in a read-only mode keeps its
-///   own, and a provider without one refuses it.
+/// "read-only", the provider's read-only mode (`Provider::read_only_perm`)
+/// for this turn ("Suggest notes from this session": the agent only reads
+/// and proposes memory notes, which then wait for the person even with
+/// auto-accept on, renviel_tools.rs `memory_propose`). It only lowers, so any
+/// send may carry it, an automation's too; an account already in a read-only
+/// mode keeps its own, and a provider without one refuses it. Nothing a send
+/// carries raises a permission.
 ///
 /// The usage of the other guards stays as is.
 ///
 /// `lowered` = the session only reads (`Session::only_reads`): its turns are
-/// read-only without being asked to, and none is raised.
+/// read-only without being asked to.
 fn resolve_perm_override(
     profile: &Profile,
     requested: Option<&str>,
     settings: &Settings,
-    unattended: bool,
     lowered: bool,
 ) -> Result<Option<&'static str>, String> {
-    if lowered && requested.is_some_and(|r| r.trim() == "force") {
-        return Err("this session only reads — choose a mode in it first".into());
-    }
-    let requested = if lowered { Some("read-only") } else { requested };
-    let Some(req) = requested.map(str::trim).filter(|r| !r.is_empty()) else {
-        return Ok(None);
+    let req = requested.map(str::trim).filter(|r| !r.is_empty());
+    let req = match req {
+        None if !lowered => return Ok(None),
+        None => "read-only",
+        Some(r) => r,
     };
     let provider = profile.provider;
-    let read_only_now = provider.is_read_only_perm(settings.permission(provider));
-    if req == "read-only" {
-        let Some(ro) = provider.read_only_perm() else {
-            return Err(format!("{} has no read-only mode", provider.as_str()));
-        };
-        return Ok((!read_only_now).then_some(ro));
-    }
-    if provider != Provider::Cursor || req != "force" {
+    if req != "read-only" {
         return Err(format!("permission override '{req}' isn't available for {}", provider.as_str()));
     }
-    if unattended {
-        return Err("an unattended run can't raise its own permission".into());
-    }
-    if read_only_now {
-        return Err("this account is in a read-only mode — change its permission in Settings first".into());
-    }
-    Ok(Some("force"))
+    let Some(ro) = provider.read_only_perm() else {
+        return Err(format!("{} has no read-only mode", provider.as_str()));
+    };
+    let read_only_now = provider.is_read_only_perm(settings.permission(provider));
+    Ok((!read_only_now).then_some(ro))
 }
 
 /// Keeps a session to its account's read-only mode (`on`), or gives it back
@@ -6288,9 +6254,8 @@ async fn send_message(
     mut text: String,
     display_text: Option<String>,
     attachments: Option<Vec<String>>,
-    // this one turn's permission mode instead of the account's setting (Cursor
-    // "force" — the permission card's "Allow and retry" — or "read-only",
-    // `resolve_perm_override`); never stored
+    // this one turn's permission mode instead of the account's setting
+    // ("read-only", `resolve_perm_override`); never stored
     perm_override: Option<String>,
     app: AppHandle,
     state: State<'_, AppState>,
@@ -6346,7 +6311,7 @@ async fn send_message(
         }
         billing_guard(&store.settings, &profile, token_read_for(&profile, &token)?)?;
         automations::gate(armed.as_ref(), &profile, &store.settings)?;
-        let perm_override = resolve_perm_override(&profile, perm_override.as_deref(), &store.settings, armed.is_some(), store.sessions[&session_id].only_reads(profile.provider))?;
+        let perm_override = resolve_perm_override(&profile, perm_override.as_deref(), &store.settings, store.sessions[&session_id].only_reads(profile.provider))?;
 
         {
             let sess = store.sessions.get_mut(&session_id).unwrap();
@@ -6448,9 +6413,6 @@ struct AttemptResult {
     /// `codex app-server` refused before the turn began (an older codex):
     /// the runner runs the same turn again with `exec`
     rpc_failed: bool,
-    /// tools the CLI declined for want of a go-ahead it cannot ask for
-    /// (kind, detail) — deduped, see `StreamEvent::PermissionNeeded`
-    permissions: Vec<(String, String)>,
     /// pages the answer cites (`Sources` with no tool id), each URL once
     citations: Vec<model::Source>,
     /// the money the CLI itself reported (StreamEvent::Cost)
@@ -6477,7 +6439,6 @@ impl AttemptResult {
             tally: TokenTally::default(),
             first_ms: None,
             rpc_failed: false,
-            permissions: Vec::new(),
             citations: Vec::new(),
             cost: CostTally::default(),
             subagents: Vec::new(),
@@ -7049,7 +7010,7 @@ fn instructions_hash(block: &str) -> String {
 /// account or provider switch, a fork, Renviel's compact) or the block
 /// changed, and after their compaction or a native rewind (`run_turn` clears
 /// the record). The CLIs that compact on their own whatever Renviel says
-/// (OpenCode, Copilot, Cursor, Grok, Pi, Antigravity), and Claude and Codex
+/// (OpenCode, Copilot, Grok, Pi, Antigravity), and Claude and Codex
 /// when Settings.cli_auto_compact lets them, still get it every turn: a
 /// summary may leave it out, and Renviel can't tell.
 fn instructions_due(provider: Provider, cli_auto_compact: bool, session: &Session, hash: &str) -> bool {
@@ -7379,7 +7340,6 @@ async fn run_turn(
         tally,
         first_ms,
         rpc_failed: _,
-        permissions,
         citations,
         cost,
         subagents: mut sub_refs,
@@ -7451,8 +7411,8 @@ async fn run_turn(
         }
     }
 
-    // CLIs without session files report usage in their stream (cursor,
-    // opencode, qwen, grok, codex's turn.completed); a CLI that reports none
+    // CLIs without session files report usage in their stream (opencode,
+    // grok, pi, codex's turn.completed); a CLI that reports none
     // gets an estimate from the reply's length, shown as such and kept out
     // of the usage totals
     if !scraped_tokens {
@@ -7608,7 +7568,6 @@ async fn run_turn(
                 m.profile_label = Some(profile.label.clone());
                 sess.messages.push(m);
             }
-            let failed_turn = last_error.is_some();
             // the note the card at the end of the chat draws (`folder_trust_row`),
             // before any error row so that stays last (a stopped turn leaves none)
             if let Some(row) = trust_row.filter(|_| !cancelled) {
@@ -7638,19 +7597,6 @@ async fn run_turn(
                     sess.messages.push(m);
                 }
                 None => {}
-            }
-            // declined tools the CLI could not ask about (Cursor -p): the card
-            // at the end of the turn. After the turn's summary holder, so the
-            // footer stays on the reply; never on a failed or stopped turn (the
-            // error / limit row ends those), and never when the turn already
-            // ran with everything allowed (nothing a retry could change).
-            if provider == Provider::Cursor && !cancelled && !failed_turn && settings.permission(provider) != "force" {
-                for (kind, detail) in permissions.iter().take(1) {
-                    let mut m = ChatMsg::new("system", "permission", detail.as_str());
-                    m.detail = Some(kind.clone());
-                    m.provider = Some(provider);
-                    sess.messages.push(m);
-                }
             }
             sess.updated_at = now();
         }
@@ -7808,7 +7754,7 @@ fn untrust_folder(folder: String, app: AppHandle, state: State<AppState>) -> Res
 /// would hold it until its time limit.
 /// Attaches the agent tools to one attempt's command; the previous attempt's
 /// token is dropped first (a new registration replaces it). Off the async
-/// runtime: for Cursor, Grok and Pi it writes the account's config file under
+/// runtime: for Grok and Pi it writes the account's config file under
 /// the account's locks (renviel_tools::attach_for).
 async fn give_tools(cmd: tokio::process::Command, slot: &mut Option<renviel_tools::Guard>, on: bool, profile: &Profile, session_id: &str, read_only: bool) -> tokio::process::Command {
     *slot = None;
@@ -7818,7 +7764,7 @@ async fn give_tools(cmd: tokio::process::Command, slot: &mut Option<renviel_tool
     let (profile, session_id) = (profile.clone(), session_id.to_string());
     let (cmd, guard) = tokio::task::spawn_blocking(move || {
         let mut cmd = cmd;
-        let file_based = matches!(profile.provider, Provider::Cursor | Provider::Grok | Provider::Pi);
+        let file_based = matches!(profile.provider, Provider::Grok | Provider::Pi);
         let _locks = file_based.then(|| engine::files_locks(&profile.id));
         let guard = renviel_tools::attach_for(&mut cmd, &profile, &session_id, read_only);
         (cmd, guard)
@@ -8051,7 +7997,6 @@ async fn run_attempt(
     let mut tool_lines: Vec<ChatMsg> = Vec::new();
     let mut saw_error = false;
     let mut last_error: Option<(String, bool)> = None;
-    let mut permissions: Vec<(String, String)> = Vec::new();
     let mut citations: Vec<model::Source> = Vec::new();
     let mut review: Option<String> = None;
     let mut cli_id: Option<String> = None;
@@ -8445,15 +8390,6 @@ async fn run_attempt(
                         }
                         emit_live(app, session_id, &mut live, StreamEvent::Reasoning { text });
                     }
-                    StreamEvent::PermissionNeeded { kind, detail } => {
-                        // once per turn and kind+detail; the text is the CLI's own record, cleaned
-                        let kind = if matches!(kind.as_str(), "web" | "shell") { kind } else { "other".to_string() };
-                        let detail = engine::permission_detail(&detail);
-                        if !permissions.iter().any(|(k, d)| *k == kind && *d == detail) && permissions.len() < 4 {
-                            permissions.push((kind.clone(), detail.clone()));
-                        }
-                        emit_live(app, session_id, &mut live, StreamEvent::PermissionNeeded { kind, detail });
-                    }
                     // a notice the CLI printed (a compaction, a model change, an
                     // approval the reviewer refused, a declined request …): a
                     // quiet row among the turn's steps, so the transcript says
@@ -8771,7 +8707,6 @@ async fn run_attempt(
         tally: usage.tally,
         first_ms,
         rpc_failed,
-        permissions,
         citations,
         cost,
         subagents: sub_refs,
@@ -10424,8 +10359,11 @@ fn switch_provider(
     }
     let cur_id = store.sessions[&session_id].profile_id.clone();
     let from = store.profile(&cur_id);
-    let from_label = from.as_ref().map(|p| p.label.clone()).unwrap_or_default();
     let from_provider = from.as_ref().map(|p| p.provider);
+    let (from_id, from_label) = match &from {
+        Some(p) => (Some(p.provider.as_str().to_string()), p.label.clone()),
+        None => handoff::gone_side(&store.sessions[&session_id].messages),
+    };
     let settings = store.settings.clone();
     {
         let sess = store.sessions.get_mut(&session_id).unwrap();
@@ -10524,7 +10462,7 @@ fn switch_provider(
         // the new agent received rides along for "show handoff"
         let from_side = match owed {
             Some(o) => o.from,
-            None => json!({ "provider": from_provider, "label": from_label, "model": from_model }),
+            None => json!({ "provider": from_id, "label": from_label, "model": from_model }),
         };
         let mut body = json!({
             "from": from_side,
@@ -11283,9 +11221,6 @@ struct BinaryStatus {
     source: &'static str,
     /// a non-empty override was given but doesn't exist on disk
     override_missing: bool,
-    /// the path given is there but isn't used: that CLI can't run a Renviel
-    /// account (engine::runs_cursor_accounts)
-    override_refused: bool,
     version: Option<String>,
     error: Option<String>,
 }
@@ -11303,13 +11238,11 @@ async fn check_binary(
     settings.bins.insert(provider.as_str().to_string(), typed.clone());
     let resolved = engine::resolve_binary(provider, &settings);
     let own = resolved.as_deref().is_some_and(|b| cli_updates::overridden(provider, &settings, b));
-    let override_refused = !typed.is_empty() && !override_missing && !own;
     let Some(bin) = resolved else {
         return Ok(BinaryStatus {
             path: None,
             source: "missing",
             override_missing,
-            override_refused,
             version: None,
             error: None,
         });
@@ -11343,7 +11276,6 @@ async fn check_binary(
         path: Some(bin.display().to_string()),
         source,
         override_missing,
-        override_refused,
         version,
         error,
     })
@@ -13257,7 +13189,7 @@ mod tests {
         assert_eq!(instructions_turn(Provider::Claude, false, &mut s, block, "seven", true, "c3", &[]), "seven");
         assert_eq!(s.cli_instructions.as_ref().map(|c| c.id.as_str()), Some("c3"));
         // every turn where the CLI compacts on its own
-        for (provider, auto) in [(Provider::Claude, true), (Provider::Codex, true), (Provider::OpenCode, false), (Provider::Copilot, false), (Provider::Cursor, false), (Provider::Grok, false), (Provider::Pi, false), (Provider::Antigravity, false)] {
+        for (provider, auto) in [(Provider::Claude, true), (Provider::Codex, true), (Provider::OpenCode, false), (Provider::Copilot, false), (Provider::Grok, false), (Provider::Pi, false), (Provider::Antigravity, false)] {
             let mut s = super::new_session("p".into(), std::env::temp_dir());
             for typed in ["one", "two", "three"] {
                 assert!(instructions_turn(provider, auto, &mut s, block, typed, true, "c1", &[]).starts_with("Be brief."), "{provider:?} auto={auto}: {typed}");
@@ -13312,18 +13244,18 @@ mod tests {
         // an earlier note, from a turn that ran restricted
         s.messages.push(crate::folder_trust::notice_row(Provider::Claude, false, &[".mcp.json".into()]));
         store.lock().unwrap().sessions.insert(id.clone(), s);
-        assert!(super::refuse_for_folder_trust(&store, &id, Provider::Cursor, &[".env".into()]));
+        assert!(super::refuse_for_folder_trust(&store, &id, Provider::Copilot, &[".github/lsp.json".into()]));
         {
             let st = store.lock().unwrap();
             let msgs = &st.sessions[&id].messages;
             let kinds: Vec<(&str, &str)> = msgs.iter().map(|m| (m.role.as_str(), m.kind.as_str())).collect();
             assert_eq!(kinds, [("user", "text"), ("system", "foldertrust"), ("system", "error")]);
-            assert!(msgs[2].text.contains("Cursor Agent") && msgs[2].text.contains(".env"));
+            assert!(msgs[2].text.contains("copilot") && msgs[2].text.contains(".github/lsp.json"));
             assert!(msgs[1].detail.as_deref().unwrap().contains("\"refused\""));
             st.delete_session_file(&id);
         }
         // a session that is gone is not an error
-        assert!(!super::refuse_for_folder_trust(&store, "nope", Provider::Cursor, &[]));
+        assert!(!super::refuse_for_folder_trust(&store, "nope", Provider::Copilot, &[]));
     }
 
     /// A finished turn's folder-trust note: restricted, or
@@ -14057,7 +13989,7 @@ mod tests {
         use super::interactive_only;
         let dir = std::env::temp_dir().join(format!("renviel-interactive-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("opencode")).unwrap();
-        for p in [Provider::Codex, Provider::Claude, Provider::Copilot, Provider::Cursor, Provider::Grok, Provider::Pi, Provider::Antigravity] {
+        for p in [Provider::Codex, Provider::Claude, Provider::Copilot, Provider::Grok, Provider::Pi, Provider::Antigravity] {
             assert!(!interactive_only(&test_profile(p, &dir)), "{p:?}");
         }
         // OpenCode: the plans its auth.json holds decide
@@ -15148,7 +15080,6 @@ mod tests {
             tally: Default::default(),
             first_ms: None,
             rpc_failed: false,
-            permissions: Vec::new(),
             citations: Vec::new(),
             cost: Default::default(),
             subagents: Vec::new(),
@@ -15479,36 +15410,31 @@ mod tests {
     }
 
     #[test]
-    fn the_permission_override_is_cursor_force_for_a_person_only() {
+    fn no_permission_override_raises_a_turn() {
+        use super::resolve_perm_override;
         use crate::model::Settings;
-        let resolve_perm_override = |p: &crate::model::Profile, asked: Option<&str>, st: &Settings, unattended: bool| super::resolve_perm_override(p, asked, st, unattended, false);
         let home = std::path::Path::new("/tmp/x");
-        let cursor = test_profile(Provider::Cursor, home);
         let mut st = Settings::default();
-        assert_eq!(resolve_perm_override(&cursor, None, &st, false), Ok(None));
-        assert_eq!(resolve_perm_override(&cursor, Some(""), &st, false), Ok(None));
-        assert_eq!(resolve_perm_override(&cursor, Some("force"), &st, false), Ok(Some("force")));
-        // unknown values, other providers, unattended sends
-        assert!(resolve_perm_override(&cursor, Some("yolo"), &st, false).is_err());
-        assert!(resolve_perm_override(&cursor, Some("plan"), &st, false).is_err());
-        for p in [Provider::Codex, Provider::Claude, Provider::OpenCode, Provider::Pi] {
-            assert!(resolve_perm_override(&test_profile(p, home), Some("force"), &st, false).is_err(), "{p:?}");
-        }
-        assert!(resolve_perm_override(&cursor, Some("force"), &st, true).is_err());
-        // a read-only account never gets raised
-        for ro in ["ask", "plan"] {
-            st.permissions.insert("cursor".into(), ro.into());
-            assert!(resolve_perm_override(&cursor, Some("force"), &st, false).is_err(), "{ro}");
+        for p in Provider::all() {
+            let prof = test_profile(*p, home);
+            assert_eq!(resolve_perm_override(&prof, None, &st, false), Ok(None));
+            assert_eq!(resolve_perm_override(&prof, Some(""), &st, false), Ok(None));
+            // a mode that would let the turn do more, and unknown words
+            for raise in ["force", "yolo", "bypassPermissions", "plan"] {
+                assert!(resolve_perm_override(&prof, Some(raise), &st, false).is_err(), "{p:?} {raise}");
+                assert!(resolve_perm_override(&prof, Some(raise), &st, true).is_err(), "{p:?} {raise}: a session that only reads");
+            }
         }
         // the stored setting is never touched by the check
-        assert_eq!(st.permission(Provider::Cursor), "plan");
-        // a session that only reads: every turn, asked or not, and never raised
+        st.permissions.insert("codex".into(), "plan".into());
+        assert!(resolve_perm_override(&test_profile(Provider::Codex, home), Some("force"), &st, false).is_err());
+        assert_eq!(st.permission(Provider::Codex), "plan");
+        // a session that only reads: every turn, asked or not
         let st = Settings::default();
         let codex = test_profile(Provider::Codex, home);
         for asked in [None, Some(""), Some("read-only")] {
-            assert_eq!(super::resolve_perm_override(&codex, asked, &st, false, true), Ok(Some("read-only")), "{asked:?}");
+            assert_eq!(resolve_perm_override(&codex, asked, &st, true), Ok(Some("read-only")), "{asked:?}");
         }
-        assert!(super::resolve_perm_override(&cursor, Some("force"), &st, false, true).is_err());
         // moved to an account without such a mode: that account's own
         let mut sess = super::new_session("p".into(), home.into());
         assert!(!sess.only_reads(Provider::Codex));
@@ -15519,8 +15445,8 @@ mod tests {
 
     #[test]
     fn the_read_only_override_lowers_and_never_raises() {
+        use super::resolve_perm_override;
         use crate::model::Settings;
-        let resolve_perm_override = |p: &crate::model::Profile, asked: Option<&str>, st: &Settings, unattended: bool| super::resolve_perm_override(p, asked, st, unattended, false);
         let home = std::path::Path::new("/tmp/x");
         let mut st = Settings::default();
         // each provider's own read-only mode, for this turn
@@ -15528,24 +15454,19 @@ mod tests {
             (Provider::Codex, "read-only"),
             (Provider::Claude, "plan"),
             (Provider::OpenCode, "plan"),
-            (Provider::Cursor, "plan"),
             (Provider::Pi, "read"),
         ] {
             let prof = test_profile(p, home);
             assert!(!p.is_read_only_perm(st.permission(p)), "{p:?} starts in a mode that acts");
             assert_eq!(resolve_perm_override(&prof, Some("read-only"), &st, false), Ok(Some(ro)), "{p:?}");
-            // lowering is fine for an unattended send too
-            assert_eq!(resolve_perm_override(&prof, Some("read-only"), &st, true), Ok(Some(ro)), "{p:?}");
         }
         // no read-only mode: refused, the turn isn't sent as if it were one
         for p in [Provider::Copilot, Provider::Grok, Provider::Antigravity] {
             assert!(resolve_perm_override(&test_profile(p, home), Some("read-only"), &st, false).is_err(), "{p:?}");
         }
-        // an account already read-only keeps its own mode (Codex "plan", Cursor "ask")
+        // an account already read-only keeps its own mode (Codex "plan")
         st.permissions.insert("codex".into(), "plan".into());
-        st.permissions.insert("cursor".into(), "ask".into());
         assert_eq!(resolve_perm_override(&test_profile(Provider::Codex, home), Some("read-only"), &st, false), Ok(None));
-        assert_eq!(resolve_perm_override(&test_profile(Provider::Cursor, home), Some("read-only"), &st, false), Ok(None));
         assert_eq!(st.permission(Provider::Codex), "plan");
     }
 

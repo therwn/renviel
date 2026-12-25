@@ -20,8 +20,8 @@ import { NOTES_ANSWERED_KEY } from "./agent-memory";
 // (`notesTurn`: send_message's "read-only", checked in main.rs)
 // wherever Renviel's tools still reach a read-only turn (Codex, Claude,
 // OpenCode): the agent can't change anything, and renviel_tools keeps a
-// read-only turn's notes waiting even with auto-accept on. Elsewhere (Cursor
-// and Pi lose the tools in their read-only modes; Copilot, Grok and
+// read-only turn's notes waiting even with auto-accept on. Elsewhere (Pi
+// loses the tools in its read-only mode; Copilot, Grok and
 // Antigravity have none) it runs in the account's own mode with a prompt that
 // says not to change files, and waits while "Keep agents' proposals without
 // asking" is on and that mode can act: notes drawn from tool output and

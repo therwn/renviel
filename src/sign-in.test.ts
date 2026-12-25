@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { tileState } from "./components/ServiceTile";
 import { dotPaths } from "./components/DotCode";
-import { before, findRows, firstStep, forgetMade, HOSTS, keyPage, leftBehind, PAGE_OF, rememberMade, serviceRows, showsCode, terminalMayEnd, terminalOpened, TILES, tileName, waits, type Step } from "./lib/sign-in";
+import { before, findRows, firstStep, forgetMade, GROK2_PAGE, HOSTS, keyPage, leftBehind, PAGE_OF, rememberMade, serviceRows, showsCode, terminalMayEnd, terminalOpened, TILES, tileName, waits, type Step } from "./lib/sign-in";
 import { PROVIDERS } from "./providers";
 import { dict } from "./i18n";
 import type { SignInService } from "./api";
@@ -17,6 +17,9 @@ describe("the way through the sign-in window", () => {
     expect(TILES.map((t) => t.provider).sort()).toEqual(PROVIDERS.map((p) => p.id).sort());
     for (const p of PROVIDERS) expect(PAGE_OF[p.id]).toBeTruthy();
     expect(tileName("codex")).toBe("ChatGPT");
+    // Grok Build's 2.x signs in on Cursor's page: the window names the page the person sees
+    expect(GROK2_PAGE).toBe("Cursor");
+    expect(dialogSrc).toContain('step.provider === "grok" && grok2 ? GROK2_PAGE : PAGE_OF[step.provider]');
   });
 
   it("goes back one step, and never out of the account it was opened for", () => {

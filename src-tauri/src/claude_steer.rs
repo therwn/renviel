@@ -697,7 +697,7 @@ mod tests {
         assert_eq!(l.iter().filter(|a| a.as_str() == "stream-json").count(), d.iter().filter(|a| a.as_str() == "stream-json").count() + 1);
 
         // no other provider reads the mode
-        for p in ["codex", "opencode", "copilot", "cursor", "grok", "pi"] {
+        for p in ["codex", "opencode", "copilot", "grok", "pi"] {
             let prof = profile(p);
             let a = args(&crate::engine::build_command(bin, &prof, &session, &settings, "same prompt", &[]));
             let b = args(&crate::engine::build_command_in(bin, &prof, &session, &settings, "same prompt", &[], true));

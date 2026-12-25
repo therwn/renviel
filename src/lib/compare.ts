@@ -1,5 +1,5 @@
 import type { Profile, Session, SessionInfo } from "../api";
-import { interactiveOnly, sameVendor } from "../providers";
+import { interactiveOnly } from "../providers";
 import { sessionTurns } from "./session-history";
 
 // Compare = the same task on two to four providers, each session in its own
@@ -24,7 +24,7 @@ export type CompareProblem =
 export function compareCandidates(profiles: Profile[], picked: Profile | readonly (Profile | null)[] | null): Profile[] {
   const taken = (Array.isArray(picked) ? picked : [picked]).filter((p): p is Profile => !!p);
   return profiles.filter(
-    (p) => p.account_hint && !interactiveOnly(p) && !taken.some((t) => t.id === p.id || sameVendor(p, t))
+    (p) => p.account_hint && !interactiveOnly(p) && !taken.some((t) => t.id === p.id || t.provider === p.provider)
   );
 }
 
@@ -34,7 +34,7 @@ export function compareSidesProblem(sides: readonly (Profile | null)[], task: st
   if (!task.trim()) return "ws.compare.err.task";
   if (sides.length < 2 || sides.length > MAX_SIDES || sides.some((p) => !p)) return "ws.compare.err.pick";
   const picked = sides as Profile[];
-  if (picked.some((p, i) => picked.some((q, j) => j < i && sameVendor(p, q)))) return "ws.compare.err.sameProvider";
+  if (picked.some((p, i) => picked.some((q, j) => j < i && p.provider === q.provider))) return "ws.compare.err.sameProvider";
   if (picked.some(interactiveOnly)) return "ws.compare.err.interactive";
   return null;
 }

@@ -191,14 +191,13 @@ describe("Suggest notes from this session", () => {
     expect(memoryAutoKeeps(true, "claude", "plan")).toBe(false);
     expect(memoryAutoKeeps(true, "codex", "plan")).toBe(false);
     expect(memoryAutoKeeps(true, "codex", "read-only")).toBe(false);
-    expect(memoryAutoKeeps(true, "cursor", "ask")).toBe(false);
     expect(memoryAutoKeeps(true, "pi", "read")).toBe(false);
     expect(memoryAutoKeeps(true, "grok", "plan")).toBe(true);
     expect(isReadOnlyPerm("opencode", "plan")).toBe(true);
     expect(isReadOnlyPerm("antigravity", "default")).toBe(false);
     // the backend's rule it mirrors: auto-accept only on a turn that may act
     expect(toolsRs).toContain("let auto = store.settings.memory_auto_accept && !read_only;");
-    expect(modelRs).toContain('matches!((self, perm), (Provider::Codex, "plan") | (Provider::Cursor, "ask"))');
+    expect(modelRs).toContain('self.read_only_perm() == Some(perm) || (*self == Provider::Codex && perm == "plan")');
     // the turn's own mode is what counts (notesTurn below)
     expect(chatSrc).toContain("autoKeep: memoryAutoKeeps(!!props.memoryAutoKeep, provider, notesMode.perm)");
     expect(appSrc).toContain("autoKeep: memoryAutoKeeps(!!settings?.memory_auto_accept, prof.provider, turn.perm)");
@@ -213,14 +212,13 @@ describe("Suggest notes from this session", () => {
     // already read-only: its own mode, nothing sent
     expect(notesTurn("codex", false, "plan")).toEqual({ lower: undefined, perm: "plan" });
     expect(notesTurn("claude", false, "plan")).toEqual({ lower: undefined, perm: "plan" });
-    // Cursor and Pi lose Renviel's tools in their read-only modes; Copilot, Grok,
+    // Pi loses Renviel's tools in its read-only mode; Copilot, Grok,
     // Antigravity have none: the account's own mode, and auto-accept still blocks it
-    expect(notesTurn("cursor", true, "default")).toEqual({ lower: undefined, perm: "default" });
     expect(notesTurn("pi", true, "all")).toEqual({ lower: undefined, perm: "all" });
     for (const p of ["copilot", "grok", "antigravity"] as const) expect(notesTurn(p, true, "default").lower).toBeUndefined();
-    expect(memoryAutoKeeps(true, "cursor", notesTurn("cursor", true, "default").perm)).toBe(true);
+    expect(memoryAutoKeeps(true, "pi", notesTurn("pi", true, "all").perm)).toBe(true);
     // readOnlyPermOf mirrors model.rs read_only_perm, and agrees with READ_ONLY_PROVIDERS
-    for (const p of ["codex", "claude", "opencode", "cursor", "pi", "copilot", "grok", "antigravity"] as const) {
+    for (const p of ["codex", "claude", "opencode", "pi", "copilot", "grok", "antigravity"] as const) {
       const ro = readOnlyPermOf(p);
       expect(ro !== null, p).toBe(READ_ONLY_PROVIDERS.includes(p));
       if (ro) expect(isReadOnlyPerm(p, ro), p).toBe(true);
@@ -232,7 +230,7 @@ describe("Suggest notes from this session", () => {
     expect(appSrc).toContain("suggestNotes(s.id, prof.provider, turn.lower)");
     // the backend lowers it (and never raises with it), and the proposal tools
     // say readOnlyHint on a read-only turn, or Claude's plan mode refuses them
-    expect(mainRs).toContain('if req == "read-only" {');
+    expect(mainRs).toContain('if req != "read-only" {');
     expect(toolsRs).toContain('"annotations": {"readOnlyHint": read_only}');
   });
 

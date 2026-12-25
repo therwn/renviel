@@ -84,7 +84,8 @@ describe("agent memory", () => {
   it("is wired where suggestions show: cards record shown and the pressed answer, offers wait their turn", () => {
     expect(sugSrc).toContain('useEffect(() => remember(topic, "shown"), [topic]);');
     expect(sugSrc).toContain('closest<HTMLElement>("[data-outcome]")');
-    expect((chatSrc.match(/data-outcome="(accepted|dismissed)"/g) ?? []).length).toBeGreaterThanOrEqual(8);
+    // a message from another session, a proposed task, the usage limit
+    expect((chatSrc.match(/data-outcome="(accepted|dismissed)"/g) ?? []).length).toBeGreaterThanOrEqual(6);
     expect(chatSrc).toContain('offer: props.autoCompact === false ? false : compactWanted(ctx?.used, ctx?.window),');
     expect(chatSrc).toContain("used / window >= 0.95");
     expect(chatSrc).toContain('mayOffer("context")');

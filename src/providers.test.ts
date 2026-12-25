@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { interactiveOnly, opencodePlanId, providerName, PROVIDERS, sameVendor } from "./providers";
+import { interactiveOnly, opencodePlanId, providerName, PROVIDERS, providerSpec, readOnlyPermOf } from "./providers";
+import type { Provider } from "./api";
+import { msgProvider } from "./lib/msg-provider";
 import { app } from "./locales/app";
-import { workspace } from "./locales/workspace";
 // the backend's provider facts, as text (Vite's ?raw)
 import modelRs from "../src-tauri/src/model.rs?raw";
 // the marks, as text
@@ -9,18 +10,28 @@ import logoTsx from "./components/ProviderLogo.tsx?raw";
 import sidebarTsx from "./components/Sidebar.tsx?raw";
 import trayTsx from "./components/TrayUsage.tsx?raw";
 import islandTsx from "./components/NotchIsland.tsx?raw";
+import settingsTsx from "./components/SettingsModal.tsx?raw";
 
-describe("whose limit an account spends", () => {
-  it("is one for Cursor and Grok Build, and each other provider's own", () => {
-    for (const a of PROVIDERS)
-      for (const b of PROVIDERS) {
-        const pair = [a.id, b.id].sort().join(" ") === "cursor grok";
-        expect(sameVendor({ provider: a.id }, { provider: b.id }), `${a.id} ${b.id}`).toBe(a.id === b.id || pair);
-      }
-    // the texts that name the pair use the names the app uses
-    for (const lang of [workspace.en, workspace.tr] as Record<string, string>[])
-      for (const key of ["ws.wf.err.sameProvider", "ws.compare.err.sameProvider"])
-        for (const id of ["cursor", "grok"] as const) expect(lang[key]).toContain(providerName(id));
+describe("a provider this build no longer has", () => {
+  // model.rs REMOVED_PROVIDERS: old rows, dividers and sessions still carry these ids
+  const removed = [...(/REMOVED_PROVIDERS: &\[&str\] = &\[([^\]]*)\]/.exec(modelRs)?.[1] ?? "").matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
+
+  it("is known to the backend by its id, Cursor's CLI among them", () => {
+    for (const id of ["gemini", "qwen", "cursor"]) expect(removed, id).toContain(id);
+    for (const id of removed) expect(PROVIDERS.map((p) => p.id), id).not.toContain(id);
+  });
+
+  it("still has a name, and nothing is offered for it", () => {
+    expect(providerName("cursor" as Provider)).toBe("Cursor");
+    expect(msgProvider({ provider: null, provider_id: "cursor" })).toBe("cursor");
+    for (const id of removed as Provider[]) {
+      expect(providerName(id), id).toMatch(/^[A-Z]/);
+      expect(providerSpec(id), id).toMatchObject({ perm: [], effort: false, model: false });
+      expect(readOnlyPermOf(id), id).toBeNull();
+    }
+    // Settings → Data names each one whose accounts left something behind
+    const names = settingsTsx.slice(settingsTsx.indexOf("const REMOVED_NAMES")).split("};")[0];
+    for (const id of removed) expect(names, id).toContain(`  ${id}: "`);
   });
 });
 
@@ -40,8 +51,9 @@ describe("provider permission options", () => {
 
   it("match the ids engine::build_command maps to flags", () => {
     const ids = (id: string) => PROVIDERS.find((p) => p.id === id)!.perm.map((o) => o.id);
-    // cursor: "ask" → --mode ask, "plan" → --mode plan
-    expect(ids("cursor")).toEqual(["default", "plan", "ask", "force", "sandbox"]);
+    // copilot: "paths" → --allow-all-paths, "yolo" → --yolo; pi: "read" → --tools read,grep,find,ls
+    expect(ids("copilot")).toEqual(["default", "paths", "yolo"]);
+    expect(ids("pi")).toEqual(["all", "read"]);
   });
 
   it("promise no asking where the headless CLI can't ask", () => {
@@ -101,10 +113,10 @@ describe("the provider list the backend and the UI share", () => {
       .split("\n")
       .map((l) => l.match(/Provider::\w+ => "([a-z]+)",/)?.[1])
       .filter((x): x is string => !!x);
-    expect(asStr.length).toBeGreaterThanOrEqual(8);
+    expect(asStr.length).toBeGreaterThanOrEqual(7);
     expect([...ids].sort()).toEqual([...asStr].sort());
     expect(backendIds).toContain("pi");
-    for (const gone of ["qwen", "kiro", "amp"]) expect(backendIds, gone).not.toContain(gone);
+    for (const gone of ["qwen", "kiro", "amp", "cursor"]) expect(backendIds, gone).not.toContain(gone);
   });
 
   it("names its binary like the backend does", () => {

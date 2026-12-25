@@ -81,7 +81,7 @@ export const providerCaps = (p: Provider) => PROVIDER_CAPS[p] ?? {};
 
 /** accounts that can review read-only (copilot/grok/antigravity have no such
  *  mode) — mirrors Provider::read_only_perm */
-export const READ_ONLY_PROVIDERS: Provider[] = ["codex", "claude", "opencode", "cursor", "pi"];
+export const READ_ONLY_PROVIDERS: Provider[] = ["codex", "claude", "opencode", "pi"];
 
 /** the provider's read-only mode — mirrors `Provider::read_only_perm`
  *  (model.rs); null where it has none */
@@ -91,7 +91,6 @@ export function readOnlyPermOf(provider: Provider): string | null {
       return "read-only";
     case "claude":
     case "opencode":
-    case "cursor":
       return "plan";
     case "pi":
       return "read";
@@ -102,7 +101,7 @@ export function readOnlyPermOf(provider: Provider): string | null {
 
 /** Whether `perm` keeps the agent from changing anything — mirrors
  *  `Provider::is_read_only_perm` (model.rs): the provider's read-only mode,
- *  and Codex's "plan" and Cursor's "ask" too */
+ *  and Codex's "plan" too */
 export function isReadOnlyPerm(provider: Provider, perm: string): boolean {
   switch (provider) {
     case "codex":
@@ -110,8 +109,6 @@ export function isReadOnlyPerm(provider: Provider, perm: string): boolean {
     case "claude":
     case "opencode":
       return perm === "plan";
-    case "cursor":
-      return perm === "plan" || perm === "ask";
     case "pi":
       return perm === "read";
     default:
@@ -121,17 +118,15 @@ export function isReadOnlyPerm(provider: Provider, perm: string): boolean {
 
 /** Whether an attended turn on this account gets Renviel's own tools
  *  (show_visual among them) in permission mode `perm` — mirrors
- *  `renviel_tools::reaches`: Cursor, Grok and Pi only from an account with
- *  its own folder (the entry goes into that folder's config file), Cursor
- *  and Pi not in their read-only modes. A Grok project whose own
+ *  `renviel_tools::reaches`: Grok and Pi only from an account with its own
+ *  folder (the entry goes into that folder's config file), Pi not in its
+ *  read-only mode. A Grok project whose own
  *  files name a server like `renviel` gets none either: Chat asks
  *  `api.grokProjectHoldsTools` for that (a session's folder, not an account's). */
 export function agentToolsReach(provider: Provider, ownFolder: boolean, perm: string): boolean {
   switch (provider) {
     case "grok":
       return ownFolder;
-    case "cursor":
-      return ownFolder && perm !== "plan" && perm !== "ask";
     case "pi":
       return ownFolder && perm !== "read";
     default:
@@ -173,20 +168,6 @@ export function interactiveOnly(p: {
   return (p.account_hint ?? "").split(",").some((id) => opencodePlanId(id.trim()) || (p.provider === "pi" && PI_PLANS.includes(id.trim())));
 }
 
-/** Whose subscription an account really spends. Its own provider, but Cursor
- *  and Grok Build are products of one company and count as one (owner,
- *  2026-12-25). Cross-provider checks (the usage-limit switch list, compare,
- *  workflows) use this, so a limit never offers one-click switching to the
- *  same vendor's other subscription. To compare only: never shown as a name. */
-export function vendorOf(p: { provider: Provider; account_hint?: string | null }): Provider {
-  return p.provider === "grok" ? "cursor" : p.provider;
-}
-
-export const sameVendor = (
-  a: { provider: Provider; account_hint?: string | null },
-  b: { provider: Provider; account_hint?: string | null }
-): boolean => vendorOf(a) === vendorOf(b);
-
 const ASK: PermOption = {
   id: "default",
   label: "Ask",
@@ -211,14 +192,6 @@ const PLAN: PermOption = {
   desc: "Plan changes without applying them",
   descKey: "provider.permDesc.plan",
   icon: NotebookPen,
-};
-const SANDBOX: PermOption = {
-  id: "sandbox",
-  label: "Sandbox",
-  labelKey: "provider.perm.sandbox",
-  desc: "Run the agent sandboxed",
-  descKey: "provider.permDesc.sandbox",
-  icon: BookOpen,
 };
 /** classifier / auto-approval mode ("auto") of claude. A headless `-p` turn
  *  in it never calls Renviel's approval tool: what the check won't approve is
@@ -404,44 +377,6 @@ export const PROVIDERS: ProviderSpec[] = [
     ],
   },
   {
-    id: "cursor",
-    bin: "cursor-agent",
-    name: "Cursor",
-    group: "Cursor",
-    defaultPerm: "default",
-    effort: false,
-    model: true,
-    perm: [
-      {
-        id: "default",
-        label: "Agent",
-        labelKey: "provider.perm.agent",
-        desc: "Runs without asking: tools that need approval (shell, web) are declined. Use Force to allow them",
-        descKey: "provider.permDesc.cursorAgent",
-        icon: PencilLine,
-      },
-      PLAN,
-      // its own id: ASK's "default" collided with Agent, so picking Ask ran
-      // full Agent mode and `--mode ask` was never passed
-      {
-        ...ASK,
-        id: "ask",
-        desc: "Read-only Q&A — answers without editing files",
-        descKey: "provider.permDesc.cursorAsk",
-      },
-      {
-        id: "force",
-        label: "Force",
-        labelKey: "provider.perm.force",
-        desc: "Auto-approve commands unless denied",
-        descKey: "provider.permDesc.cursorForce",
-        icon: ShieldOff,
-        full: true,
-      },
-      SANDBOX,
-    ],
-  },
-  {
     id: "grok",
     bin: "grok",
     name: "Grok Build",
@@ -600,10 +535,6 @@ export const INSTALL: Record<Provider, { cmd?: string; url: string }> = {
   copilot: {
     cmd: "npm i -g @github/copilot",
     url: "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli",
-  },
-  cursor: {
-    cmd: WIN ? "irm 'https://cursor.com/install?win32=true' | iex" : "curl https://cursor.com/install -fsS | bash",
-    url: "https://cursor.com/docs/cli/installation",
   },
   grok: {
     cmd: WIN ? "irm https://x.ai/cli/unified/install.ps1 | iex" : "curl -fsSL https://x.ai/cli/unified/install.sh | bash",

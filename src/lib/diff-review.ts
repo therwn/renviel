@@ -1,5 +1,5 @@
 import type { ChatMsg, Profile } from "../api";
-import { interactiveOnly, READ_ONLY_PROVIDERS, vendorOf } from "../providers";
+import { interactiveOnly, READ_ONLY_PROVIDERS } from "../providers";
 import { providerAccountName } from "./account-name";
 import { parseDiff } from "./diff";
 import type { FileChange } from "./session-history";
@@ -43,8 +43,8 @@ function endsAtLimit(messages: Pick<ChatMsg, "role" | "kind">[]): boolean {
 /** Who can review a session's changes: a signed-in account (a detected
  *  login, like the second-opinion picker) whose CLI has a read-only mode, not
  *  one for personal interactive use only, never the session's own. Another
- *  vendor comes first, since other eyes are the point of a review; the
- *  session's vendor's other accounts follow, except right after a usage
+ *  provider comes first, since other eyes are the point of a review; the
+ *  session's provider's other accounts follow, except right after a usage
  *  limit, where one of them would read as a way past it (AGENTS.md, Provider
  *  terms). The first one is the picker's preselection. */
 export function reviewerCandidates(
@@ -56,8 +56,8 @@ export function reviewerCandidates(
     (p) => p.id !== session.profile_id && !!p.account_hint && READ_ONLY_PROVIDERS.includes(p.provider) && !interactiveOnly(p)
   );
   if (!current) return usable;
-  const other = usable.filter((p) => vendorOf(p) !== vendorOf(current));
-  const same = endsAtLimit(session.messages) ? [] : usable.filter((p) => vendorOf(p) === vendorOf(current));
+  const other = usable.filter((p) => p.provider !== current.provider);
+  const same = endsAtLimit(session.messages) ? [] : usable.filter((p) => p.provider === current.provider);
   return [...other, ...same];
 }
 

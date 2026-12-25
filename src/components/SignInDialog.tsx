@@ -26,7 +26,7 @@ import { keepMovedFocus, Z_SIGN_IN } from "@/lib/layers";
 import { reducedMotion } from "@/lib/appearance";
 import type { FaqId } from "@/lib/links";
 import { forgetModels } from "@/lib/models";
-import { before, findRows, firstStep, forgetMade, isHost, keyPage, PAGE_OF, pageOf, rememberMade, serviceRows, showsCode, terminalOpened, TILES, tileName, waits, type ServiceRow, type Step } from "@/lib/sign-in";
+import { before, findRows, firstStep, forgetMade, GROK2_PAGE, isHost, keyPage, PAGE_OF, pageOf, rememberMade, serviceRows, showsCode, terminalOpened, TILES, tileName, waits, type ServiceRow, type Step } from "@/lib/sign-in";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -78,7 +78,6 @@ const PRE: Record<Provider, I18nKey> = {
   claude: "signIn.pre.claude",
   copilot: "signIn.pre.copilot",
   antigravity: "addAccount.note.antigravity",
-  cursor: "signIn.pre.cursor",
   grok: "signIn.pre.grok",
   opencode: "signIn.pre.host",
   pi: "signIn.pre.host",
@@ -647,7 +646,7 @@ function Flow(p: Props & { request: SignInRequest; stepRef: { current: Step }; c
         );
 
       case "web": {
-        const pageName = service ? pageOf(service.id, name) : step.provider === "grok" && grok2 ? PAGE_OF.cursor : PAGE_OF[step.provider];
+        const pageName = service ? pageOf(service.id, name) : step.provider === "grok" && grok2 ? GROK2_PAGE : PAGE_OF[step.provider];
         const mark = service ? <ServiceMark row={rowOf(service, "web")} host={step.provider} /> : <Mark provider={step.provider} size={40} />;
         const waiting = t(finishing ? "signIn.web.finishing" : "signIn.web.waiting");
         const trouble = linkTerminal && !finishing && (

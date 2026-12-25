@@ -40,7 +40,7 @@ const code = (lines) => "```ts\n" + Array.from({ length: lines }, (_, i) => `con
 const dir = join(home, ".renviel");
 rmSync(join(dir, "sessions"), { recursive: true, force: true });
 mkdirSync(join(dir, "sessions"), { recursive: true });
-const providers = ["codex", "claude", "opencode", "cursor"];
+const providers = ["codex", "claude", "opencode", "grok"];
 const profiles = providers.map((p, i) => ({
   id: `big-${p}`,
   label: `${p} ${i + 1}`,

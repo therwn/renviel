@@ -49,6 +49,7 @@ describe("a list entry", () => {
       row("agent", "text", 12, "codex"),
       row("system", "switch", 13),
       row("agent", "text", 30, null, "gemini"),
+      row("agent", "text", 22, null, "cursor"),
       row("agent", "thinking", 20, "claude"),
       row("user", "text", 25),
     ],
@@ -57,7 +58,7 @@ describe("a list entry", () => {
   it("sums up its rows the way main::summary does", () => {
     const sum = summarize(full);
     expect("messages" in sum).toBe(false);
-    expect(sum).toMatchObject({ last_ts: 30, providers: ["codex", "gemini", "claude"], message_count: 7, user_rows: 2, agent_text_rows: 2, tool_rows: 1 });
+    expect(sum).toMatchObject({ last_ts: 30, providers: ["codex", "gemini", "cursor", "claude"], message_count: 8, user_rows: 2, agent_text_rows: 3, tool_rows: 1 });
     // the list helpers read the summary like the rows
     expect(lastActivity(sum)).toBe(lastActivity(full));
     expect(sessionProviders(sum, null)).toEqual(sessionProviders(full, null));

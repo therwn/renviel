@@ -299,7 +299,7 @@ const CAT_KEYWORDS: Record<Cat, string> = {
     "renviel account sign in sign out sessions devices delete plan billing email danger zone " +
     "renviel hesabı hesap giriş çıkış oturum oturumlar cihaz cihazlar sil plan fatura e-posta tehlikeli bölge",
   accounts:
-    "provider accounts cli accounts profiles login sign in sign in again remove rename endpoint custom endpoint codex claude cursor " +
+    "provider accounts cli accounts profiles login sign in sign in again remove rename endpoint custom endpoint codex claude grok " +
     "sağlayıcı hesapları hesaplar hesap profiller giriş oturum aç yeniden giriş kaldır yeniden adlandır uç nokta",
   appearance:
     "theme dark light system zoom scale font size density compact comfortable language display " +
@@ -3165,6 +3165,10 @@ const REMOVED_NAMES: Record<string, string> = {
   droid: "Factory Droid",
   goose: "Goose",
   cline: "Cline",
+  qwen: "Qwen Code",
+  kiro: "Kiro",
+  amp: "Amp",
+  cursor: "Cursor",
 };
 
 /** Settings → Data: what accounts of providers this build no longer has left

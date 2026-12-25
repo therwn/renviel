@@ -697,7 +697,7 @@ export const mcpFieldLabel = (f: McpSetup, t: Tr): string =>
  *  `${VAR}` sequences in args are left untouched — `mcp-remote` expands them
  *  from its own env (the server's `env`) once it runs. The CLIs don't read
  *  the server's env for that: probed 2026-12-02 with an argv-logging stub,
- *  Claude Code, Codex, Cursor and Grok all started it with the literal
+ *  Claude Code, Codex and Grok all started it with the literal
  *  `${VAR}` (Claude Code fills one from its OWN env only), so the token
  *  stays off the server's command line. */
 export const mcpToServer = (

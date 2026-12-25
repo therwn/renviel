@@ -164,14 +164,9 @@ describe("workflows", () => {
     expect(workflowProblem(wf([step("review", "gh")]), work, [work, copilot])).toBe("ws.wf.err.noReadOnly");
     // two accounts of one provider in one workflow
     expect(workflowProblem(wf([step("run"), step("run", "work2")]), work, [work, work2])).toBe("ws.wf.err.sameProvider");
-    // Cursor and Grok Build are one company's
-    const cursor = prof("cu", "cursor");
-    const grok = prof("gr", "grok");
-    expect(workflowProblem(wf([step("run"), step("run", "gr")]), cursor, [cursor, grok])).toBe("ws.wf.err.sameProvider");
-    expect(stepProfile(step("review"), grok, [grok, cursor, home])).toBe(home);
-    expect(workflowProblem(wf([step("run"), step("review")]), grok, [grok, cursor])).toBe("ws.wf.err.sameProvider");
     expect(workflowProblem(wf([step("run"), step("review")]), work, [work, work2])).toBe("ws.wf.err.noReviewer");
-    expect(stepProblem(step("run", "gr"), grok, ["cu"], [cursor, grok])).toBe("ws.wf.err.sameProvider");
+    expect(stepProblem(step("run", "work2"), work2, ["work"], [work, work2])).toBe("ws.wf.err.sameProvider");
+    expect(stepProblem(step("run", "home"), home, ["work"], [work, home])).toBeNull();
   });
 
   it("reads a step's outcome from the transcript", () => {
@@ -349,16 +344,13 @@ describe("Compare", () => {
   it("takes up to four sides, each of its own provider", () => {
     const kiro = prof("ki1", "pi");
     const grok = prof("gr1", "grok");
-    const cursor = prof("cu1", "cursor");
-    const all = [codex, codex2, claude, kiro, grok, cursor, qwen];
+    const copilot = prof("gh1", "copilot");
+    const all = [codex, codex2, claude, kiro, grok, copilot, qwen];
     // a third side: neither Codex account nor Claude, never a coding plan
-    expect(compareCandidates(all, [codex, claude]).map((p) => p.id)).toEqual(["ki1", "gr1", "cu1"]);
+    expect(compareCandidates(all, [codex, claude]).map((p) => p.id)).toEqual(["ki1", "gr1", "gh1"]);
     expect(compareSidesProblem([codex, claude, kiro], "task")).toBeNull();
-    // Cursor and Grok Build are one company's: one side
-    expect(compareCandidates(all, [codex, cursor]).map((p) => p.id)).toEqual(["a1", "ki1"]);
-    expect(compareSidesProblem([cursor, grok], "task")).toBe("ws.compare.err.sameProvider");
     expect(compareSidesProblem([codex, claude, kiro, grok], "task")).toBeNull();
-    expect(compareSidesProblem([codex, claude, kiro, grok, cursor], "task")).toBe("ws.compare.err.pick");
+    expect(compareSidesProblem([codex, claude, kiro, grok, copilot], "task")).toBe("ws.compare.err.pick");
     expect(compareSidesProblem([codex], "task")).toBe("ws.compare.err.pick");
     expect(compareSidesProblem([codex, claude, codex2], "task")).toBe("ws.compare.err.sameProvider");
     expect(compareSidesProblem([codex, claude, null], "task")).toBe("ws.compare.err.pick");
@@ -517,7 +509,7 @@ describe("API cost estimates", () => {
     expect(priceFor("gemini-3.1-flash-lite")).toEqual({ in: 0.25, cached: 0.025, out: 1.5 });
     expect(priceFor("gemini-3.1-pro-preview-customtools")).toEqual(priceFor("gemini-3.1-pro-preview"));
     expect(priceFor("anthropic/claude-haiku-4-5")?.out).toBe(5);
-    expect(priceFor("claude-4.5-sonnet-thinking")?.in).toBe(3); // Cursor's spelling
+    expect(priceFor("claude-4.5-sonnet-thinking")?.in).toBe(3); // Cursor CLI's spelling, in old transcripts
     expect(priceFor("gpt-5.5")?.out).toBe(30);
     // the GPT-6 family (the models Codex reports today)
     expect(priceFor("gpt-6-sol")).toEqual({ in: 2, cached: 0.2, out: 10 });

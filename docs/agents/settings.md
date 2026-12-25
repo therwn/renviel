@@ -35,7 +35,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   `EdgeLight` (components/EdgeLight.tsx — the Welcome card's spectral edge
   as a component: a 1px masked ring holding a square conic gradient that turns
   with `transform`, composited; the old `--holo-angle` repaint cost 2.8 s of
-  WebKit CPU per 10 s, measured 2026-11-26, now 0.01 s, same pixels). Accounts step lists codex/claude/cursor plus any
+  WebKit CPU per 10 s, measured 2026-11-26, now 0.01 s, same pixels). Accounts step lists codex/claude/grok plus any
   provider that already has a profile; the rest sit behind "+N".
   `src/assets/app-icon.png` = the app icon cropped to its squircle
   (Settings → About).

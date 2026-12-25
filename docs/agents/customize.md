@@ -186,8 +186,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   `src-tauri/scripts/probe-codex-mcp.sh <profile id>` (one real turn).
   claude `--mcp-config` file + `--allowedTools mcp__<n>` (Claude Code's
   normalised name: `[^A-Za-z0-9_-]` → `_`); copilot `--additional-mcp-config @file`; flag-based files are
-  deleted when no server is left; cursor `$HOME/.cursor/mcp.json`
-  (+`"type":"stdio"`, `--approve-mcps`); opencode
+  deleted when no server is left; opencode
   `$XDG_CONFIG_HOME/opencode/opencode.json` `mcp`; pi the account's own
   `mcp.json`, Renviel's entries merged beside the person's (only Renviel's
   own replaced, tracked in `renviel-mcp-names.json`; a read-only turn gets
@@ -210,7 +209,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   when its key changes). Headless turns can't answer approval
   prompts, so tools are pre-approved (the flags / `trust` above) except on
   read-only turns (`Provider::is_read_only_perm` = read_only_perm + codex
-  plan + cursor ask; incl. second opinions) and the two "ask me first" modes
+  plan; incl. second opinions) and the two "ask me first" modes
   (Claude Ask, Codex Supervised), which keep the gate. Names that fold
   together get `_2`, `_3` for codex; Settings rejects such pairs
   (`settings.mcp.err.collision`). Turns write under

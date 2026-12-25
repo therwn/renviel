@@ -2,6 +2,7 @@ import type { ConfirmYes } from "./confirm-words";
 import type { AgentEventPayload, Profile, Session, Settings } from "../api";
 import type { I18nKey } from "../i18n";
 import { providerName } from "../providers";
+import type { PermOverride } from "./permission";
 import { addToDraft } from "./drafts";
 import { restoreRefused } from "./send-restore";
 import { owedHandoff } from "./handoff";
@@ -39,7 +40,7 @@ export interface HostApi {
   listProfiles: () => Promise<Profile[]>;
   getSettings: () => Promise<Settings>;
   turnSnapshot: (sessionId: string) => Promise<TurnSnapshot>;
-  sendMessage: (sessionId: string, text: string, displayText?: string, attachments?: string[], permOverride?: "force" | "read-only") => Promise<void>;
+  sendMessage: (sessionId: string, text: string, displayText?: string, attachments?: string[], permOverride?: PermOverride) => Promise<void>;
   truncateSession: (sessionId: string, keep: number) => Promise<Session>;
   previewHandoff: (sessionId: string, profileId: string, resend?: boolean) => Promise<{ doc_path: string; prompt: string }>;
   switchProvider: (sessionId: string, profileId: string, docPath: string, keep?: number) => Promise<Session>;
@@ -280,7 +281,7 @@ export class SessionWindowHost {
    *  road as App's `sendTo`). One send per call: the running mark is set before anything is
    *  awaited, so a second Enter in the same tick finds the session busy. Resolves to whether
    *  the message went out. */
-  send = async (text: string, attachments: string[] = [], truncateIdx?: number, permOverride?: "force" | "read-only"): Promise<boolean> => {
+  send = async (text: string, attachments: string[] = [], truncateIdx?: number, permOverride?: PermOverride): Promise<boolean> => {
     if (this.running) return false;
     this.setTurn({ running: true, live: [] });
     const { api } = this.deps;
@@ -294,8 +295,7 @@ export class SessionWindowHost {
       }
       sess ??= await api.getSession(this.sid);
       const handoff = sess ? owedHandoff(sess)?.prompt : undefined;
-      // permOverride: Cursor's permission card ("Allow and retry") or the notes
-      // action's read-only turn, this one turn only
+      // permOverride: the notes action's read-only turn, this one turn only
       if (handoff) await api.sendMessage(this.sid, `${handoff}\n\n${text}`, text, attachments, permOverride);
       else await api.sendMessage(this.sid, text, undefined, attachments, permOverride);
       sent = true;
@@ -326,8 +326,8 @@ export class SessionWindowHost {
       return false;
     }
     if (a.profile_id === profileId) return true;
-    const pair = sameProviderAfterLimit(a, this.state.profiles, profileId);
-    const ask = pair && limitQuestion(pair, t);
+    const limited = sameProviderAfterLimit(a, this.state.profiles, profileId);
+    const ask = limited && limitQuestion(limited, t);
     if (ask && !(await this.deps.confirm(ask.text, ask.title, { yes: "switch" }))) return false;
     try {
       const prev = await api.previewHandoff(this.sid, profileId);

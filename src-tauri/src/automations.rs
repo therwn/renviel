@@ -649,9 +649,7 @@ pub fn gate(armed: Option<&Armed>, profile: &Profile, settings: &Settings) -> Re
 /// claude.ai's; `real_claude_off_runs_reach_no_mcp_server`), Codex (each
 /// server its config names `enabled=false`, measured on 0.172.0) and Pi
 /// (`--no-mcp`). The other CLIs load servers from more places than Renviel
-/// can switch off or even list: Cursor
-/// folder approvals, `--force`, its own and Claude Code's plugins, team
-/// marketplaces fetched at start; Grok's imported Claude plugins and managed
+/// can switch off or even list: Grok's imported Claude plugins and managed
 /// MCP configs; Copilot's built-in server, custom agents and workspace files;
 /// OpenCode's project and parent configs; Antigravity's `mcp_config.json` in
 /// its home's `config/` and the workspace's `.agents/`, the plugins in both and
@@ -1071,7 +1069,7 @@ mod tests {
         }
         // the others load servers from their own settings and plugins too: refused even with
         // none in Settings → MCP; the person's own run and a person's send aren't affected
-        for p in ["cursor", "copilot", "grok", "opencode", "antigravity"] {
+        for p in ["copilot", "grok", "opencode", "antigravity"] {
             assert!(gate(Some(&theirs), &profile(p), &Settings::default()).unwrap_err().contains("Claude, Codex or Pi"), "{p}");
             assert!(gate(Some(&mine), &profile(p), &st).is_ok(), "{p}");
             assert!(gate(None, &profile(p), &st).is_ok(), "{p}");

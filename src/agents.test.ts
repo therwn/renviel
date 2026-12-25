@@ -6,6 +6,7 @@ import { dict } from "./i18n";
 
 import sugSrc from "./components/Suggestion.tsx?raw";
 import chatSrc from "./components/Chat.tsx?raw";
+import trustSrc from "./components/FolderTrustCard.tsx?raw";
 import { DUO, OPTIONAL_TOPICS } from "./lib/agents";
 
 // Owner, 2026-12-02: one voice — the person's
@@ -24,7 +25,8 @@ describe("faces and voices", () => {
     expect(sugSrc).toContain("const PLAIN: Partial<Record<SuggestTopic, LucideIcon>> = { usage: Gauge, security: ShieldCheck };");
     expect(sugSrc).toContain("useMyLook()");
     expect(chatSrc).not.toMatch(/AgentSays|useSuggestAgent|SuggestedBy/);
-    for (const t of ["security", "handoff", "automations", "usage"]) expect(chatSrc).toContain(`topic="${t}"`);
+    for (const t of ["handoff", "automations", "usage"]) expect(chatSrc).toContain(`topic="${t}"`);
+    expect(trustSrc).toContain('topic="security"');
     // every kind has its label in both languages
     for (const lang of ["en", "tr"] as const) {
       for (const t of ["context", "reminders", "checks", "brief", "notes", "automations", "handoff", "usage", "security", "second"])

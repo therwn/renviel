@@ -1,12 +1,13 @@
 # Renviel
 
 Unified desktop UI over headless coding CLIs with multi-account profiles
-and context-preserving provider handoff. 8 providers behind
-`model::Provider`: codex, claude, opencode, copilot, cursor, grok, pi (Pi,
+and context-preserving provider handoff. 7 providers behind
+`model::Provider`: codex, claude, opencode, copilot, grok, pi (Pi,
 added 2026-11-26: see **Pi**, which ends with the full checklist) and
 antigravity (Google's ACP agent, added back 2026-11-10: see **Antigravity**).
 Gemini CLI, Kimi Code, MiMo Code, Factory Droid, Goose and Cline were removed
-on 2026-11-10, Qwen Code, Kiro and Amp on 2026-11-26 (owner's calls; see
+on 2026-11-10, Qwen Code, Kiro and Amp on 2026-11-26, Cursor (merged into Grok Build) on
+2026-12-25 (owner's calls; see
 **Removed providers**).
 Each variant needs arms in `Provider::binary_candidates` / `home_envs` /
 `default_home` / `streams_json` / `default_perm` / `efforts` /
@@ -119,9 +120,7 @@ More of Release / CI:
   turn must come from a person (Renviel never sends on its own). Several
   accounts are fine only as the user's own separate accounts (work/personal);
   switching to another account of the SAME provider to keep going after a
-  limit is not allowed — Renviel never offers it. Cursor and Grok Build count as
-  one provider for this rule (one company; owner, 2026-12-25: `providers.ts
-  vendorOf`). Never: modify a CLI, spoof
+  limit is not allowed — Renviel never offers it. Never: modify a CLI, spoof
   its identity, handle its tokens, or defeat its protections with env tricks.
 
 More gotchas:
@@ -157,6 +156,6 @@ means the topic of that name in these lists. Read only the file you need.
 - `docs/agents/customize.md`: Customize: skills + MCP servers · Customize → Plugins · MCP wiring · MCP values in the keychain
 - `docs/agents/usage.md`: Claude quota · Usage limit · Continue automatically after the reset · Storage · Settings → Usage · Turn costs · Own prices and model names
 - `docs/agents/tray-island.md`: Tray + global hotkey · Notch island
-- `docs/agents/cli-integration.md`: Codex over `codex app-server` · Steering a Codex turn · Steering a Claude turn · Claude approvals — "Ask" · Cursor permission card · Live web search for Codex · Question card · Agent features beyond tool calls · Provider CLI facts · macOS PATH
+- `docs/agents/cli-integration.md`: Codex over `codex app-server` · Steering a Codex turn · Steering a Claude turn · Claude approvals — "Ask" · Live web search for Codex · Question card · Agent features beyond tool calls · Provider CLI facts · macOS PATH
 - `docs/agents/settings.md`: Onboarding · Beta report tab · Settings as a page · Settings modal · Settings extras · The New Year look · Appearance beyond light / dark · i18n · Rules in one line, the rest on the site's FAQ · Settings
 - `docs/agents/updates.md`: Updater · Updates in the app · Public links

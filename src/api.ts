@@ -20,7 +20,6 @@ export type Provider =
   | "claude"
   | "opencode"
   | "copilot"
-  | "cursor"
   | "grok"
   | "pi"
   | "antigravity";
@@ -821,8 +820,6 @@ export interface BinaryStatus {
   path: string | null;
   source: "override" | "auto" | "missing";
   override_missing: boolean;
-  /** the path is there but can't run a Renviel account: it isn't used */
-  override_refused?: boolean;
   version: string | null;
   error: string | null;
 }
@@ -1175,8 +1172,6 @@ export type StreamEvent =
   | { type: "steered"; text: string }
   | { type: "error"; message: string }
   | { type: "usage_limit"; message: string }
-  /** the CLI declined a tool it could not ask about (Cursor `-p`); `detail` is its own one-line record */
-  | { type: "permission_needed"; kind: "web" | "shell" | "other" | string; detail: string }
   | { type: "context"; used: number; window: number }
   | { type: "plan"; items: PlanItem[] }
   /** the running turn's tokens so far (input incl. cache, output incl.
@@ -1842,7 +1837,7 @@ export const api = {
     invoke<Session>("set_session_effort", { sessionId, effort }),
   setSessionWorkdir: (sessionId: string, workdir: string) =>
     invoke<Session>("set_session_workdir", { sessionId, workdir }),
-  /** profileId: the account whose list to show (cursor's depends on the plan) */
+  /** profileId: the account whose list to show (a CLI's list can depend on the plan) */
   /** the model the session's CLI setup names (account and session folder
    *  settings) when Renviel sends none; `{model: null}` = it can't be named */
   sessionConfiguredModel: (sessionId: string) =>
@@ -1860,10 +1855,10 @@ export const api = {
     text: string,
     displayText?: string,
     attachments?: string[],
-    /** this one turn's permission instead of the account's setting: Cursor
-     *  "force" (the permission card's "Allow and retry") or "read-only" (the
-     *  provider's read-only mode, "Suggest notes from this session") */
-    permOverride?: "force" | "read-only",
+    /** this one turn's permission instead of the account's setting: only
+     *  "read-only" (the provider's read-only mode, "Suggest notes from this
+     *  session") */
+    permOverride?: "read-only",
   ) =>
     invoke<void>("send_message", {
       sessionId,

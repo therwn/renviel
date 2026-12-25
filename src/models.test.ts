@@ -41,8 +41,8 @@ describe("effortOptionsFor", () => {
     expect(effortOptionsFor("grok", [m("grok-x", ["deep", "low"])], "grok-saved")).toEqual(["low", "medium", "high", "deep"]);
     // a listed model is untouched by all this
     expect(effortOptionsFor("codex", codex, "big")).toEqual(["low", "medium", "high", "xhigh", "max"]);
-    // no effort flag: still nothing
-    expect(effortOptionsFor("cursor", [m("cursor-x", [])], "cursor-saved")).toEqual([]);
+    // no effort flag (a retired provider's id): still nothing
+    expect(effortOptionsFor("cursor" as Provider, [m("cursor-x", [])], "cursor-saved")).toEqual([]);
   });
 
   it("keeps the flag sets in step with Provider::efforts (model.rs)", () => {
@@ -72,9 +72,9 @@ describe("effortOptionsFor", () => {
     expect(effortOptionsFor("opencode", [m("google/g", ["low", "high"])], "google/g")).toEqual(["low", "high"]);
   });
 
-  it("knows nothing while loading and nothing for CLIs without an effort flag", () => {
+  it("knows nothing while loading and nothing for a provider without an effort flag", () => {
     expect(effortOptionsFor("codex", null, "big")).toEqual([]);
-    expect(effortOptionsFor("cursor", [m("gpt-6", ["low"])], "gpt-6")).toEqual([]);
+    expect(effortOptionsFor("cursor" as Provider, [m("gpt-6", ["low"])], "gpt-6")).toEqual([]);
   });
 
   it("gives a Pi model that thinks pi's levels, and one that doesn't none", () => {
@@ -174,9 +174,9 @@ describe("loadModels", () => {
 
   it("caches per provider AND account", async () => {
     listModels.mockImplementation(async (_p: string, id?: string) => [m(`from-${id}`, [])]);
-    expect((await loadModels("cursor", "a"))[0].slug).toBe("from-a");
-    expect((await loadModels("cursor", "b"))[0].slug).toBe("from-b");
-    await loadModels("cursor", "a");
+    expect((await loadModels("opencode", "a"))[0].slug).toBe("from-a");
+    expect((await loadModels("opencode", "b"))[0].slug).toBe("from-b");
+    await loadModels("opencode", "a");
     expect(listModels).toHaveBeenCalledTimes(2);
   });
 
@@ -246,18 +246,6 @@ describe("watchModels", () => {
     await tick();
     expect(slugs(show)).toEqual(["one", "one"]);
     expect(listModels).toHaveBeenCalledTimes(2);
-  });
-
-  it("marks nothing in Cursor's kept list: its current model changes outside Renviel", async () => {
-    lastModels.mockResolvedValue([{ ...m("a", []), cli_default: true }]);
-    listModels.mockResolvedValue([{ ...m("b", []), cli_default: true }]);
-    const show = vi.fn();
-    watchModels("cursor", "z", show);
-    await tick();
-    for (const [list] of show.mock.calls as [ModelInfo[]][]) expect(list.filter((x) => x.cli_default).map((x) => x.slug)).toEqual(list[0].slug === "b" ? ["b"] : []);
-    const again = vi.fn();
-    watchModels("cursor", "z", again);
-    expect((again.mock.calls[0][0] as ModelInfo[])[0].cli_default).toBe(false);
   });
 
   it("names nothing from before a new sign-in, and nothing after it is stopped", async () => {

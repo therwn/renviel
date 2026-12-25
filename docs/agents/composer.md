@@ -105,10 +105,10 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   (`default` entry), Grok `(default)`, Codex = lowest `priority` (rows now
   sorted by it; probed on codex-cli 0.155.1 with fake-responses.py: no -m
   ran the priority-1 model at its own level, though `debug models` printed
-  another first), Cursor `(current)` else `(default)`, Antigravity the model
+  another first), Antigravity the model
   option's currentValue. A session's saved null model stays null. Not verified:
   Codex's priority rule on a ChatGPT-signed account's remote catalog,
-  Cursor's real `--list-models` marks, Claude Code's own default effort (no
+  Claude Code's own default effort (no
   `default_effort` in its listing, so the middle level is shown), the panel
   in WKWebView / WebView2.
   The model shown is the one the turn runs (lib/models.ts
@@ -131,9 +131,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   it can't be named; a model the SESSION FOLDER's own settings name reaches
   the pickers through `session_configured_model` (`useConfiguredModel`, read
   per session, account and folder; `shownModel` / `runModel` take it before
-  the listing's mark), since a listing knows no folder. Cursor's mark is the
-  account's current model, state changed in cursor-agent itself, so it is
-  shown but never sent (`listed_default` skips Cursor). The saved list keeps
+  the listing's mark), since a listing knows no folder. The saved list keeps
   the CLI's own marks. A switch divider names the model the next turn runs
   (`engine::model_for_profile`), and a model picked right after a switch
   rewrites the owed divider's `to.model` (`set_session_model`). After a pick

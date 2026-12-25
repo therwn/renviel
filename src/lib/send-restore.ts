@@ -2,8 +2,8 @@
 // an endpoint token, API-key billing… before it stores anything) must not lose what
 // the person wrote. Two roads, one owner each, so the text never comes back
 // twice:
-//  - a resend that first cut the transcript (edit, retry, Cursor's "Allow
-//    once", auto-continue after a usage limit): truncate_session already
+//  - a resend that first cut the transcript (edit, retry,
+//    auto-continue after a usage limit): truncate_session already
 //    dropped the request, so the sender (App.sendTo, the session window's
 //    host) puts it back into the message box (`restoreRefused`);
 //  - a plain message from the composer: the composer cleared itself before the

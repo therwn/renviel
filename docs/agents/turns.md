@@ -67,7 +67,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   two sessions snapshotting one folder at once (shared shadow index;
   pre-existing for one workdir).
 - **Plan**: `StreamEvent::Plan` from codex `todo_list`, claude `TodoWrite`,
-  opencode `todowrite`, any tool input with `todos` (cursor) → one
+  opencode `todowrite`, any tool input with `todos` → one
   `role:"plan"` message per turn (`detail` = JSON items) → `PlanCard`
   (a stored plan offers "Implement in a new session" and "Save plan…": see
   **Rewind, plan sessions, carrying a fork back**).
@@ -129,7 +129,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   restores that session's buffer); async replies (incl. Chat's
   `onSessionUpdated`) use `showIfActive`, never a raw `setActive` — a late
   reply must not flip the view back.
-  **One live answer** (2026-10-04): providers that send WHOLE messages (Cursor's "Looking it up.", then "Narrowing it down.") used to draw one bubble per piece, each with its own header, and the finished turn then merged them into one message. `lib/live.ts liveAnswer` joins every live `text` entry (blank line between, deltas whole) and Chat draws ONE bubble at the first piece's place. Checked by a unit test only, not in the running app.
+  **One live answer** (2026-10-04): providers that send WHOLE messages ("Looking it up.", then "Narrowing it down.") used to draw one bubble per piece, each with its own header, and the finished turn then merged them into one message. `lib/live.ts liveAnswer` joins every live `text` entry (blank line between, deltas whole) and Chat draws ONE bubble at the first piece's place. Checked by a unit test only, not in the running app.
 - **Where a turn's time goes** (`TurnMeta.prep_ms / first_ms / wrap_ms`,
   the tooltip on a turn footer's duration): `prep_ms` = Renviel before the
   CLI starts (from `run_turn`'s start: folder gate, pre-checkpoint, lease,
@@ -302,7 +302,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   on stdin as an open file whose name is already gone. Codex gets `-` for it,
   Copilot no `-p` (it ignores stdin beside one), Grok `--verbatim` (without it
   a prompt over ~100,000 bytes loses its middle); the others just no prompt
-  (all but Cursor observed end to end, 2026-12-23). No provider replays the transcript now: qwen and
+  (observed end to end, 2026-12-23). No provider replays the transcript now: qwen and
   kiro did (`<user>/<agent>` tags neutralized), removed 2026-11-26 with
   `replay_prompt` / `neutralize_tags`.
 - **An undo writes the very bytes back**: the shadow repo's `info/attributes`
@@ -313,14 +313,13 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   restored with the attributes file taken away (`Shadow::keep_bytes`).
 - **Windows npm shims**: `engine::base_command` resolves `<bin>.cmd` to
   `node <script>` / the packaged exe — Rust refuses newline args through
-  cmd.exe and cmd caps lines at 8191 chars. HOME_ISOLATION on Windows also
-  sets `USERPROFILE`/`APPDATA`/`LOCALAPPDATA`.
+  cmd.exe and cmd caps lines at 8191 chars.
 - **Token counts**: every streaming line's own usage becomes an internal
   `StreamEvent::Usage` (`engine::request_usage`: claude-shaped assistant
   lines per request, deduped by message id — sidechain / `<synthetic>` /
   API-error lines excluded, like the transcript scrape; claude
   `stream_event` message_start/message_delta; codex `turn.completed`
-  usage and cursor `result.usage` = turn totals; opencode `step_finish`
+  usage = turn totals; opencode `step_finish`
   part.tokens; grok `result.usage` only without request lines).
   The runner's `TokenTally` sums requests (else the turn total), adds a
   ~4-chars-a-token estimate of text streamed since the last real number,
@@ -331,7 +330,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   numbers (now counted into the session totals too), else `tokens_est`
   (display only, "~N", never in any total). Input = fresh + cache reads +
   cache writes, output incl. reasoning. `cached` (claude
-  cache_read_input_tokens, codex cached_input_tokens, cursor
+  cache_read_input_tokens, codex cached_input_tokens, grok
   cacheReadTokens, opencode cache.read) rides along → TurnMeta
   `tokens_cached` (from the stream even when the totals came from the
   session-file scrape) → the footer's "87% cached" and the tooltips: how

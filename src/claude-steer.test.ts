@@ -32,7 +32,7 @@ describe("canSteer", () => {
   });
 
   it("no other provider steers, whatever the settings say", () => {
-    for (const p of ["opencode", "copilot", "cursor", "grok", "pi", "antigravity"] as const) {
+    for (const p of ["opencode", "copilot", "grok", "pi", "antigravity"] as const) {
       expect(canSteer(p, s({ claude_live_steer: true, codex_live: true }))).toBe(false);
     }
     expect(canSteer(undefined, s({ claude_live_steer: true }))).toBe(false);

@@ -13,7 +13,7 @@ export function visualRef(output: string | null | undefined): { session: string;
 }
 
 /** a show_visual call: the row is named after the tool — `mcp__renviel__show_visual`
- *  on Claude, and on OpenCode, Copilot, Grok and Cursor too (engine.rs gives
+ *  on Claude, and on OpenCode, Copilot and Grok too (engine.rs gives
  *  their rows that name), whatever ends in it on Pi —, while Codex calls every
  *  MCP row `mcp_tool_call` with the tool's name as its text (Antigravity's
  *  text is the call's title, perhaps with the server in front) */

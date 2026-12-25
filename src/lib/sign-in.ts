@@ -13,7 +13,6 @@ export const TILES: { provider: Provider; name: string; desc: I18nKey }[] = [
   { provider: "claude", name: "Claude", desc: "signIn.tile.claude" },
   { provider: "copilot", name: "GitHub Copilot", desc: "signIn.tile.copilot" },
   { provider: "antigravity", name: "Google", desc: "signIn.tile.antigravity" },
-  { provider: "cursor", name: "Cursor", desc: "signIn.tile.cursor" },
   { provider: "grok", name: "Grok Build", desc: "signIn.tile.grok" },
   { provider: "opencode", name: "OpenCode", desc: "signIn.tile.host" },
   { provider: "pi", name: "Pi", desc: "signIn.tile.host" },
@@ -26,11 +25,13 @@ export const PAGE_OF: Record<Provider, string> = {
   claude: "Anthropic",
   copilot: "GitHub",
   antigravity: "Google",
-  cursor: "Cursor",
   grok: "SpaceXSI",
   opencode: "OpenCode",
   pi: "Pi",
 };
+/** and Grok Build's since its 2.x: the sign-in is on Cursor's page
+ *  (`grok_signs_in_through_cursor`) */
+export const GROK2_PAGE = "Cursor";
 
 export type Step =
   | { p: "pick" }

@@ -51,15 +51,15 @@ describe("who may review", () => {
     profile("copilot", "copilot"), // no read-only mode
     profile("qwen", "opencode", { account_hint: "kimi-code-plan-global" }), // personal interactive use only
     profile("plan", "opencode", { account_hint: "zai-coding-plan" }), // a coding plan
-    profile("signed-out", "cursor", { account_hint: null }),
+    profile("signed-out", "opencode", { account_hint: null }),
   ];
   const session = (messages: Pick<ChatMsg, "role" | "kind">[] = []) => ({ profile_id: "codex-a", messages });
 
-  it("offers another vendor first, the session's vendor last, never itself", () => {
+  it("offers another provider first, the session's provider last, never itself", () => {
     expect(reviewerCandidates(profiles, session()).map((p) => p.id)).toEqual(["claude", "kiro", "codex-b"]);
   });
 
-  it("leaves the session's vendor out right after a usage limit", () => {
+  it("leaves the session's provider out right after a usage limit", () => {
     const limited = [
       { role: "user" as const, kind: "text" },
       { role: "system" as const, kind: "usagelimit" },
@@ -67,13 +67,6 @@ describe("who may review", () => {
     expect(reviewerCandidates(profiles, session(limited)).map((p) => p.id)).toEqual(["claude", "kiro"]);
     // a later request (sent after the limit) is no longer "right after" it
     expect(reviewerCandidates(profiles, session([...limited, { role: "user", kind: "text" }])).map((p) => p.id)).toContain("codex-b");
-  });
-
-  it("counts Cursor and Grok Build as one vendor", () => {
-    const two = [profile("grok", "grok"), profile("cursor", "cursor"), profile("claude", "claude")];
-    const on = (kinds: string[]) => ({ profile_id: "grok", messages: kinds.map((kind) => ({ role: "system" as const, kind })) });
-    expect(reviewerCandidates(two, on([])).map((p) => p.id)).toEqual(["claude", "cursor"]);
-    expect(reviewerCandidates(two, on(["usagelimit"])).map((p) => p.id)).toEqual(["claude"]);
   });
 
   it("lists every usable account when the session's own is gone", () => {

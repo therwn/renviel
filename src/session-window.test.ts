@@ -160,23 +160,21 @@ describe("a session window's view of its turn", () => {
 
   it("asks before another account of the SAME provider right after a usage limit", () => {
     const limited = { profile_id: "p1", messages: [msg("user", "text", "go"), msg("system", "usagelimit", "limit")] };
-    expect(sameProviderAfterLimit(limited, profiles, "p3")).toEqual({ from: "codex", to: "codex" });
+    expect(sameProviderAfterLimit(limited, profiles, "p3")).toBe("codex");
     // another provider is the way out, not a way around
     expect(sameProviderAfterLimit(limited, profiles, "p2")).toBeNull();
     // no limit at the end: a second Codex account is a normal choice (work / personal)
     expect(sameProviderAfterLimit({ profile_id: "p1", messages: [msg("agent", "text", "ok")] }, profiles, "p3")).toBeNull();
     // a second opinion answered after the limit doesn't hide it
     const withSecond = { ...limited, messages: [...limited.messages, msg("agent", "second", "review")] };
-    expect(sameProviderAfterLimit(withSecond, profiles, "p3")).toEqual({ from: "codex", to: "codex" });
+    expect(sameProviderAfterLimit(withSecond, profiles, "p3")).toBe("codex");
   });
 
-  it("asks between Cursor and Grok Build too, and names both", () => {
-    const two = [{ id: "c", provider: "cursor" as const }, { id: "g", provider: "grok" as const }];
-    const at = (profile_id: string) => ({ profile_id, messages: [msg("system", "usagelimit", "limit")] });
-    const said = (pair: ReturnType<typeof sameProviderAfterLimit>) => limitQuestion(pair!, (key, vars) => `${key} ${JSON.stringify(vars ?? {})}`);
-    expect(said(sameProviderAfterLimit(at("c"), two, "g"))).toEqual({ text: 'app.switch.sameCompanyLimit {"name":"Cursor","other":"Grok Build"}', title: "app.switch.sameCompanyTitle {}" });
-    expect(said(sameProviderAfterLimit(at("g"), two, "c")).text).toBe('app.switch.sameCompanyLimit {"name":"Grok Build","other":"Cursor"}');
-    expect(said({ from: "codex", to: "codex" }).text).toBe('app.switch.sameProviderLimit {"name":"Codex"}');
+  it("names the provider in the question, the main window's too", () => {
+    expect(limitQuestion("codex", (key, vars) => `${key} ${JSON.stringify(vars ?? {})}`)).toEqual({
+      text: 'app.switch.sameProviderLimit {"name":"Codex"}',
+      title: "app.switch.sameProviderTitle {}",
+    });
     // the main window asks by the same rule
     expect(appSrc).toContain("sameProviderAfterLimit(a, profilesRef.current, profileId)");
   });
@@ -289,11 +287,11 @@ describe("the host of one session window", () => {
     expect(api.sendMessage).toHaveBeenCalledWith("s1", "fix it", undefined, [], undefined);
   });
 
-  it("passes Cursor's \"Allow and retry\" on to the backend (this one turn's permission)", async () => {
+  it("passes a send's own permission on to the backend (this one turn's)", async () => {
     const { host, api } = setup();
     await host.start();
-    expect(await host.send("again", [], undefined, "force")).toBe(true);
-    expect(api.sendMessage).toHaveBeenCalledWith("s1", "again", undefined, [], "force");
+    expect(await host.send("again", [], undefined, "read-only")).toBe(true);
+    expect(api.sendMessage).toHaveBeenCalledWith("s1", "again", undefined, [], "read-only");
   });
 
   it("does not send into a turn another window started: the start marker is enough to know", async () => {

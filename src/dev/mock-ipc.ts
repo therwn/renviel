@@ -321,12 +321,10 @@ if (new URLSearchParams(location.search).has("usage")) {
   // more providers, so the provider filter has enough to pick from (its "+N")
   const extra = (id: string, provider: string, label: string, hint: string) =>
     profiles.push({ id, provider, label, home_dir: `/tmp/${id}`, account_hint: hint, auth_kind: "oauth", plan_type: null, quota: null, credits_balance: null, created_at: 0 } as (typeof profiles)[number]);
-  extra("p6", "cursor", "Cursor", "me@cursor.dev");
   extra("p7", "opencode", "Zen", "opencode");
   extra("p8", "grok", "SpaceXSI", "me@x.dev");
   extra("p9", "copilot", "Copilot", "octocat");
   extra("p10", "antigravity", "Google", "Google account");
-  demoLimits.p6 = { plan: "pro", live: false, quota: [{ window_minutes: 43200, used_percent: 54, resets_at: limitsAt(12 * 1440) }] };
   demoLimits.p8 = { plan: null, live: false, quota: [{ window_minutes: 300, used_percent: 22, resets_at: limitsAt(200) }] };
   let seed = 11;
   const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
@@ -336,7 +334,6 @@ if (new URLSearchParams(location.search).has("usage")) {
     p2: ["claude-sonnet-5-5", "claude-sonnet-5-5", "claude-opus-5-5"],
     p3: ["gpt-5.5"],
     p4: ["auto"],
-    p6: ["composer-2"],
     p7: ["opencode/grok-code"],
     p8: ["grok-code-fast-2"],
     p9: ["gpt-5.5"],
@@ -352,7 +349,7 @@ if (new URLSearchParams(location.search).has("usage")) {
   const DAY = 86400;
   const label = (id: string) => profiles.find((x) => x.id === id)!;
   for (let i = 0; i < 40; i++) {
-    let pid = pick(["p1", "p1", "p1", "p2", "p2", "p3", "p4", "p6", "p7", "p8", "p9", "p10"]);
+    let pid = pick(["p1", "p1", "p1", "p2", "p2", "p3", "p4", "p7", "p8", "p9", "p10"]);
     // recent weeks are busier
     const startDay = Math.floor(Math.pow(rnd(), 1.6) * 72);
     const dir = pick(dirsOf);
@@ -394,7 +391,7 @@ if (new URLSearchParams(location.search).has("usage")) {
     // every fifth one also took second opinions from two more providers, so the
     // sidebar's provider avatars show "+N"
     if (i % 5 === 0) {
-      for (const id of ["p4", "p6"]) {
+      for (const id of ["p4", "p8"]) {
         const pr = label(id);
         ts += 120;
         msgs.push({ role: "agent", kind: "second", text: "Looks fine.", ts: Math.min(ts, now - 20), provider: pr.provider, profile_label: pr.label });
@@ -496,12 +493,6 @@ if (new URLSearchParams(location.search).has("usage")) {
     guide("Aşağıdaki limit kartında Sol konuşuyor: devam edilecek hesabı listeden siz seçersiniz.", t0 - 1100),
     user("Add rate limiting", t0 - 1090),
     { role: "system", kind: "usagelimit", ts: t0 - 1060, text: "You've hit your usage limit. Try again at 5:40 PM." },
-  ]);
-  tour(4, "Cursor izin kartı (Zuzu öneriyor)", "p6", [
-    guide("Cursor web aramasını reddetti; kartta \"Zuzu öneriyor\" ve \"İzin ver ve tekrar dene\".", t0 - 1200),
-    user("Search the docs for the new API", t0 - 1190),
-    reply("p6", "I couldn't search the web: the request was rejected.", t0 - 1160, { model: "composer-2" }),
-    { role: "system", kind: "permission", ts: t0 - 1159, text: "WebSearch: User Rejected", detail: "web" },
   ]);
   tour(3, "Kontrol önerisi (Rio öneriyor)", "p1", [
     guide("Son turun altındaki \"Kontrol kur\" çipinde Rio'nun yüzü; üzerine gelince adı. Bu klasörde henüz kontrol yok.", t0 - 1300),
@@ -769,7 +760,6 @@ const cliUpdateRows: MockCliRow[] = [
   { provider: "claude", method: "own", installed: "2.1.289", latest: "2.1.321", available: true, automatic: true, runnable: true, command: null, below_tested: null, busy: false },
   { provider: "pi", method: "npm-global", installed: "1.6.0", latest: "1.6.1", available: true, automatic: false, runnable: false, command: "npm install -g @earendil-works/pi-coding-agent@latest", below_tested: null, busy: false },
   { provider: "opencode", method: "brew", installed: "1.18.0", latest: "1.19.5", available: true, automatic: false, runnable: true, command: "brew upgrade opencode", below_tested: "1.18.31", busy: false },
-  { provider: "cursor", method: "own", installed: "2026.09.26", latest: null, available: true, automatic: true, runnable: true, command: null, below_tested: null, busy: false },
   { provider: "grok", method: "own", installed: "1.0.116", latest: null, available: true, automatic: true, runnable: true, command: null, below_tested: null, new_line: true, busy: false },
 ];
 function playInstall(provider: string) {
@@ -956,7 +946,7 @@ function mockDeepLink(url: string): unknown {
   const folderRaw = u.searchParams.get("folder")?.trim() || null;
   const folderOk = !!folderRaw && folderRaw.startsWith("/") && !folderRaw.split("/").includes("..");
   const providerRaw = u.searchParams.get("provider")?.trim().toLowerCase() || null;
-  const known = ["codex", "claude", "opencode", "copilot", "cursor", "grok", "pi", "antigravity"];
+  const known = ["codex", "claude", "opencode", "copilot", "grok", "pi", "antigravity"];
   const providerOk = !!providerRaw && known.includes(providerRaw);
   return {
     kind: "new",
@@ -2674,7 +2664,7 @@ export function installDevMocks() {
         case "set_session_read_only": {
           const s = byId(a.sessionId);
           const p = profiles.find((x) => x.id === s.profile_id)?.provider;
-          if (a.on && !["codex", "claude", "opencode", "cursor", "pi"].includes(p ?? "")) throw "this account has no read-only mode";
+          if (a.on && !["codex", "claude", "opencode", "pi"].includes(p ?? "")) throw "this account has no read-only mode";
           s.read_only = !!a.on;
           return structuredClone(s);
         }
@@ -3121,9 +3111,9 @@ export function installDevMocks() {
           );
         }
         case "removed_provider_data":
-          return new URLSearchParams(location.search).has("removed") ? ["gemini", "kimi"] : [];
+          return new URLSearchParams(location.search).has("removed") ? ["gemini", "kimi", "cursor"] : [];
         case "remove_removed_provider_data":
-          return 2;
+          return 3;
         case "delete_profile": {
           const i = profiles.findIndex((x) => x.id === a.id);
           if (i >= 0) profiles.splice(i, 1);

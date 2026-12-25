@@ -30,8 +30,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   Providers with a dedicated config-home var use it (`CODEX_HOME`,
   `CLAUDE_CONFIG_DIR`, `COPILOT_HOME`, `GROK_HOME`, Pi's
   `PI_CODING_AGENT_DIR`, Antigravity's agent `GEMINI_HOME`; opencode uses
-  `XDG_DATA_HOME`+`XDG_CONFIG_HOME`); everything else gets a full
-  `HOME`+XDG redirect (`HOME_ISOLATION`). `home_dir: None` profiles are
+  `XDG_DATA_HOME`+`XDG_CONFIG_HOME`). `home_dir: None` profiles are
   migrated away on startup — every profile is a logged-in isolated account.
   `account_hint` has one arm per provider (each reads its own login files;
   the old generic name-scan went with the last provider that needed it).
@@ -69,7 +68,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   files over 2 MB and trees over 20 MB / 3000 files are skipped; symlinked
   skill folders ARE followed (`npx skills add` links them). Off by default on
   purpose: the pitch is isolation (a work account shouldn't silently get a
-  personal CLAUDE.md). Cursor, Grok, Pi, Copilot and Antigravity aren't
+  personal CLAUDE.md). Grok, Pi, Copilot and Antigravity aren't
   mirrored (their layouts weren't verified). Verified: unit tests for every rule, and
   `engine::tests::real_mirrored_instructions_reach_the_model` (ignored; the
   fake chat server with a log + the real opencode: a mirrored AGENTS.md is in
@@ -116,7 +115,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   billing is allowed), `auth_env_vars` (GH_TOKEN, CURSOR_API_KEY,
   CLAUDE_CODE_OAUTH_TOKEN, …) are always stripped so an inherited token
   can't override the profile's own login. Also always stripped (2026-10-22):
-  `CURSOR_API_ENDPOINT` (it only sends the profile's own token elsewhere);
+  `CURSOR_API_ENDPOINT` (it only sends the profile's own token elsewhere; the
+  `CURSOR_*` ones are Grok Build's, whose sign-in is on Cursor's page);
   Qwen's key, base-URL and model variables (`DASHSCOPE_API_KEY`,
   `BAILIAN_CODING_PLAN_API_KEY`, `OPENAI_*`…) were too until Qwen was
   removed, 2026-11-26. An endpoint account's
@@ -209,13 +209,10 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   enabled and on save; a branch run that finished with no files deletes its session
   (`deleteSession(sid, false)`: a commit or dirty folder keeps it). `truncate_session`,
   `switch_provider` and `set_session_workdir` refuse while a turn runs, like fork / undo;
-  a second undo adds to `pending_note` (`add_pending_note`). `providers.ts vendorOf` = whose
-  subscription an account spends: the account's own provider, except that Cursor and Grok
-  Build are one (one company's products; owner, 2026-12-25). The usage-limit card, the
-  question before a switch, the picker's warning, compare, workflows and diff review ask it;
-  its value is only compared, never shown. Texts for the pair name both products
-  (`app.switch.sameCompanyLimit`, `chat.accounts.sameCompanyLimit`, `chat.quota.whyNotOther`).
-  An OpenCode or Pi account signed in to the same company's service is still its own provider.
+  a second undo adds to `pending_note` (`add_pending_note`).
+  Whose subscription an account spends is its own provider: the usage-limit card,
+  the question before a switch, the picker's warning, compare, workflows and diff
+  review compare that. An OpenCode or Pi account signed in to the same company's service is still its own provider.
 - Adding an account: `login_profile` writes a script exported with the
   profile's home env and opens it in a real terminal (OAuth needs a TTY) —
   `.command` + Terminal.app on macOS, an ASCII-only `.cmd` on Windows

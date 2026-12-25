@@ -75,7 +75,7 @@ import { toast } from "sonner";
 import { toastError } from "@/lib/error-text";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { api, ChatMsg, ClaudeCommand, ModelInfo, pickDir, pickFiles, pickSavePath, PlanItem, Profile, Provider, Session, SessionMessage, Settings, Shortcut, TaskProposal, Source, StreamEvent, TranscriptView } from "../api";
-import { READ_ONLY_PROVIDERS, agentToolsReach, interactiveOnly, providerCaps, providerName, providerSpec, vendorOf } from "../providers";
+import { READ_ONLY_PROVIDERS, agentToolsReach, interactiveOnly, providerCaps, providerName, providerSpec } from "../providers";
 import { accountDetail, stampedAccountName, uniqueAccountName } from "@/lib/account-name";
 import { AccountsContext } from "@/lib/accounts-context";
 import { SideChat } from "./SideChat";
@@ -184,7 +184,7 @@ import { useDictation } from "@/hooks/useDictation";
 import { MicButton } from "./MicButton";
 import { failedSteps, thoughtPreview, workedMs } from "@/lib/steps-line";
 import { addQuote, hasNote, QUOTES_MAX, withQuotes, type Quote } from "@/lib/quotes";
-import { PERM_OVERRIDE, permissionCard, type PermOverride, type PermissionCard } from "@/lib/permission";
+import type { PermOverride } from "@/lib/permission";
 import { folderTrustCard } from "@/lib/folder-trust";
 import { FolderTrustNoticeCard } from "./FolderTrustCard";
 import { WindowCaptureDialog } from "./WindowCaptureDialog";
@@ -976,11 +976,11 @@ const MsgView = memo(function MsgView({
       />
     );
   }
-  // the card at the end of the transcript draws it (PermissionNoticeCard)
+  // a tool the retired Cursor CLI was refused, in an old transcript: its card went with it
   if (m.role === "system" && m.kind === "permission") {
     return null;
   }
-  // likewise the folder-trust note (FolderTrustNoticeCard)
+  // the card at the end of the transcript draws the folder-trust note (FolderTrustNoticeCard)
   if (m.role === "system" && m.kind === "foldertrust") {
     return null;
   }
@@ -1839,56 +1839,6 @@ function EmptySession({
   );
 }
 
-/** Cursor declined a tool it could not ask about (headless `-p` has no approval
- *  channel). Plain text only: `card.detail` is the CLI's own one-line record. */
-function PermissionNoticeCard({
-  card,
-  onAllow,
-  onDismiss,
-  onAlways,
-}: {
-  card: PermissionCard;
-  onAllow: () => void;
-  onDismiss: () => void;
-  onAlways?: () => void;
-}) {
-  const t = useT();
-  // a permission guards something: a plain card, no face (Suggestion.tsx)
-  return (
-    <SuggestionCard
-      topic="security"
-      title={t(`chat.perm.title.${card.kind}` as I18nKey)}
-      badge={card.canAllow && <StatusBadge>{t("ws.approval.status")}</StatusBadge>}
-      footer={
-        card.canAllow ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {/* cursor-agent has no per-command allow: the retry runs the whole
-                request with --force, so the button names the turn, not the action */}
-            <button type="button" data-outcome="accepted" onClick={onAllow} title={t("chat.perm.allowTip")} className={PILL.primary}>
-              {t("chat.perm.allow")}
-            </button>
-            {onAlways && (
-              <button type="button" data-outcome="accepted" onClick={onAlways} title={t("chat.perm.alwaysTip")} className={PILL.soft}>
-                {t("chat.perm.always")}
-              </button>
-            )}
-            <button type="button" data-outcome="dismissed" onClick={onDismiss} className={PILL.quiet}>
-              {t("chat.perm.later")}
-            </button>
-          </div>
-        ) : undefined
-      }
-    >
-      <p className="text-body leading-relaxed text-foreground/80">{card.canAllow ? t("chat.perm.cant") : t("chat.perm.readOnly")}</p>
-      {card.detail && (
-        <div className={cn("mt-2 truncate text-label", CARD_INSET, "py-1.5")} title={card.detail}>
-          {card.detail}
-        </div>
-      )}
-    </SuggestionCard>
-  );
-}
-
 /** A message another session's agent left for this one: the person sends it,
  *  moves it to the message box or ignores it (lib/session-messages.ts). */
 function SessionMessageCard({ msg, onSend, onDraft, onIgnore }: { msg: SessionMessage; onSend: () => void; onDraft: () => void; onIgnore: () => void }) {
@@ -1956,7 +1906,6 @@ function TaskProposalCard({ p, onReview, onDismiss }: { p: TaskProposal; onRevie
 function UsageLimitCard({
   others,
   provider,
-  vendor,
   onSwitch,
   resetAt,
   armedAt,
@@ -1964,8 +1913,6 @@ function UsageLimitCard({
 }: {
   others: Profile[];
   provider: Provider;
-  /** whose subscription the account spends (`vendorOf`) */
-  vendor: Provider;
   onSwitch: (profileId: string) => void;
   /** when the limit lifts, if known (message text, else the quota snapshot);
    *  null for an account a person must drive (nothing is offered) */
@@ -1978,11 +1925,8 @@ function UsageLimitCard({
   // other providers only: moving to another account of the same provider
   // to get past its limit breaks most providers' terms, and Renviel never
   // offers it (AGENTS.md → Provider terms)
-  const targets = others.filter((p) => vendorOf(p) !== vendor);
-  const left = others.filter((p) => vendorOf(p) === vendor);
-  const sameVendor = left.length > 0;
-  // (a left-out account of the company's other product is named as what it is)
-  const otherProduct = left.find((p) => p.provider !== provider)?.provider;
+  const targets = others.filter((p) => p.provider !== provider);
+  const leftOut = targets.length < others.length;
   // the person picks (owner, 2026-10-22: the card recommending one provider
   // read wrong): a list grouped by provider, nothing chosen until they choose
   const [pick, setPick] = useState("");
@@ -2032,11 +1976,11 @@ function UsageLimitCard({
         // the quiet row: waiting on this account, and why the person's other
         // accounts of this provider aren't offered (the rule on the site's FAQ).
         // Nothing else (owner, 2026-10-22: the card was too crowded)
-        resume || sameVendor ? (
+        resume || leftOut ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             {resume}
-            {sameVendor && (
-              <FaqLink id="accounts" label={otherProduct ? t("chat.quota.whyNotOther", { name: providerName(otherProduct) }) : t("chat.quota.whyNot", { name: providerName(provider) })} className="text-label" />
+            {leftOut && (
+              <FaqLink id="accounts" label={t("chat.quota.whyNot", { name: providerName(provider) })} className="text-label" />
             )}
           </div>
         ) : undefined
@@ -2184,12 +2128,6 @@ export default function Chat(props: Props) {
     for (let i = msgs.length - 1; i >= 0; i--) if (!(msgs[i].role === "agent" && msgs[i].kind === "second")) return i;
     return -1;
   }, [msgs]);
-  // Cursor declined a tool it can't ask about: the card at the end of the turn
-  const permCard = useMemo(
-    () => permissionCard(msgs, { running, provider, mode: props.permMode }),
-    [msgs, running, provider, props.permMode],
-  );
-  const [permDismissed, setPermDismissed] = useState<number | null>(null);
   // a folder with project settings the person hasn't trusted: the card at the end of the turn
   const trustCard = useMemo(() => folderTrustCard(msgs, { running }), [msgs, running]);
   // messages other sessions' agents left for this one
@@ -2204,22 +2142,6 @@ export default function Chat(props: Props) {
     // the same road as the message's Retry: the dead turn is cut off and the request goes again
     onSendRef.current(last.text, last.attachments, last.index);
   }, []);
-  const allowPermission = useCallback(() => {
-    const last = lastUserRequest(msgsRef.current);
-    if (!last || runningRef.current) return;
-    // the same request again, this one turn with everything allowed; the dead
-    // turn is cut off like Retry does and the setting stays as it is
-    onSendRef.current(last.text, last.attachments, last.index, PERM_OVERRIDE);
-  }, []);
-  // "Always run": the person's own choice, said on the button — Cursor's mode
-  // becomes Force (the mode menu shows it and takes it back) and the request
-  // goes again; this turn carries the override too, so it doesn't wait on the
-  // settings save
-  const alwaysRun = useCallback(() => {
-    if (!lastUserRequest(msgsRef.current) || runningRef.current) return;
-    props.onPermChange("force");
-    allowPermission();
-  }, [allowPermission, props.onPermChange]);
   // a session an automation or the issue queue made is never continued on a timer
   const [runSession, setRunSession] = useState(false);
   useEffect(() => {
@@ -2249,7 +2171,7 @@ export default function Chat(props: Props) {
 
   // Chat isn't remounted per session: a list is only ever shown for the
   // provider + account it was fetched for (null = loading), and a slow
-  // listing from the previous session (cursor/codex/opencode spawn their
+  // listing from the previous session (codex/opencode spawn their
   // CLI) is dropped instead of landing in this one
   const modelsKey = `${provider}\n${session.profile_id}`;
   const models = loadedModels?.key === modelsKey ? loadedModels.list : null;
@@ -4679,15 +4601,9 @@ export default function Chat(props: Props) {
               onIgnore={() => dropMessage(m.id)}
             />
           ))}
-          {permCard && permDismissed !== permCard.key && (
-            <PermissionNoticeCard
-              card={permCard}
-              onAllow={allowPermission}
-              onDismiss={() => setPermDismissed(permCard.key)}
-              onAlways={alwaysRun}
-            />
-          )}
-          {trustCard && trustDismissed !== trustCard.key && (
+          {/* both cards act on the session's account: with that gone (removed, or
+              of a provider Renviel no longer has) the line below offers another */}
+          {currentProfile && trustCard && trustDismissed !== trustCard.key && (
             <FolderTrustNoticeCard
               card={trustCard}
               name={providerName(provider)}
@@ -4708,15 +4624,14 @@ export default function Chat(props: Props) {
               onDismiss={() => setTrustDismissed(trustCard.key)}
             />
           )}
-          {hasUsageLimit && (
+          {currentProfile && hasUsageLimit && (
             <UsageLimitCard
               others={others}
               provider={provider}
-              vendor={currentProfile ? vendorOf(currentProfile) : provider}
               onSwitch={props.onSwitchAndRetry}
               resetAt={resetAt}
               armedAt={session.resume_at ?? null}
-              onResume={currentProfile && !interactiveOnly(currentProfile) && !runSession ? props.onResumeAt : undefined}
+              onResume={!interactiveOnly(currentProfile) && !runSession ? props.onResumeAt : undefined}
             />
           )}
         </div>

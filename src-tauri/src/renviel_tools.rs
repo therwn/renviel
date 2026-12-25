@@ -17,7 +17,7 @@
 //!     isn't), approved up front like the person's own servers.
 //!   - OpenCode (`OPENCODE_CONFIG_CONTENT`), Copilot (`--additional-mcp-config`
 //!     naming the variable) and Antigravity (an ACP `mcpServers` entry on
-//!     stdin) for one run; Cursor, Grok and Pi through an entry in the
+//!     stdin) for one run; Grok and Pi through an entry in the
 //!     account's config file that names the variable, there only while a
 //!     turn uses it ([`attach_for`]).
 //! * Tool output is data from Renviel; transcripts read from other sessions
@@ -119,8 +119,8 @@ pub struct Guard {
     /// ACP's `mcpServers` entry (Antigravity): the server travels in the
     /// session request on the agent's stdin, never in argv or a file
     acp: Option<Value>,
-    /// the account's config file that names the server for this turn (Cursor,
-    /// Grok, Pi): taken out again when no turn uses it any more
+    /// the account's config file that names the server for this turn (Grok,
+    /// Pi): taken out again when no turn uses it any more
     file: Option<FileUse>,
 }
 
@@ -312,7 +312,7 @@ pub fn reaches(profile: &crate::model::Profile, read_only: bool) -> bool {
     match profile.provider {
         Provider::Claude | Provider::Codex | Provider::OpenCode | Provider::Copilot | Provider::Antigravity => true,
         Provider::Grok => profile.home_dir.is_some(),
-        Provider::Cursor | Provider::Pi => profile.home_dir.is_some() && !read_only,
+        Provider::Pi => profile.home_dir.is_some() && !read_only,
     }
 }
 
@@ -323,24 +323,23 @@ pub fn reaches(profile: &crate::model::Profile, read_only: bool) -> bool {
 /// * Claude, Codex, OpenCode, Copilot, Antigravity: handed to this one run
 ///   ([`attach`]), nothing of the token in argv or in a file that outlives
 ///   the turn.
-/// * Cursor, Grok, Pi read MCP servers only from the account's config file:
+/// * Grok and Pi read MCP servers only from the account's config file:
 ///   an entry that holds the address and names the environment variable the
 ///   token is in (the CLI expands it), written for the turns that use it and
 ///   taken out after the last. Only in an isolated home (never the person's
 ///   own CLI files), never over a server of the person's own of that name.
-///   Not on Cursor's read-only turns (its one switch, `--approve-mcps`, would
-///   approve every server) nor Pi's (they run with `--no-mcp`), nor on a Grok
+///   Not on Pi's read-only turns (they run with `--no-mcp`), nor on a Grok
 ///   turn whose project names a server like `renviel` in a file Grok reads
 ///   (grok_project.rs; grok takes the project's servers over the account's).
 ///
-/// For Cursor, Grok and Pi the caller holds the account's
+/// For Grok and Pi the caller holds the account's
 /// [`crate::engine::files_locks`] (it waits for a plugin run on the account).
 pub fn attach_for(cmd: &mut tokio::process::Command, profile: &crate::model::Profile, session: &str, read_only: bool) -> Option<Guard> {
     let provider = profile.provider;
-    if !matches!(provider, Provider::Cursor | Provider::Grok | Provider::Pi) {
+    if !matches!(provider, Provider::Grok | Provider::Pi) {
         return attach(cmd, provider, session, read_only);
     }
-    if read_only && matches!(provider, Provider::Cursor | Provider::Pi) {
+    if read_only && provider == Provider::Pi {
         return None;
     }
     // a project's `renviel` server would stand in for this one under the
@@ -363,10 +362,6 @@ pub fn attach_for(cmd: &mut tokio::process::Command, profile: &crate::model::Pro
         return None;
     }
     cmd.env(TOKEN_ENV, &token);
-    if provider == Provider::Cursor && !cmd.as_std().get_args().any(|a| a == "--approve-mcps") {
-        // a turn whose mode approves MCP servers (never a read-only one, above)
-        cmd.arg("--approve-mcps");
-    }
     Some(Guard { session: session.to_string(), acp: None, file: Some(file) })
 }
 
@@ -1612,13 +1607,13 @@ mod tests {
         assert!(!known_token(&token));
     }
 
-    /// Cursor, Grok and Pi read the server from the account's config file: an
+    /// Grok and Pi read the server from the account's config file: an
     /// entry without the token, there only while a turn uses it
     #[test]
     fn the_file_clis_get_an_entry_only_while_a_turn_uses_it() {
         let root = std::env::temp_dir().join(format!("rv-tools-files-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        for provider in ["cursor", "grok", "pi"] {
+        for provider in ["grok", "pi"] {
             let home = root.join(provider);
             std::fs::create_dir_all(&home).unwrap();
             let p = profile(provider, Some(&home));
@@ -1645,11 +1640,9 @@ mod tests {
                 assert_eq!(env_of(cmd, TOKEN_ENV).as_ref(), Some(t), "{provider}: each turn's token in its own environment");
                 assert!(!argv(cmd).iter().any(|x| x.contains(t.as_str())));
             }
-            assert_eq!(argv(&a).contains(&"--approve-mcps".to_string()), provider == "cursor");
             assert!(entry_in_use(&path));
             match p.provider {
                 Provider::Grok => assert!(text.contains("[mcp_servers.\"renviel\"]") && text.contains("bearer_token_env_var = \"RENVIEL_TOOLS_TOKEN\""), "{text}"),
-                Provider::Cursor => assert!(text.contains("Bearer ${env:RENVIEL_TOOLS_TOKEN}"), "{text}"),
                 _ => assert!(text.contains("Bearer ${RENVIEL_TOOLS_TOKEN}") && text.contains("\"direct\""), "{text}"),
             }
             // one turn ends: the other still reads it
@@ -1675,14 +1668,11 @@ mod tests {
             let mut d = tokio::process::Command::new(provider);
             assert!(attach_for(&mut d, &profile(provider, None), &format!("s-{provider}-d"), false).is_none());
         }
-        // Cursor's and Pi's read-only turns: no tools (Cursor could only
-        // approve every server; Pi's run with --no-mcp)
-        for provider in ["cursor", "pi"] {
-            let p = profile(provider, Some(&root.join(provider)));
-            let mut cmd = tokio::process::Command::new(provider);
-            assert!(attach_for(&mut cmd, &p, "s-ro", true).is_none(), "{provider}");
-            assert!(!reaches(&p, true) && reaches(&p, false));
-        }
+        // Pi's read-only turns: no tools (they run with --no-mcp)
+        let p = profile("pi", Some(&root.join("pi")));
+        let mut cmd = tokio::process::Command::new("pi");
+        assert!(attach_for(&mut cmd, &p, "s-ro", true).is_none());
+        assert!(!reaches(&p, true) && reaches(&p, false));
         assert!(reaches(&profile("grok", Some(&root)), true) && !reaches(&profile("grok", None), false));
         assert!(reaches(&profile("copilot", None), false) && reaches(&profile("opencode", None), true));
         let _ = std::fs::remove_dir_all(&root);
@@ -1690,13 +1680,11 @@ mod tests {
 
     /// The real OpenCode, Copilot and Grok call `sessions_list` the way a turn
     /// hands them the server, against the fake model (`scripts/fake-chat.py`:
-    /// its `CALL:[tool|args]` calls the tool), and the real Cursor lists the
-    /// server's tools from the entry (a turn needs a Cursor sign-in). No
-    /// account, nothing but loopback (run it under the sandbox below):
+    /// its `CALL:[tool|args]` calls the tool). No account, nothing but loopback (run it under the sandbox below):
     ///   python3 src-tauri/scripts/fake-chat.py 18778 /tmp/fc.log &
     ///   sandbox-exec -p '(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip "localhost:*") (remote unix-socket))' \
     ///     env RENVIEL_FAKE_CHAT=http://127.0.0.1:18778/v1 RENVIEL_OPENCODE_BIN=… RENVIEL_COPILOT_BIN=… \
-    ///     RENVIEL_GROK_BIN=… RENVIEL_CURSOR_BIN=… cargo test real_other_clis_call_renviel_tools -- --ignored --nocapture
+    ///     RENVIEL_GROK_BIN=… cargo test real_other_clis_call_renviel_tools -- --ignored --nocapture
     /// A CLI whose variable isn't set is skipped.
     #[test]
     #[ignore]
@@ -1709,10 +1697,8 @@ mod tests {
         let work = root.join("work");
         std::fs::create_dir_all(&work).unwrap();
         let run = |mut cmd: tokio::process::Command| -> String {
-            // a throwaway HOME, unless the account's home is the CLI's HOME (Cursor)
-            if env_of(&cmd, "HOME").is_none() {
-                cmd.env("HOME", &root);
-            }
+            // a throwaway HOME
+            cmd.env("HOME", &root);
             cmd.current_dir(&work).stdin(std::process::Stdio::null());
             let out = rt
                 .block_on(async { tokio::time::timeout(std::time::Duration::from_secs(120), cmd.output()).await })
@@ -1797,25 +1783,6 @@ mod tests {
             assert!(!left.contains("/tools") && left.contains("[model.fake]"), "grok: the entry is gone, the person's part stays\n{left}");
             // the approval went with it (the call above ran on it, in Ask mode)
             assert!(!left.contains("MCPTool(renviel__"), "grok: no standing approval\n{left}");
-        }
-        if let Ok(bin) = std::env::var("RENVIEL_CURSOR_BIN") {
-            let home = root.join("cursor-home");
-            std::fs::create_dir_all(&home).unwrap();
-            let p = profile("cursor", Some(&home));
-            let mut turn_cmd = tokio::process::Command::new(&bin);
-            let guard = attach_for(&mut turn_cmd, &p, "me-cursor", false).expect("attached");
-            let mut cmd = tokio::process::Command::new(&bin);
-            cmd.arg("mcp").arg("list-tools").arg(SERVER).env("HOME", &home).env(TOKEN_ENV, env_of(&turn_cmd, TOKEN_ENV).unwrap());
-            let out = run(cmd);
-            assert!(out.contains("sessions_list") && out.contains("session_read"), "cursor: the server's tools listed through the entry\n{out}");
-            // without the turn's token the server answers nothing
-            let mut cmd = tokio::process::Command::new(&bin);
-            cmd.arg("mcp").arg("list-tools").arg(SERVER).env("HOME", &home).env_remove(TOKEN_ENV);
-            let out = run(cmd);
-            assert!(!out.contains("session_read"), "cursor without the token\n{out}");
-            drop(guard);
-            let left = std::fs::read_to_string(home.join(".cursor").join("mcp.json")).unwrap();
-            assert!(!left.contains("/tools"), "cursor: the entry is gone\n{left}");
         }
         let _ = std::fs::remove_dir_all(&root);
     }

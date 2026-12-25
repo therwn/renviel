@@ -275,7 +275,7 @@ describe("steering", () => {
 
   it("is off when nothing runs and for the CLIs that have no mid-turn input yet", () => {
     expect(canSteer({ running: false, provider: "codex", settings: {} })).toBe(false);
-    for (const provider of ["claude", "opencode", "copilot", "cursor", "grok", "pi", "antigravity"] as const) {
+    for (const provider of ["claude", "opencode", "copilot", "grok", "pi", "antigravity"] as const) {
       expect(canSteer({ running: true, provider, settings: { codex_live: true } }), provider).toBe(false);
     }
     expect(canSteer({ running: true, provider: undefined, settings: {} })).toBe(false);

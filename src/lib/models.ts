@@ -45,18 +45,15 @@ export function loadModels(provider: Provider, profileId?: string | null): Promi
 export function watchModels(provider: Provider, profileId: string, show: (list: ModelInfo[]) => void): () => void {
   let stopped = false;
   let read = false;
-  // Cursor's mark is the model chosen in cursor-agent itself: a kept one may be
-  // behind, and picking that row would be taken for "the default"
-  const kept = (l: ModelInfo[]) => (provider === "cursor" ? l.map((m) => ({ ...m, cli_default: false })) : l);
   const before = last.get(`${provider}\n${profileId}`);
-  let seen = before && kept(before);
+  let seen = before;
   if (seen) show(seen);
   // signed in again in this run: the kept list is from before
   else if (!versions.has(profileId))
     void api.lastModels(profileId).then(
       (list) => {
         if (stopped || read || !list.length) return;
-        seen = kept(list);
+        seen = list;
         show(seen);
       },
       () => {},

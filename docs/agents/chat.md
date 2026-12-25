@@ -67,8 +67,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   again and again). Only a suggestion without a topic gets one at random
   (`pickAgent`, never twice in a row). Where: the compact offer (Mira, context),
   the usage-limit card (Sol, usage), the "Set up a check" chip (Rio, checks; a
-  14px face, the name in its tooltip), Cursor's permission card (Zuzu,
-  security) and every second opinion (Duo: "Duo ikinci görüşünü getirdi", the
+  14px face, the name in its tooltip), and every second opinion (Duo: "Duo ikinci görüşünü getirdi", the
   face thinking while it runs). (The tinted card, the 40px face and the name in
   its colour went on 2026-12-22: see **Quiet cards**.)
   Approval cards: a neutral card, the question
@@ -251,8 +250,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   (owner, 2026-10-25: "Allow once" sat 16px from the left and 10px from the
   bottom): `CARD_HEAD` = 16px on top, `CARD_FOOT` `p-4`, `AgentSays` the same; the question card lost its sky tint
   (selection in `--ring`). The app's suggestions are `AgentSays` (same width;
-  badges are `StatusBadge`): the usage limit (Sol), Cursor's permission card and
-  — new — the folder-trust card (both Zuzu, security). Progress panels (plan,
+  badges are `StatusBadge`): the usage limit (Sol) and the folder-trust card (Zuzu, security). Progress panels (plan,
   subagents, background tasks) are `PANEL` and a second opinion `ANSWER_W`, all
   on the same left edge. The compact offer above the composer uses the same
   pills. Checked in the browser mock at 1280px: every card's left edge equals

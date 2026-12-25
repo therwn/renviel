@@ -98,9 +98,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   through the agent's own permission request, a card in Ask mode like any MCP
   tool (no auto-approval: the request's shape for an MCP tool wasn't
   measured). Through the account's config file, because these CLIs read MCP
-  servers only from a file: **Cursor** `<home>/.cursor/mcp.json` `{url,
-  headers.Authorization: "Bearer ${env:RENVIEL_TOOLS_TOKEN}"}` +
-  `--approve-mcps`; **Grok** a managed block `# >>> renviel agent tools`
+  servers only from a file: **Grok** a managed block `# >>> renviel agent tools`
   with `[mcp_servers."renviel"] url, bearer_token_env_var =
   "RENVIEL_TOOLS_TOKEN"` (grok's `GROK_CONFIG` overlay can't set
   `mcp_servers`: allowlisted keys only), approved by one exact rule per tool
@@ -176,12 +174,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   home (never the person's own CLI files), never over a server of theirs named
   `renviel`; counted per file (`FILE_USERS`) and taken out
   (`remove_tools_entry`) when the last turn using it ends, under the account's
-  locks (a thread when a plugin run holds them). `apply_mcp` keeps it in
-  Cursor's rewritten file while counted, and sweeps an entry no turn uses (an
-  app that quit mid-turn) on the account's next build or MCP sync. Not on
-  Cursor's read-only turns (plan / ask: `--approve-mcps` would approve every
-  server, and its per-server approval list is keyed by a hash of its own
-  storage) nor Pi's (`read` runs with `--no-mcp`). Verified offline (fake
+  locks (a thread when a plugin run holds them). `apply_mcp` keeps it
+  while counted, and sweeps an entry no turn uses (an app that quit mid-turn) on
+  the account's next build or MCP sync. Not on Pi's read-only turns (`read` runs with `--no-mcp`). Verified offline (fake
   model `src-tauri/scripts/fake-chat.py`, which now calls a tool named by
   `CALL:[tool|args]`; sandbox-exec, loopback only, no sign-in):
   `real_other_clis_call_renviel_tools` — opencode 1.18.31 default and plan
@@ -189,14 +184,11 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   copilot 1.0.86 with its own BYOK variables (`COPILOT_PROVIDER_*`,
   `COPILOT_OFFLINE`), grok 1.0.104 in Ask mode on a `[model.fake]` (MCP tools
   reach grok's model through `use_tool` with `renviel__<tool>`; without the
-  allow rule the headless run refused it), cursor-agent 2026.12.04
-  `mcp list-tools renviel` through the entry (a turn needs a Cursor sign-in);
-  each: the tool's answer reached the model, no token in argv or a file, the
+  allow rule the headless run refused it); each: the tool's answer reached the model, no token in argv or a file, the
   entry gone after. Unit tests: `the_per_run_clis_get_the_server_without_the_token_in_argv`,
   `the_file_clis_get_an_entry_only_while_a_turn_uses_it`,
   `the_tools_entry_outlives_no_turn`, `an_http_server_goes_only_to_an_agent_that_takes_one`,
-  `an_acp_attempt_gets_the_tools_server_of_its_own_token`. **Not verified**: a
-  Cursor turn calling them (and `--approve-mcps` covering a url server), Pi
+  `an_acp_attempt_gets_the_tools_server_of_its_own_token`. **Not verified**: Pi
   and Antigravity at all (neither installed here; built from pi's docs and
   1.4.5's recorded `initialize`), tool calls over 60 s on these CLIs (no
   per-server timeout is set for them: a 50 s browser question fits, a
@@ -206,7 +198,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   finds a visual by a row named after the tool and the result on that row
   (`lib/visuals.ts isVisualRow` / `visualRef`), and only Claude's and Codex's
   rows had both. engine.rs now gives a call of an MCP server's tool on
-  OpenCode, Copilot, Grok and Cursor Claude's row shape, `mcp__<server>__<tool>`
+  OpenCode, Copilot and Grok Claude's row shape, `mcp__<server>__<tool>`
   (`mcp_row_name`), with the CLI's call id and the server's text on its end:
   **OpenCode** `opencode_own_tool` (`tool_use` with `part.tool`
   `renviel_<tool>`, `callID`, `state.output`; only Renviel's own tools, since
@@ -219,18 +211,14 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   **Grok** `grok_mcp_rows` (a `use_tool {tool_name: "<server>__<tool>",
   tool_input}` call, or a `<server>__<tool>` one, renamed with its own input;
   grok's result wrapper `{"type": "MCP", …, output: {"OkayOutput": text}}`
-  unwrapped by `grok_mcp_output`); **Cursor** `parse_cursor_tool` /
-  `cursor_mcp_end` (`mcpToolCall.args.providerIdentifier` / `toolName` /
-  `args`, its `call_id`; `completed` closes the row with
-  `result.success.content[].text.text` or the `error` text). Pi's rows already
+  unwrapped by `grok_mcp_output`). Pi's rows already
   carried id and result (its `toolName`, whatever it is, ends in the tool's
   name, which `isVisualRow` takes); Antigravity's are `mcp_tool_call` with the
   ACP title as text, which `isVisualRow` and `toolPhrase` take with a
   `renviel` prefix in front too. `toolPhrase` also reads `renviel_<tool>` /
   `renviel-<tool>` rows. "Show as a visual" is offered wherever the tools
   reach the turn (`providers.ts agentToolsReach`, `reaches`'s mirror: the
-  account's own folder for Cursor, Grok and Pi, not Cursor's plan / ask nor
-  Pi's read; and not a Grok session whose project names a `renviel` server,
+  account's own folder for Grok and Pi, not Pi's read; and not a Grok session whose project names a `renviel` server,
   which `attach_for` gives no tools: Chat asks `grok_project_holds_tools`,
   main.rs, whenever no turn runs; the verify
   card uses the same `toolsReach`). Verified offline: `real_other_clis_call_renviel_tools` now parses
@@ -240,13 +228,10 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   masks the key's value wherever it prints it, `x` became `******` in every
   word), and grok's Ask-mode call ran on the rule `put_tools_entry` switched
   on, gone after; unit test
-  `renviel_tool_rows_carry_their_result_on_every_cli` (those lines; Cursor's
-  written by hand in its shape, undocumented, as of cursor-agent 2026.12.04), vitest
+  `renviel_tool_rows_carry_their_result_on_every_cli` (those lines), vitest
   `visuals.test.ts` / `agent-tools.test.ts`. **Not verified**: a show_visual
   card drawn in the app from these CLIs (the rows and results are what it
-  reads), Cursor's real lines (a turn needs a sign-in: its
-  `providerIdentifier` may not be the file's server name, which would cost
-  the plain label only), Pi's and Antigravity's tool names. Left as they
+  reads), Pi's and Antigravity's tool names. Left as they
   were: Copilot's other lines the generic parser misreads
   (`session.tools_updated` becomes a row, `user.message` the prompt as text).
 - **What agents can read: terminals, the browser console, older rows, the
@@ -1141,8 +1126,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   `show_visual` / `update_visual` say it always
   (`proposal_tools_are_read_only_on_a_read_only_turn`: every tool of a
   read-only list carries it) — this also fixed notes and visuals for a
-  Claude account kept in plan mode. Cursor and Pi lose the tools in their
-  read-only modes and Copilot, Grok and Antigravity have none: there the
+  Claude account kept in plan mode. Pi loses the tools in its
+  read-only mode and Copilot, Grok and Antigravity have none: there the
   turn runs in the account's own mode, the prompt says not to change files,
   and with `memory_auto_accept` on a mode that can act would keep the notes
   at once (transcript content — tool output, fetched pages — turned into
@@ -1789,7 +1774,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   Windows run is still owed. The tool's result line
   names the visual and its title (`renviel-visual:<session>/<id>) titled
   "…"`), which is how the chat finds it on Claude rows (`…show_visual`; the
-  rows of OpenCode, Copilot, Grok and Cursor get that name since 2026-12-07)
+  rows of OpenCode, Copilot and Grok get that name since 2026-12-07)
   and Codex rows (`mcp_tool_call` + `show_visual` text). When the app knows
   visuals aren't drawn here (`no_webrtc::refused_everywhere`: the WebView2
   version, or the main window's read-back on a Mac), the line starts "Not

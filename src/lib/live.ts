@@ -162,7 +162,7 @@ function foldImage(list: StreamEvent[], ev: Extract<StreamEvent, { type: "image"
 }
 
 /** A running turn's answer as ONE text: providers that send whole messages
- *  (Cursor's "Looking it up…", then "Narrowing it down…") used to draw one
+ *  ("Looking it up…", then "Narrowing it down…") used to draw one
  *  bubble each, and the finished turn then merged them into a single message.
  *  The live view now reads like the finished one: the pieces in order, a blank
  *  line between them. `at` = where the first piece sits in the list. */

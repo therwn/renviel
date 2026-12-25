@@ -1,9 +1,8 @@
 //! Folder trust: a folder the person opens in Renviel can carry agent
 //! configuration that the CLI loads and RUNS at turn start with the person's
 //! authority (hooks, MCP servers, plugins, key helpers, provider redirects).
-//! `claude -p` skips its own trust dialog, and Cursor is started with a trust
-//! override, so nothing between "a repository was cloned" and "its
-//! program ran" asked anybody.
+//! `claude -p` skips its own trust dialog, so nothing between "a repository was
+//! cloned" and "its program ran" asked anybody.
 //!
 //! The gate: a folder is **trusted** when the person said so (a click on the
 //! chat's card, `Settings.trusted_folders`) or when the folder holds no project
@@ -13,10 +12,8 @@
 //!
 //! * **Restrict** (Claude, OpenCode, Pi): the CLI is started with its own
 //!   switch for "ignore the project's configuration" and the turn goes ahead;
-//! * **Refuse** (Cursor, Copilot, Antigravity): the CLI has no such switch in
-//!   headless mode (Cursor refuses an untrusted folder itself unless told
-//!   otherwise; the other two have none, see `spec`), so the turn is not
-//!   started and the card says why;
+//! * **Refuse** (Copilot, Antigravity): the CLI has no such switch in headless
+//!   mode (see `spec`), so the turn is not started and the card says why;
 //! * nothing (Codex, Grok keep their own project trust, which Renviel
 //!   never overrides).
 //!
@@ -297,14 +294,6 @@ const CLAUDE_ADDED: &[&str] = &[".claude/skills", ".claude/commands", ".claude/a
 /// `real_claude_untrusted_folder_withholds_skill_hooks_and_grants`).
 const CLAUDE_RESTRICTING: &[&str] = &[".claude/settings.json", ".claude/settings.local.json", ".mcp.json"];
 const OPENCODE: &[&str] = &["opencode.json", "opencode.jsonc", ".opencode"];
-const CURSOR: &[&str] = &[
-    ".cursor/mcp.json",
-    ".cursor/hooks.json",
-    ".cursor/cli.json",
-    ".cursor/sandbox.json",
-    ".cursor/worktrees.json",
-    ".cursor/plugins",
-];
 /// Copilot's own folder trust already keeps repo hooks, workspace MCP
 /// (`.mcp.json`, `.github/mcp.json`), repo settings and project extensions out
 /// of an untrusted `-p` run; custom agents (their frontmatter can carry
@@ -356,9 +345,7 @@ const ANTIGRAVITY: &[&str] = &[
 /// what to do about them. None = Renviel has no gate for that provider.
 ///
 /// Partly undocumented, may change. As of 2026-10-10: Claude 2.1.278 (`--setting-sources`, `.mcp.json` as project scope), OpenCode
-/// 1.18.31 (`opencode.json[c]`, `.opencode` directories), cursor-agent 2026.09.26
-/// (`mcp.json`, `hooks.json`, `cli.json`, `sandbox.json`, `worktrees.json`,
-/// `plugins`).
+/// 1.18.31 (`opencode.json[c]`, `.opencode` directories).
 ///
 /// As of 2026-10-21 (no CLI run): Copilot 1.0.86 has no headless switch that ignores all of them: Refuse. Pi
 /// 1.6.1's docs (2026-11-26): `--no-approve` / `--approve`, Restrict.
@@ -367,7 +354,6 @@ pub fn spec(provider: Provider) -> Option<(&'static [&'static str], Policy)> {
         Provider::Claude => (CLAUDE, Policy::Restrict),
         Provider::OpenCode => (OPENCODE, Policy::Restrict),
         Provider::Pi => (PI, Policy::Restrict),
-        Provider::Cursor => (CURSOR, Policy::Refuse),
         // their own project trust (Codex `[projects]` trust_level, Grok's
         // trusted_folders.toml) is what gates project configuration, and
         // Renviel passes nothing that overrides it
@@ -1517,7 +1503,6 @@ pub fn names(files: &[String]) -> String {
 /// The CLI's name as a person says it.
 pub fn provider_label(p: Provider) -> &'static str {
     match p {
-        Provider::Cursor => "Cursor Agent",
         Provider::Claude => "Claude Code",
         Provider::OpenCode => "OpenCode",
         Provider::Pi => "Pi",
@@ -2175,7 +2160,7 @@ mod tests {
             ".claude/settings.json",
             "opencode.json",
             ".pi/extensions/x.ts",
-            ".cursor/mcp.json",
+            ".agents/mcp_config.json",
         ] {
             touch(&d, f);
         }
@@ -2184,7 +2169,7 @@ mod tests {
         assert_eq!(g(Provider::Claude), Gate::Restricted(vec![".claude/settings.json".into()]));
         assert_eq!(g(Provider::OpenCode), Gate::Restricted(vec!["opencode.json".into()]));
         assert_eq!(g(Provider::Pi), Gate::Restricted(vec![".pi/extensions".into()]));
-        assert_eq!(g(Provider::Cursor), Gate::Refuse(vec![".cursor/mcp.json".into()]));
+        assert_eq!(g(Provider::Antigravity), Gate::Refuse(vec![".agents/mcp_config.json".into()]));
         // CLIs with their own project trust
         for p in [Provider::Codex, Provider::Grok] {
             assert_eq!(g(p), Gate::Trusted, "{p:?}");
@@ -2231,11 +2216,11 @@ mod tests {
     fn the_home_folder_itself_is_never_scanned_as_an_ancestor() {
         let home = tmp("home");
         touch(&home, ".claude/settings.json");
-        touch(&home, ".cursor/mcp.json");
+        touch(&home, ".pi/mcp.json");
         let proj = home.join("work/proj");
         fs::create_dir_all(&proj).unwrap();
         assert!(project_config_files_in(Provider::Claude, &proj, Some(&home)).is_empty());
-        assert!(project_config_files_in(Provider::Cursor, &proj, Some(&home)).is_empty());
+        assert!(project_config_files_in(Provider::Pi, &proj, Some(&home)).is_empty());
         // a session folder that IS the home folder is scanned (its entries are project scope there)
         assert_eq!(project_config_files_in(Provider::Claude, &home, Some(&home)), vec![".claude/settings.json".to_string()]);
     }
@@ -2465,7 +2450,7 @@ mod tests {
         touch(&added, ".claude/skills/probe/SKILL.md");
         touch(&added, ".github/lsp.json");
         touch(&added, ".gemini/settings.json");
-        touch(&added, ".cursor/mcp.json");
+        touch(&added, ".pi/mcp.json");
         let mut session = blank_session("s", work.clone());
         session.extra_dirs = vec![added.to_string_lossy().into_owned()];
         let s = settings_with(&[work.to_str().unwrap()]);
@@ -2473,8 +2458,8 @@ mod tests {
         assert_eq!(gate_for_session(Provider::Claude, &session, &s), Gate::Restricted(vec![shown(".claude/skills")]));
         assert_eq!(gate_for_session(Provider::Copilot, &session, &s), Gate::Refuse(vec![shown(".github/lsp.json")]));
         assert_eq!(gate_for_session(Provider::Antigravity, &session, &s), Gate::Refuse(vec![shown(".gemini/settings.json")]));
-        // Cursor isn't handed added folders
-        assert_eq!(gate_for_session(Provider::Cursor, &session, &s), Gate::Trusted);
+        // Pi isn't handed added folders
+        assert_eq!(gate_for_session(Provider::Pi, &session, &s), Gate::Trusted);
         // the session folder's own files come first, then the added folder's
         touch(&work, ".mcp.json");
         assert_eq!(gate_for_session(Provider::Claude, &session, &Settings::default()), Gate::Restricted(vec![".mcp.json".into(), shown(".claude/skills")]));
@@ -3091,8 +3076,8 @@ mod tests {
         // a side run's toast names its provider: what is gated for it now
         let plan = folders_to_trust_with(&session, Some(Provider::Claude), &s, &is_broad);
         assert_eq!(plan.folders, vec![work.clone(), gated.clone(), later.clone()]);
-        // Cursor is never handed added folders
-        assert_eq!(folders_to_trust_with(&session, Some(Provider::Cursor), &s, &is_broad).folders, vec![work.clone()]);
+        // Pi is never handed added folders
+        assert_eq!(folders_to_trust_with(&session, Some(Provider::Pi), &s, &is_broad).folders, vec![work.clone()]);
         // the real check never records the home folder (read only, nothing written there)
         if let Some(home) = dirs::home_dir() {
             let mut s2 = blank_session("s2", work.clone());
@@ -3300,26 +3285,26 @@ mod tests {
         let n = names(&many);
         assert!(n.starts_with("f0, f1"));
         assert!(n.ends_with("(+3 more)"));
-        assert!(refusal_text("Cursor", &["a".into()]).contains("did not start Cursor"));
+        assert!(refusal_text("Copilot", &["a".into()]).contains("did not start Copilot"));
     }
 
     #[test]
     fn a_refused_side_run_says_so_in_a_typed_error() {
-        let e = side_run_refusal(Provider::Cursor, &[".cursor/mcp.json".into(), ".env".into()]);
+        let e = side_run_refusal(Provider::Copilot, &[".github/lsp.json".into(), ".github/agents".into()]);
         let json = e.strip_prefix("folder-trust:").expect("the window recognises it by this prefix");
         assert!(!json.contains('\n'), "compact: {json}");
         let v: serde_json::Value = serde_json::from_str(json).unwrap();
-        assert_eq!(v, serde_json::json!({ "provider": "cursor", "files": [".cursor/mcp.json", ".env"] }));
+        assert_eq!(v, serde_json::json!({ "provider": "copilot", "files": [".github/lsp.json", ".github/agents"] }));
     }
 
     #[test]
     fn the_notice_row_is_hidden_data_with_a_json_detail() {
-        let row = notice_row(Provider::Cursor, true, &[".env".into()]);
+        let row = notice_row(Provider::Copilot, true, &[".github/lsp.json".into()]);
         assert_eq!((row.role.as_str(), row.kind.as_str()), ("system", "foldertrust"));
         let d: serde_json::Value = serde_json::from_str(row.detail.as_deref().unwrap()).unwrap();
         assert_eq!(d["verdict"], "refused");
-        assert_eq!(d["provider"], "cursor");
-        assert_eq!(d["files"][0], ".env");
+        assert_eq!(d["provider"], "copilot");
+        assert_eq!(d["files"][0], ".github/lsp.json");
         assert_eq!(d["trusted"], false);
     }
 

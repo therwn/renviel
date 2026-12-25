@@ -2097,8 +2097,8 @@ export default function App() {
       // right after a usage limit, another account of the SAME provider is
       // getting around that limit — most providers' terms forbid it and it
       // can get the accounts suspended. The user decides, knowingly.
-      const pair = sameProviderAfterLimit(a, profilesRef.current, profileId);
-      const ask = pair && limitQuestion(pair, tt);
+      const limited = sameProviderAfterLimit(a, profilesRef.current, profileId);
+      const ask = limited && limitQuestion(limited, tt);
       if (ask && !(await confirmDialog(ask.text, ask.title, { yes: "switch" }))) return false;
       try {
         await switchSession(a.id, profileId);

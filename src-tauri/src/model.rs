@@ -10,7 +10,6 @@ pub enum Provider {
     Claude,
     OpenCode,
     Copilot,
-    Cursor,
     Grok,
     Pi,
     Antigravity,
@@ -18,31 +17,14 @@ pub enum Provider {
 
 /// Providers earlier builds had and this one doesn't: Gemini CLI, Kimi Code,
 /// MiMo Code, Factory Droid, Goose and Cline (removed 2026-11-10), Qwen Code,
-/// Kiro and Amp (removed 2026-11-26; both the owner's call). A stored profile
+/// Kiro and Amp (removed 2026-11-26), and the Cursor CLI (removed 2026-12-25:
+/// its maker merged it into Grok Build, which is `Grok` here). A stored profile
 /// of one is kept aside when profiles.json loads
 /// (`Store::removed_profiles`: written back untouched, its home and keychain
 /// item removable from Settings → Data), a message stamped with one keeps the
 /// id in `ChatMsg::provider_id` with no `provider`, and their keys in the
 /// settings maps are dropped (`Settings::migrate`).
-pub const REMOVED_PROVIDERS: &[&str] = &["gemini", "kimi", "mimo", "droid", "goose", "cline", "qwen", "kiro", "amp"];
-
-/// Providers without a dedicated config-home env var are isolated by
-/// redirecting HOME + XDG dirs for the spawned process — the child writes
-/// all of its auth/config/session state under the profile dir.
-#[cfg(not(target_os = "windows"))]
-const HOME_ISOLATION: &[&str] = &["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME"];
-/// Windows: Node's `os.homedir()` reads USERPROFILE (not HOME) and most
-/// CLIs keep state under %APPDATA% / %LOCALAPPDATA% — redirecting only HOME
-/// would leave every profile sharing one login.
-#[cfg(target_os = "windows")]
-const HOME_ISOLATION: &[&str] = &[
-    "HOME",
-    "USERPROFILE",
-    "APPDATA",
-    "LOCALAPPDATA",
-    "XDG_CONFIG_HOME",
-    "XDG_DATA_HOME",
-];
+pub const REMOVED_PROVIDERS: &[&str] = &["gemini", "kimi", "mimo", "droid", "goose", "cline", "qwen", "kiro", "amp", "cursor"];
 
 impl Provider {
     pub fn all() -> &'static [Provider] {
@@ -51,7 +33,6 @@ impl Provider {
             Provider::Claude,
             Provider::OpenCode,
             Provider::Copilot,
-            Provider::Cursor,
             Provider::Grok,
             Provider::Pi,
             Provider::Antigravity,
@@ -64,7 +45,6 @@ impl Provider {
             Provider::Claude => "claude",
             Provider::OpenCode => "opencode",
             Provider::Copilot => "copilot",
-            Provider::Cursor => "cursor",
             Provider::Grok => "grok",
             Provider::Pi => "pi",
             Provider::Antigravity => "antigravity",
@@ -79,9 +59,8 @@ impl Provider {
             Provider::Claude => &["claude"],
             Provider::OpenCode => &["opencode"],
             Provider::Copilot => &["copilot"],
-            // not `agent`: Grok's installer links an `agent` too, and a
-            // Grok-only machine then "had" Cursor (running grok for it)
-            Provider::Cursor => &["cursor-agent"],
+            // (not `agent` or `cursor-agent`, which its installer links too: the
+            // Cursor CLI, a program of its own, answers to both)
             Provider::Grok => &["grok"],
             // Pi (pi.dev, `@earendil-works/pi-coding-agent`)
             Provider::Pi => &["pi"],
@@ -99,16 +78,14 @@ impl Provider {
             Provider::Claude => "claude",
             Provider::OpenCode => "opencode",
             Provider::Copilot => "copilot",
-            Provider::Cursor => "cursor-agent",
             Provider::Grok => "grok",
             Provider::Pi => "pi",
             Provider::Antigravity => "agy_acp_server",
         }
     }
 
-    /// Env vars that isolate the provider's home (auth + session state).
-    /// CLIs with a dedicated config-home var use it; everything else gets a
-    /// full HOME/XDG redirect.
+    /// Env vars that isolate the provider's home (auth + session state): each
+    /// CLI's own config-home variable, so HOME stays the person's.
     pub fn home_envs(&self) -> &'static [&'static str] {
         match self {
             Provider::Codex => &["CODEX_HOME"],
@@ -127,7 +104,6 @@ impl Provider {
             // GEMINI_HOME (probed on 1.4.5: "Gemini home resolved to … (from
             // $GEMINI_HOME)"); HOME stays the user's
             Provider::Antigravity => &["GEMINI_HOME"],
-            _ => HOME_ISOLATION,
         }
     }
 
@@ -142,7 +118,6 @@ impl Provider {
             Provider::Claude => h.join(".claude"),
             Provider::OpenCode => h.join(".local/share"),
             Provider::Copilot => h.join(".copilot"),
-            Provider::Cursor => h.join(".cursor"),
             Provider::Grok => h.join(".grok"),
             Provider::Pi => h.join(".pi").join("agent"),
             Provider::Antigravity => h.join(".gemini"),
@@ -155,7 +130,7 @@ impl Provider {
     pub fn read_only_perm(&self) -> Option<&'static str> {
         match self {
             Provider::Codex => Some("read-only"),
-            Provider::Claude | Provider::OpenCode | Provider::Cursor => Some("plan"),
+            Provider::Claude | Provider::OpenCode => Some("plan"),
             // pi: only the reading tools (`--tools read,grep,find,ls`) and no MCP servers
             // (pi.rs exec_args): nothing it can call writes or runs a command
             Provider::Pi => Some("read"),
@@ -166,12 +141,11 @@ impl Provider {
     }
 
     /// Whether `perm` keeps the agent from changing anything — every such
-    /// option, not only `read_only_perm` (codex has "plan" AND "read-only",
-    /// cursor "plan" AND "ask"). These turns keep the CLI's own MCP approval
-    /// gate instead of pre-approving the servers' tools.
+    /// option, not only `read_only_perm` (codex has "plan" AND "read-only").
+    /// These turns keep the CLI's own MCP approval gate instead of
+    /// pre-approving the servers' tools.
     pub fn is_read_only_perm(&self, perm: &str) -> bool {
-        self.read_only_perm() == Some(perm)
-            || matches!((self, perm), (Provider::Codex, "plan") | (Provider::Cursor, "ask"))
+        self.read_only_perm() == Some(perm) || (*self == Provider::Codex && perm == "plan")
     }
 
     /// Providers that can branch a resumed session natively.
@@ -188,7 +162,6 @@ impl Provider {
                 | Provider::Claude
                 | Provider::OpenCode
                 | Provider::Copilot
-                | Provider::Cursor
                 | Provider::Grok
                 | Provider::Pi
                 | Provider::Antigravity
@@ -238,9 +211,8 @@ impl Provider {
     }
 
     /// Static model catalog when the CLI can't enumerate its own.
-    /// Empty = model selection is provider-config-driven: codex / opencode /
-    /// cursor list live (see
-    /// catalog.rs), qwen prefers its settings.json provider entries.
+    /// Empty = model selection is provider-config-driven: codex and
+    /// opencode list live (see catalog.rs).
     /// Claude and Grok list live too (catalog.rs): their entries here are
     /// only what shows when that read fails and nothing was saved before.
     pub fn static_models(&self) -> &'static [&'static str] {
@@ -418,10 +390,6 @@ impl Provider {
                 "GITHUB_COPILOT_PROMPT_MODE_WORKSPACE_MCP",
                 "GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS",
             ],
-            // CURSOR_API_ENDPOINT moves where cursor-agent sends the profile's own
-            // login token; Cursor has no env-driven API use to opt into (its key
-            // variable is stripped here too), so it goes whatever the billing switch
-            Provider::Cursor => &["CURSOR_API_KEY", "CURSOR_API_ENDPOINT"],
             // an inherited sign-in token (Claude's OAuth token, a Copilot token) would run
             // every Pi account as that one, and another session folder would keep a
             // profile's sessions outside its home
@@ -475,10 +443,6 @@ impl Provider {
     /// the home redirect: things that keep a login inside the profile.
     pub fn profile_env(&self, home: &std::path::Path) -> Vec<(&'static str, String)> {
         match self {
-            // cursor-agent's official switch (CLI changelog, 2026-06): file
-            // credentials under the (redirected) HOME instead of the shared
-            // macOS Keychain entry every profile would otherwise share
-            Provider::Cursor => vec![("AGENT_CLI_CREDENTIAL_STORE", "file".into())],
             // copilot falls back to the GitHub CLI's login when it has none of
             // its own — a profile must not silently run as the global `gh` user
             Provider::Copilot => vec![("GH_CONFIG_DIR", home.join("gh").display().to_string())],
@@ -505,7 +469,6 @@ impl Provider {
             Provider::Claude => "auth login",
             Provider::OpenCode => "auth login",
             Provider::Copilot => "login",
-            Provider::Cursor => "login",
             Provider::Grok => "login",
             // pi's own terminal: `/login` lists every service it signs in to (an account
             // or an API key); `pi auth login <provider>` needs the name first
@@ -528,7 +491,7 @@ impl Provider {
             // claude only on macOS, where it opens its localhost-callback
             // page itself; a Windows tester got no tab from a hidden spawn,
             // so there it signs in in a terminal (see login_manual_url).
-            Provider::Codex | Provider::Cursor | Provider::Copilot | Provider::Grok | Provider::Antigravity
+            Provider::Codex | Provider::Copilot | Provider::Grok | Provider::Antigravity
         ) || (matches!(self, Provider::Claude) && !cfg!(target_os = "windows"))
     }
 
@@ -565,7 +528,6 @@ impl Provider {
             self,
             Provider::Codex
                 | Provider::Claude
-                | Provider::Cursor
                 | Provider::Copilot
                 | Provider::Grok
         )
@@ -580,7 +542,6 @@ impl Provider {
             Provider::Claude => "Sign in in the browser tab that opens (Claude Pro or Max). If that tab says Not found, copy the link printed below into your browser instead. If the page shows a code, paste it here.",
             Provider::OpenCode => "Pick a provider. OpenAI (ChatGPT Plus/Pro), GitHub Copilot and xAI (SuperGrok) sign in with your subscription. Z.AI Coding Plan and the other coding plans take their plan API key. OpenCode Zen, Anthropic, DeepSeek, Z.AI and Xiaomi MiMo take an API key that bills per token. Then exit.",
             Provider::Copilot => "Complete the GitHub auth flow, then exit.",
-            Provider::Cursor => "Complete the Cursor sign-in, then exit.",
             Provider::Grok => "Complete the Grok sign-in when it opens, then quit.",
             Provider::Pi => "Type /login, pick the service and sign in (an account or an API key). Claude Pro and Max are for Claude Code only: use a Claude account in Renviel for those. Then type /quit.",
             Provider::Antigravity => "Sign in with your Google account in the browser tab that opens.",
@@ -597,16 +558,6 @@ impl Provider {
             // token in the OS keychain; the login is recorded in settings.json
             // (see main::copilot_account) — config.json alone proves nothing
             Provider::Copilot => &[],
-            // file credential store: $HOME/.cursor/auth.json (macOS), on
-            // Windows %APPDATA%\Cursor\auth.json — every home var points at
-            // the profile dir, so both sit right under it
-            Provider::Cursor => &[
-                ".cursor/auth.json",
-                "Cursor/auth.json",
-                "cursor/auth.json",
-                ".config/cursor/auth.json",
-                "cli-auth.json",
-            ],
             Provider::Grok => &["auth.json", "oauth.json", "credentials.json"],
             // pi writes auth.json (often `{}`) before anyone signs in: pi::account_hint
             // reads which services it holds instead of a file's presence
@@ -1329,8 +1280,8 @@ pub struct HandoffRecord {
 }
 
 /// User-defined MCP server — injected into each provider's config/flags at
-/// spawn time (codex -c overrides, claude/copilot/qwen --mcp-config files,
-/// cursor/copilot mcp-config.json, opencode.json).
+/// spawn time (codex's config.toml, claude/copilot --mcp-config files,
+/// grok's config.toml, pi's mcp.json, opencode.json).
 /// User-defined prompt shortcut — typing `/name` in the composer expands to
 /// `prompt`.
 #[derive(Serialize, Deserialize, Clone)]
@@ -2102,11 +2053,6 @@ pub enum StreamEvent {
     /// Claude's `/code-review` findings (its ReportFindings call's input, JSON):
     /// the second opinion keeps them, never a chat event
     ReviewFindings { json: String },
-    /// the CLI declined a tool that needed the person's go-ahead and has no way
-    /// to ask in headless mode (Cursor `-p`): `kind` = "web" | "shell" | "other",
-    /// `detail` = the CLI's own record of what it wanted (one short plain line,
-    /// may be empty). Shown as a card; never run or sent anywhere.
-    PermissionNeeded { kind: String, detail: String },
     RateLimits { primary: Quota, secondary: Option<Quota> },
     /// context occupancy after/during a turn (used tokens / model window)
     Context { used: u64, window: u64 },
@@ -2632,11 +2578,14 @@ mod claude_auth_env_tests {
         assert_eq!(Provider::Pi.read_only_perm(), Some("read"));
     }
 
-    /// Variables that move where a CLI sends the account's own credentials:
-    /// Cursor's always goes (it has no env-driven API use).
+    /// Variables that move where a CLI sends the account's own credentials
+    /// always go: Grok signs in on Cursor's service, and an exported address
+    /// or token of it would be taken before the account's own.
     #[test]
     fn endpoint_overrides_are_stripped() {
-        assert!(Provider::Cursor.auth_env_vars().contains(&"CURSOR_API_ENDPOINT"));
+        for v in ["CURSOR_API_ENDPOINT", "CURSOR_BACKEND_URL", "CURSOR_AUTH_TOKEN"] {
+            assert!(Provider::Grok.auth_env_vars().contains(&v), "{v}");
+        }
     }
 
     /// A transcript or a settings file from a build that still had a removed
@@ -2666,16 +2615,19 @@ mod claude_auth_env_tests {
         assert_eq!(m.provider, Some(Provider::Codex));
         assert_eq!(m.provider_id, None);
         let mut s: Settings = serde_json::from_value(serde_json::json!({
-            "bins": {"gemini": "/x/gemini", "codex": "/x/codex"},
-            "permissions": {"kimi": "default", "droid": "medium"},
-            "models": {"mimo": "mimo/auto"},
+            "bins": {"gemini": "/x/gemini", "cursor": "/x/cursor-agent", "codex": "/x/codex"},
+            "permissions": {"kimi": "default", "droid": "medium", "cursor": "force"},
+            "models": {"mimo": "mimo/auto", "cursor": "auto"},
             "efforts": {"cline": "high"},
+            "fallback_models": {"cursor": "auto"},
+            "model_favorites": [{"provider": "cursor", "model": "auto"}, {"provider": "codex", "model": "gpt-6"}],
             "gemini_bin": "/old/gemini",
         }))
         .unwrap();
         s.migrate();
         assert_eq!(s.bins.len(), 1);
-        assert!(s.permissions.is_empty() && s.models.is_empty() && s.efforts.is_empty());
+        assert!(s.permissions.is_empty() && s.models.is_empty() && s.efforts.is_empty() && s.fallback_models.is_empty());
+        assert_eq!(s.model_favorites.iter().map(|f| f.provider.as_str()).collect::<Vec<_>>(), ["codex"]);
     }
 }
 

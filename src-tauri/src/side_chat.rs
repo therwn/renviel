@@ -324,7 +324,7 @@ mod tests {
         s.cli_session_id = Some("c1".into());
         assert!(forks(Provider::Claude, &s, false) && forks(Provider::Claude, &s, true));
         assert!(forks(Provider::OpenCode, &s, false) && !forks(Provider::OpenCode, &s, true));
-        for p in [Provider::Codex, Provider::Cursor, Provider::Copilot, Provider::Grok, Provider::Pi, Provider::Antigravity] {
+        for p in [Provider::Codex, Provider::Copilot, Provider::Grok, Provider::Pi, Provider::Antigravity] {
             assert!(!forks(p, &s, false), "{p:?}");
         }
         let mut seeded = s.clone();

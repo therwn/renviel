@@ -56,7 +56,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   earlier conversation is in the request. Already imported
   transcripts are remembered in `~/.renviel/imports.json` (and any session
   whose own CLI thread it is) and shown as Open / Imported; ids only are
-  looked up, never a caller's path. Not imported: OpenCode / Cursor
+  looked up, never a caller's path. Not imported: OpenCode
   history (other storage), a session's subagent (sidechain) traffic, tool
   results, thinking, images.
 - **A project's terminal chats** (2026-12-22, with the tour's projects step;
@@ -262,7 +262,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   Rewind) and runs `handoff::truncate` (see Switching); the frontend then
   re-sends via `sendTo` (`truncateIdx`). User-message hover exposes edit
   (fills composer) and retry (immediate truncate+resend). In a
-  resume-based session (codex/claude/cursor/opencode/copilot/grok) the
+  resume-based session (codex/claude/opencode/copilot/grok) the
   fresh CLI session would start blank, so `handoff::truncate` sets
   `seed_context = retry_seed` (the kept transcript as a handoff note,
   prepended silently to the resent request, cleared once a turn ran) —

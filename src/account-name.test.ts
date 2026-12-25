@@ -29,7 +29,7 @@ const work = { provider: "codex" as const, label: "Work", account_hint: "me@work
 const auto = { provider: "claude" as const, label: "Anthropic", account_hint: "me@home.dev" };
 const auto2 = { provider: "claude" as const, label: "Anthropic 2", account_hint: "you@home.dev" };
 const placeholder = { provider: "pi" as const, label: "AWS", account_hint: "logged in" };
-const signedOut = { provider: "cursor" as const, label: "Cursor", account_hint: null };
+const signedOut = { provider: "copilot" as const, label: "Copilot", account_hint: null };
 
 describe("an account's name", () => {
   it("knows the labels Renviel gives by itself", () => {
@@ -52,7 +52,7 @@ describe("an account's name", () => {
     expect(accountName(auto2)).toBe("you@home.dev");
     // no sign-in to name it by: the label
     expect(accountName(placeholder)).toBe("AWS");
-    expect(accountName(signedOut)).toBe("Cursor");
+    expect(accountName(signedOut)).toBe("Copilot");
   });
 
   it("names an OpenCode account by the services people know, and Google's in the UI's language", () => {

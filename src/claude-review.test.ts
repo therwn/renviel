@@ -34,7 +34,7 @@ describe("Claude's own review", () => {
   it("is offered for Claude and Codex accounts", () => {
     expect(nativeReviewer({ provider: "claude" })).toBe(true);
     expect(nativeReviewer({ provider: "codex" })).toBe(true);
-    expect(nativeReviewer({ provider: "cursor" })).toBe(false);
+    expect(nativeReviewer({ provider: "grok" })).toBe(false);
     expect(CLAUDE_REVIEW).toBe("claude-review");
     expect(useSrc).toContain("CLAUDE_REVIEW ? parseClaudeReview(");
   });

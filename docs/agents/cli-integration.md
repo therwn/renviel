@@ -283,37 +283,6 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   (`--input-format stream-json` + `--permission-prompt-tool stdio` speaks the
   SDK's control protocol: `control_request` / `can_use_tool` on stdout, a
   `control_response` on stdin) — not built.
-- **Cursor permission card** (`engine::cursor_rejected_query` / `cursor_rejected_tool`,
-  `StreamEvent::PermissionNeeded`, `lib/permission.ts`, `PermissionNoticeCard` in Chat.tsx,
-  `send_message`'s `perm_override`): headless `cursor-agent -p` has NO approval channel
-  (no `--input-format`; it answers a web search / fetch "User Rejected" and rejects shell
-  commands unless `--force`), so the default "Agent" mode silently declines shell and web tools and the
-  model reports "rejected". Parsed from stream-json: an `interaction_query` line with `subtype:"response"`
-  for `webSearch*` / `webFetch*` whose response says rejected (requests and approved answers carry
-  nothing), and a `tool_call` `completed` whose result is `rejected` (shell = its command, other = the
-  tool's name). The runner dedupes, cleans (`permission_detail`: one line, no control characters, 160
-  chars), emits the event and persists ONE `system/permission` row (text = the CLI's own record, `detail`
-  = web|shell|other) AFTER the turn's summary holder — only for Cursor, not stopped, not failed (the
-  error row ends those), not when the turn already ran with `force`. The row is hidden, not searchable,
-  not exported; the card at the end of the transcript is drawn from it (`permissionCard`: only Cursor, not
-  running, the transcript ends there). Text is shown as plain text and never becomes a command. **Allow
-  and retry** re-sends the last request through the Retry road (`onSend(text, atts, idx, "force")` →
-  `sendTo` cuts the dead turn) with `perm_override: "force"`: `resolve_perm_override` accepts
-  `"force"` only for Cursor, refuses it for unattended sends and read-only accounts (`ask` / `plan`)
-  (its one other value, `"read-only"`, only lowers: agent-tools.md "Memory", Suggest notes), and the override
-  only changes the turn's settings COPY (the stored mode is untouched; it is not inherited by the queue,
-  workflows, automations, the issue queue, the goal loop, resume — `permission.test.ts` checks nothing in
-  `lib/` names it). `api_billing_guard` is unchanged. Allow is not offered in ask / plan /
-  force; there the card only explains. Its buttons (2026-10-26): "Allow for this turn" (the retry
-  above; it was "Allow once" until 2026-12-02: cursor-agent has no per-command allow, so the
-  whole request runs again with `--force` and every action the model takes in that turn runs, not only
-  the one on the card — the label names the turn and its tooltip `chat.perm.allowTip` says so),
-  "Always run" — the person's choice on the button: Cursor's saved mode becomes Force (the composer's
-  mode menu shows it and takes it back) and the request goes again with the override too, so it doesn't
-  wait on the settings save — and "Not now"; no note under them. **Verified**: the parser and the card rules, in unit tests on lines written in
-  the CLI's shape (`query_type`, `subtype`, the rejected reasons, `tool_call` completed lines:
-  undocumented, may change; as of cursor-agent 2026.09.26). **Not verified**: a live rejected turn
-  (the exact JSON of the rejected payload under `response` / `result` was not captured), the retry on a real account, Windows at runtime.
 - **Live web search for Codex**: `Session.web_search` → `-c
   web_search="live"` (exec: after `-m` / effort, so `exec resume` has it
   too; app-server: at start). NOT the top-level `--search` (`codex --search
@@ -476,22 +445,11 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   version). Probed on 0.155.1, 0.169.0 and 0.172.0, 2026-11-26;
   claude `--permission-mode` ∈ acceptEdits|auto|bypassPermissions|
   manual|dontAsk|plan, `--effort` ∈ low…max; copilot `--additional-mcp-config` needs
-  `@<path>` for files (bare = inline JSON); cursor perms
-  default/plan/ask/force/sandbox (ask = `--mode ask`, read-only Q&A);
+  `@<path>` for files (bare = inline JSON);
   opencode `--variant` silently ignores an unknown name; qwen (removed
   2026-11-26): positional prompt is headless (-p deprecated), `-o
   stream-json` is Claude-shaped, resume `--resume <id>`, free Qwen OAuth
   ended 2026-04 (API key / Coding Plan);
-  cursor tools arrive as `type:"tool_call"` (`parse_cursor_tool`; its own
-  `getMcpTools*` / `hookAdditionalContexts*` bookkeeping calls are
-  dropped); stream-json ALWAYS streams thinking as `{type:"thinking",
-  subtype:"delta",text}` word chunks (+ "completed") → `ReasoningDelta` —
-  the generic fallback once made each chunk a reply paragraph;
-  `interaction_query` (web approval round-trips) is ignored. In `-p`,
-  web search/fetch are auto-approved only with `--force` (else "User
-  Rejected", like shell), so Default mode can't browse; macOS
-  login lives in the Keychain unless `AGENT_CLI_CREDENTIAL_STORE=file`
-  (official; see Login detection);
   grok (official Grok Build) uses `GROK_HOME`, `grok login`, and
   `--output-format streaming-messages-json` (Claude-shaped; plain
   `streaming-json` has its own event set); kiro-cli (removed 2026-11-26)

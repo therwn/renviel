@@ -98,11 +98,11 @@ describe("the account and model picker", () => {
     p("x1", "codex"),
     p("gone", "opencode", null),
     p("c1", "claude"),
-    p("cur", "cursor", null),
+    p("cur", "grok", null),
   ];
   it("lists signed-in accounts (and the session's own) grouped by provider in app order", () => {
     const groups = pickerGroups(profiles, "cur");
-    expect(groups.map((g) => g.provider)).toEqual(["codex", "claude", "cursor"]);
+    expect(groups.map((g) => g.provider)).toEqual(["codex", "claude", "grok"]);
     expect(groups[1].accounts.map((a) => a.id)).toEqual(["c2", "c1"]);
     // a signed-out account other than the session's is left out
     expect(pickerOrder(groups).map((a) => a.id)).toEqual(["x1", "c2", "c1", "cur"]);

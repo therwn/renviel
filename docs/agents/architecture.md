@@ -6,7 +6,7 @@ Moved verbatim from `AGENTS.md` (Architecture) on 2026-11-26; the index is in `A
 
 - `src-tauri/src/main.rs` — Tauri commands + per-turn process runner. Each user
   message spawns the profile's CLI in headless mode (e.g. `codex exec --json`,
-  `claude -p --output-format stream-json`, `cursor-agent -p`,
+  `claude -p --output-format stream-json`,
   `pi --mode json`). Providers with `streams_json()` (all of them now)
   emit NDJSON parsed into normalized `StreamEvent`s (`agent-event`); the
   plain-text path (one buffered agent message) served kiro, and
@@ -17,15 +17,14 @@ Moved verbatim from `AGENTS.md` (Architecture) on 2026-11-26; the index is in `A
   showed "claude turn failed"); assistant API-error lines
   (`is_api_error_message` / top-level `error`, the `<synthetic>` message)
   are skipped on every Claude-shaped CLI — the `result` carries the error.
-  cursor's streams are Claude-Code-compatible →
-  `parse_claude` first, then the defensive `parse_agent_json` (opencode/copilot/grok
+  The others go through the defensive `parse_agent_json` (opencode/copilot/grok
   shapes). Generic-provider events may carry the session id on EVERY line
   (opencode `sessionID`) — `parse_event` extracts it via `generic_session_id`
   AND still parses content; never early-return on the id key.
   `parse_agent_json` also surfaces embedded usage (`generic_usage` →
   Context/RateLimits from part.tokens / data.usage / rate_limits shapes).
   Resume: codex `resume`, claude `--resume`, opencode `-s`,
-  copilot `--session-id`, cursor `--resume`, grok `-r`, pi `--session`,
+  copilot `--session-id`, grok `-r`, pi `--session`,
   antigravity ACP `session/resume`; none replays the transcript now.
   `run_turn` = orchestrator (prompt build, post-scrape, persist; one
   silent retry only when `retry_safe` — JSON-streaming provider, nothing
@@ -57,7 +56,7 @@ Moved verbatim from `AGENTS.md` (Architecture) on 2026-11-26; the index is in `A
   shims → PATH (`which`; Windows `search_path`) → VS Code extension dirs)
   and provider-specific CLI args + event parsing.
 - `src-tauri/src/catalog.rs` — model catalogs behind `list_models`. codex
-  `debug models`, opencode `models --verbose`, cursor `--list-models` run AS
+  `debug models`, opencode `models --verbose` run AS
   the profile (home_envs + profile_env, billing/auth env stripped like
   `build_command`, own process group, 20s cap, output used only after exit
   0) — never list with the global login.
@@ -115,7 +114,7 @@ Moved verbatim from `AGENTS.md` (Architecture) on 2026-11-26; the index is in `A
   or `pricing.ts` no longer match: see Pre-release checks. It edits nothing.
   **Last good list** (`catalog::saved`, `~/.renviel/model-catalogs.json`, key
   `<profile id | ->:<provider>`): every non-empty list a spawned CLI printed
-  (codex, claude, grok, opencode, cursor, pi) is saved with
+  (codex, claude, grok, opencode, pi) is saved with
   `cli_version_key` = the resolved binary's real path + size + mtime (no
   spawn); a read that fails or is empty answers with it when the key still
   matches, else Claude / Grok fall back to the static list and the others to

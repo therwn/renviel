@@ -51,7 +51,7 @@ export function toastFolderTrust(sessionId: string, e: unknown, onTrusted?: (s: 
  *  onto an added folder's path) isn't a file: the card says so in its own
  *  words and names the folder. Plain text only: the file names are the
  *  folder's own. Security is Zuzu's (lib/agents.ts), so the card is Zuzu
- *  speaking, like Cursor's permission card (2026-10-18). */
+ *  speaking. */
 export function FolderTrustNoticeCard({
   card,
   name,

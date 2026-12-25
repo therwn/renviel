@@ -60,10 +60,9 @@ Developer ID identity tauri falls back to ad-hoc signing
   only through `resync_turns`). `?demo` turns on `usage`, `quota`,
   `attention` and `automations` together (main.tsx adds them to the address
   before the mock loads): a full app to look around in. With it comes a
-  "test-turu" space (`tour1`…`tour10`, static transcripts, each opening with a
+  "test-turu" space (`tour1`…`tour10` without `tour4`, static transcripts, each opening with a
   "Test: …" row saying what to do): 1 the compact offer (OpenCode, 92%),
-  2 Claude `/compact` (90%), 3 the check offer, 4 Cursor's permission card,
-  5 the usage-limit card, 6 the error card, 7 the approval
+  2 Claude `/compact` (90%), 3 the check offer,  5 the usage-limit card, 6 the error card, 7 the approval
   counter ("three approvals"), 8 subagent rows, 9 the terminal split, 10 the
   effort control's Max animation. `import.meta.env.DEV` only;
   release bundles never contain it.

@@ -49,13 +49,10 @@ describe("the agents' reading tools", () => {
     }
     expect(agentToolsReach("grok", false, "default")).toBe(false);
     expect(agentToolsReach("grok", true, "default")).toBe(true);
-    expect(agentToolsReach("cursor", true, "agent")).toBe(true);
-    expect(agentToolsReach("cursor", true, "ask")).toBe(false);
-    expect(agentToolsReach("cursor", true, "plan")).toBe(false);
-    expect(agentToolsReach("cursor", false, "agent")).toBe(false);
     expect(agentToolsReach("pi", true, "all")).toBe(true);
     expect(agentToolsReach("pi", true, "read")).toBe(false);
-    expect(toolsRs).toContain("Provider::Cursor | Provider::Pi => profile.home_dir.is_some() && !read_only,");
+    expect(agentToolsReach("pi", false, "all")).toBe(false);
+    expect(toolsRs).toContain("Provider::Pi => profile.home_dir.is_some() && !read_only,");
     expect(toolsRs).toContain("Provider::Grok => profile.home_dir.is_some(),");
   });
 });
@@ -74,10 +71,10 @@ describe("servers the agent started", () => {
 describe("which agents get Renviel's tools", () => {
   it("reaches every CLI that takes an MCP server for one turn, and Settings says so without naming two", () => {
     // attach_for: per run (Claude, Codex, OpenCode, Copilot, Antigravity) or
-    // through the account's own config file (Cursor, Grok, Pi)
+    // through the account's own config file (Grok, Pi)
     expect(toolsRs).toContain("pub fn attach_for(");
     for (const p of ["OpenCode", "Copilot"]) expect(toolsRs).toContain(`Provider::${p} => {`);
-    expect(toolsRs).toContain("if !matches!(provider, Provider::Cursor | Provider::Grok | Provider::Pi) {");
+    expect(toolsRs).toContain("if !matches!(provider, Provider::Grok | Provider::Pi) {");
     expect(mainRs).toContain("renviel_tools::attach_for(&mut cmd, &profile, &session_id, read_only)");
     // never for a run nobody watches, nor one fed by other people's text
     expect(mainRs).toContain("let tools_on = !unattended && !third_party && settings.agent_tools;");

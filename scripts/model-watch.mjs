@@ -923,7 +923,7 @@ async function main() {
     say(`${behind.length} CLI cop${behind.length === 1 ? "y is" : "ies are"} behind the latest release (section 1). That is this machine, not the source, so it doesn't count as drift; but a newer CLI may name models this report didn't see.`);
   }
   say();
-  say("Not covered: Codex, OpenCode, Cursor (their lists are read live, per account, by the app itself), anything that needs a signed-in account, and prices of plans that aren't per token.");
+  say("Not covered: Codex, OpenCode (their lists are read live, per account, by the app itself), anything that needs a signed-in account, and prices of plans that aren't per token.");
 
   const text = `${lines.join("\n")}\n`;
   process.stdout.write(text);

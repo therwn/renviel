@@ -113,9 +113,9 @@ describe("CLI updates", () => {
     expect(updateToast({ provider: "codex", update: true, auto: true, done: true, ok: false, error: "x" }).kind).toBe("error");
     // no network (a Mac just awake, 2026-12-07): an automatic update stays quiet
     // and tries again; one the person asked for says so in its own words
-    const offline = "cli-update:offline\nError: Update failed: [unavailable] getaddrinfo ENOTFOUND api2.cursor.sh";
-    expect(updateToast({ provider: "cursor", update: true, auto: true, done: true, ok: false, error: offline }).kind).toBe("none");
-    expect(updateToast({ provider: "cursor", update: true, done: true, ok: false, error: offline })).toEqual({ kind: "info", key: "cliup.err.offline" });
+    const offline = "cli-update:offline\nError: Update failed: [unavailable] getaddrinfo ENOTFOUND x.ai";
+    expect(updateToast({ provider: "grok", update: true, auto: true, done: true, ok: false, error: offline }).kind).toBe("none");
+    expect(updateToast({ provider: "grok", update: true, done: true, ok: false, error: offline })).toEqual({ kind: "info", key: "cliup.err.offline" });
     expect(cliUpdateRefusal(offline)).toBe("cliup.err.offline");
   });
 

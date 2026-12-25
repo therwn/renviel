@@ -88,7 +88,7 @@ describe("reading Codex's rendered review", () => {
   it("is what a Codex account reviews with", () => {
     expect(nativeReviewer({ provider: "codex" })).toBe(true);
     // Claude has its own (claude-review.test.ts)
-    expect(nativeReviewer({ provider: "cursor" })).toBe(false);
+    expect(nativeReviewer({ provider: "grok" })).toBe(false);
   });
 });
 

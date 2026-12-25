@@ -40,7 +40,7 @@ describe("Verify after changes", () => {
     }
     expect(verifyOffer({ ...base, reach: agentToolsReach("grok", true, "default"), messages: changed() })).toBe(true);
     expect(verifyOffer({ ...base, reach: agentToolsReach("grok", false, "default"), messages: changed() })).toBe(false);
-    expect(verifyOffer({ ...base, reach: agentToolsReach("cursor", true, "plan"), messages: changed() })).toBe(false);
+    expect(verifyOffer({ ...base, reach: agentToolsReach("pi", true, "read"), messages: changed() })).toBe(false);
     // Chat hands it the same reach as the visual offer, a Grok project's own
     // `renviel` server included
     expect(chatTsx).toContain("reach: toolsReach,");

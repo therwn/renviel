@@ -1,9 +1,9 @@
 //! One-click CLI install ("Install" wherever a provider CLI is missing).
 //!
 //! Each provider's documented install method, run without a terminal:
-//! - claude, cursor, grok: the vendor's native installer script (bash
+//! - claude, grok: the vendor's native installer script (bash
 //!   on macOS, PowerShell on Windows; no Node). They land in their own dirs
-//!   (~/.local/bin, %LOCALAPPDATA%\cursor-agent, ~/.grok/bin), which
+//!   (~/.local/bin, ~/.grok/bin), which
 //!   `engine::which` checks directly — the PATH edits they make only reach
 //!   new processes (Windows: `refresh_path` re-reads it after an install into
 //!   the PATH children get, `engine::child_path`).
@@ -81,7 +81,6 @@ pub fn native_script(p: Provider) -> Option<&'static str> {
     {
         match p {
             Provider::Claude => Some("irm https://claude.ai/install.ps1 | iex"),
-            Provider::Cursor => Some("irm 'https://cursor.com/install?win32=true' | iex"),
             Provider::Grok => Some("irm https://x.ai/cli/unified/install.ps1 | iex"),
             _ => None,
         }
@@ -90,7 +89,6 @@ pub fn native_script(p: Provider) -> Option<&'static str> {
     {
         match p {
             Provider::Claude => Some("curl -fsSL https://claude.ai/install.sh | bash"),
-            Provider::Cursor => Some("curl https://cursor.com/install -fsS | bash"),
             Provider::Grok => Some("curl -fsSL https://x.ai/cli/unified/install.sh | bash"),
             _ => None,
         }
@@ -477,7 +475,7 @@ fn watch_download(app: AppHandle, p: Provider, pkg: &'static str, cache: PathBuf
     })
 }
 
-/// how long one install or update command may run (cursor's download is 77 MB)
+/// how long one install or update command may run (a CLI's download can be large)
 const RUN_CAP: Duration = Duration::from_secs(30 * 60);
 
 /// Run `cmd`, streaming each output line to the UI. Err carries the tail.
@@ -1055,7 +1053,7 @@ pub fn update_once(
         Method::Npm(_) | Method::Script | Method::NewLine => install(app, p),
         Method::Own(bin, args) => {
             emit(app, p, json!({ "stage": "update" }));
-            // a Windows npm / cursor shim runs as the node script it wraps, as for a turn
+            // a Windows npm shim runs as the node script it wraps, as for a turn
             let mut c = engine::base_std_command(bin);
             c.args(*args).current_dir(crate::store::app_dir());
             let res = run_streamed(app, p, c);
@@ -1245,7 +1243,7 @@ fn install(app: &AppHandle, p: Provider) -> Result<(), String> {
         #[cfg(target_os = "windows")]
         let cmd = {
             // Windows PowerShell 5.1's progress bar slows Invoke-WebRequest
-            // (cursor's 77 MB) to a crawl
+            // (a large download) to a crawl
             let script = format!("$ProgressPreference='SilentlyContinue'; {script}");
             let mut c = windows_powershell();
             c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script]);

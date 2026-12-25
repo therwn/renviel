@@ -151,7 +151,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   stays the owner's.
 - **Second opinion**: `second_opinion(session, profile)` runs another
   account read-only (`Provider::read_only_perm`: codex read-only,
-  claude/opencode/cursor plan (opencode with the shell denied too,
+  claude/opencode plan (opencode with the shell denied too,
   `engine::OPENCODE_FAMILY_READ_ONLY`), pi read (`--tools
   read,grep,find,ls --no-mcp`); copilot/grok/antigravity unsupported; qwen
   plan and kiro trust-read went with them, 2026-11-26) on a fresh session
@@ -184,8 +184,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   the send); the outcome is read from the transcript (`turnOutcome`:
   error / usage limit → the run PAUSES — never an automatic switch). The
   queue dispatcher skips a session whose workflow runs. Rules
-  (`workflowProblem`): one account per provider (`vendorOf`: Cursor and Grok
-  Build are one) in a workflow (two of one provider read as getting around limits), no OpenCode coding-plan or
+  (`workflowProblem`): one account per provider in a workflow (two of one provider read as getting around limits), no OpenCode coding-plan or
   endpoint-plan steps (personal interactive use only — `providers.ts
   interactiveOnly`; `INTERACTIVE_ONLY` is empty since Qwen went, 2026-11-26),
   reviews need `READ_ONLY_PROVIDERS`. Saved in settings.json `workflows`

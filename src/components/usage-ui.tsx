@@ -103,7 +103,6 @@ const PROVIDER_HUE: Record<string, number> = {
   claude: 22,
   opencode: 45,
   copilot: 280,
-  cursor: 195,
   grok: 0,
   pi: 110,
   antigravity: 220,

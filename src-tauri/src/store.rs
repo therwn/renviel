@@ -1556,6 +1556,36 @@ mod tests {
     }
     use crate::model::ChatMsg;
 
+    /// A session from a build with the Cursor CLI loads whole: its account is
+    /// gone (the chat shows "Switch account"), its messages keep who wrote them,
+    /// and its permission card's row stays a row.
+    #[test]
+    fn a_removed_providers_session_loads() {
+        let dir = std::env::temp_dir().join(format!("rv-load-removed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("s-cursor.json");
+        let v = serde_json::json!({
+            "id": "s-cursor", "title": "t", "workdir": "/w", "profile_id": "p-3", "cli_session_id": "c1",
+            "messages": [
+                {"role": "user", "kind": "text", "text": "hi", "ts": 1},
+                {"role": "agent", "kind": "text", "text": "hello", "ts": 2, "provider": "cursor", "profile_label": "C"},
+                {"role": "system", "kind": "permission", "text": "ls -la", "detail": "shell", "ts": 3, "provider": "cursor"},
+            ],
+            "handoffs": [], "created_at": 0, "updated_at": 3
+        });
+        std::fs::write(&file, v.to_string()).unwrap();
+        let got = load_sessions(std::slice::from_ref(&file));
+        assert!(file.exists(), "not set aside as broken");
+        assert_eq!((got.len(), got["s-cursor"].profile_id.as_str()), (1, "p-3"));
+        let raw = std::fs::read_to_string(&file).unwrap();
+        let whole: crate::model::Session = serde_json::from_str(&raw).unwrap();
+        assert_eq!(whole.messages.len(), 3);
+        assert_eq!((whole.messages[1].provider, whole.messages[1].provider_id.as_deref()), (None, Some("cursor")));
+        assert_eq!((whole.messages[2].kind.as_str(), whole.messages[2].text.as_str()), ("permission", "ls -la"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A removed provider's account stays in profiles.json, as it was, until
     /// the person removes its data; nothing else unreadable is kept.
     #[test]
@@ -1567,6 +1597,13 @@ mod tests {
         assert!(removed_profile_of(&serde_json::json!({"provider": "kimi"})).is_none());
         let written = profiles_file(&[], std::slice::from_ref(&gemini));
         assert_eq!(written, vec![gemini]);
+        // one a build with the Cursor CLI wrote, beside an account that loads
+        let cursor = serde_json::json!({"id": "p-3", "provider": "cursor", "label": "C", "home_dir": "/h/profiles/p-3", "account_hint": "me", "created_at": 1});
+        assert!(serde_json::from_value::<crate::model::Profile>(cursor.clone()).is_err());
+        assert_eq!(removed_profile_of(&cursor), Some(("p-3".to_string(), Some(PathBuf::from("/h/profiles/p-3")))));
+        let codex: crate::model::Profile = serde_json::from_value(serde_json::json!({"id": "p-4", "provider": "codex", "label": "W", "home_dir": "/h/profiles/p-4", "account_hint": null, "created_at": 1})).unwrap();
+        let written = profiles_file(&[codex], std::slice::from_ref(&cursor));
+        assert_eq!((written.len(), &written[1]), (2, &cursor));
     }
 
     fn test_account(token: &str) -> Account {

@@ -19,7 +19,6 @@ export const STORAGE_COLORS: Record<Provider | "app" | "cli", string> = {
   codex: "#10a37f",
   opencode: "#f59e0b",
   copilot: "#8b5cf6",
-  cursor: "#0ea5e9",
   grok: "#ec4899",
   pi: "#6366f1",
   antigravity: "#3b82f6",

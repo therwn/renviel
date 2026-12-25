@@ -7,7 +7,7 @@
 // 2. Otherwise the FALLBACK below, for older turns and for CLIs that report
 //    no money: the turn's tokens at the providers' published API list
 //    prices. Only models read on the vendors' own pages get a rate; anything
-//    else (Cursor's and Copilot's own plans, Pi's subscriptions, retired
+//    else (Copilot's own plans, Pi's subscriptions, retired
 //    or renamed ids) shows nothing rather than a guess.
 // Either way it is the bill on an API-key account and the API-equivalent
 // value on a subscription (which isn't charged per turn). Pure, tested.
@@ -159,7 +159,7 @@ function claudeKey(m: string): string | null {
   // claude-sonnet-4-5, claude-opus-4-1-20250805, us.anthropic.claude-haiku-4-5…
   const a = /claude-(opus|sonnet|haiku|fable|mythos)-(\d+)(?:[-.](\d{1,2}))?(?![\d])/.exec(m);
   if (a) return `${a[1]} ${a[2]}${a[3] ? `.${a[3]}` : ""}`;
-  // Cursor's spelling: claude-4.5-sonnet(-thinking)
+  // Cursor CLI's spelling, in transcripts it left: claude-4.5-sonnet(-thinking)
   const b = /claude-(\d+)(?:[.-](\d))?-(opus|sonnet|haiku|fable|mythos)(?![a-z])/.exec(m);
   if (b) return `${b[3]} ${b[1]}${b[2] ? `.${b[2]}` : ""}`;
   return null;

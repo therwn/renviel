@@ -34,7 +34,7 @@ pub fn build(profile: &Profile, settings: &Settings, bin: &Path, workdir: &str, 
     let base = engine::base_std_command(bin);
     let mut cmd = CommandBuilder::new(base.get_program());
     cmd.args(base.get_args());
-    // what the resolution itself sets (cursor's CURSOR_INVOKED_AS)
+    // what the resolution itself sets (PATH, `NO_CWD_EXE_SEARCH` for a batch shim)
     for (k, v) in base.get_envs() {
         match v {
             Some(v) => cmd.env(k, v),

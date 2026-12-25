@@ -9,7 +9,7 @@
 //! | channel | who owns it | automatic (default on) | otherwise |
 //! |---|---|---|---|
 //! | **npm** — Renviel's prefix `~/.renviel/cli` | Renviel | yes | — |
-//! | **own** — the vendor installer's copy (`~/.local`, `~/.grok`…) with an update command that asks nothing (`claude update`, `cursor-agent update`, `grok update`) | the vendor's updater | yes (the vendors' own default) | — |
+//! | **own** — the vendor installer's copy (`~/.local`, `~/.grok`…) with an update command that asks nothing (`claude update`, `grok update`) | the vendor's updater | yes (the vendors' own default) | — |
 //! | **script** — a vendor-script copy without such a command (amp, kiro on Windows) | the vendor | no (a full download) | one click |
 //! | **npm-global** — the person's own `npm i -g` | the person | no | a notice + one click (or the command when npm can't write there) |
 //! | **brew** — a Homebrew formula or cask | the person | no | a notice + one click |
@@ -40,7 +40,7 @@ use crate::model::{Provider, Settings};
 /// how long a registry answer counts
 pub const TTL_SECS: u64 = 12 * 3600;
 /// how often an automatic run may start an own update command whose newest
-/// version can't be read (cursor, grok)
+/// version can't be read (grok)
 pub const OWN_EVERY_SECS: u64 = 24 * 3600;
 /// how often the automatic updates look again after the first pass, by the
 /// wall clock (`pass_due`)
@@ -108,7 +108,7 @@ impl Method {
 /// Mac 2026-11-09 by their `--help`)
 fn own_command(p: Provider) -> Option<&'static [&'static str]> {
     match p {
-        Provider::Claude | Provider::Cursor | Provider::Grok => Some(&["update"]),
+        Provider::Claude | Provider::Grok => Some(&["update"]),
         _ => None,
     }
 }
@@ -124,8 +124,7 @@ pub fn published_package(p: Provider) -> Option<&'static str> {
 }
 
 /// whether `bin`, what `p` runs as (`engine::resolve_binary`), is the path
-/// named in Settings. That path can be there and not be used: a Cursor CLI
-/// that can't run an account is passed over
+/// named in Settings
 pub fn overridden(p: Provider, settings: &Settings, bin: &Path) -> bool {
     settings.bin(p).is_some_and(|b| Path::new(b) == bin)
 }
@@ -159,11 +158,6 @@ pub fn method_in(p: Provider, bin: &Path, real: &Path, script: Option<&Path>, pr
                 return Method::None;
             }
         }
-    }
-    // Cursor's own copy, run directly because `cursor-agent` leads to Grok
-    // (`engine::resolve_binary`): `update` there is the switch's own logic
-    if p == Provider::Cursor && home.is_some_and(|h| bin.starts_with(h.join(".local/share/cursor-agent/versions"))) {
-        return Method::None;
     }
     if let Some(m) = brew_of(real) {
         return m;
@@ -207,17 +201,11 @@ fn in_own_dir(p: Provider, bin: &Path, home: Option<&Path>) -> bool {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Some(h) = home {
         match p {
-            // claude.ai/install.sh and cursor.com/install: ~/.local/bin
-            Provider::Claude | Provider::Cursor => dirs.push(h.join(".local")),
+            // claude.ai/install.sh: ~/.local/bin
+            Provider::Claude => dirs.push(h.join(".local")),
             // x.ai/cli/unified/install.sh: ~/.grok/bin
             Provider::Grok => dirs.push(h.join(".grok")),
             _ => {}
-        }
-    }
-    #[cfg(target_os = "windows")]
-    if p == Provider::Cursor {
-        if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-            dirs.push(local.join("cursor-agent"));
         }
     }
     dirs.iter().any(|d| bin.starts_with(d))
@@ -305,7 +293,7 @@ pub fn installed_version(prefix: &Path, pkg: &str) -> Option<String> {
 }
 
 /// the version folder a vendor installer runs its binary from:
-/// `…/claude/versions/2.1.289`, `…/cursor-agent/versions/2026.09.26-dd393fe/…`,
+/// `…/claude/versions/2.1.289`,
 /// and on macOS, since Claude Code ships as an app bundle (seen 2026-12-22),
 /// `…/claude/versions/bundles/2.1.355@<hash>/claude.app/Contents/MacOS/claude`
 /// and Grok's own file, `…/.grok/downloads/agent-host-2.0.25-macos-aarch64`
@@ -318,8 +306,7 @@ pub fn version_from_path(real: &Path) -> Option<String> {
     let at = parts.iter().position(|s| *s == "versions")?;
     let at = if parts.get(at + 1) == Some(&"bundles") { at + 1 } else { at };
     let v = parts.get(at + 1)?;
-    // cursor's folders carry a build hash after the date, claude's bundles one
-    // after an @: keep the version part
+    // claude's bundles carry a build hash after an @: keep the version part
     let v = v.split(['-', '@']).next().unwrap_or(v);
     (installer::parse_ver(v).is_some() && plain_version(v)).then(|| v.to_string())
 }
@@ -668,7 +655,7 @@ pub fn offline_coded(e: String) -> String {
 
 /// Whether an update's error says the network wasn't reachable (no DNS, no
 /// route, a timeout), as a Mac just awake from sleep gives before its Wi-Fi is
-/// back: Cursor's `getaddrinfo ENOTFOUND api2.cursor.sh`, Grok's "Couldn't
+/// back: Node's `getaddrinfo ENOTFOUND <host>`, Grok's "Couldn't
 /// reach the Grok CLI update server", npm's `EAI_AGAIN`, curl's "Could not
 /// resolve host".
 pub fn offline_error(e: &str) -> bool {
@@ -725,12 +712,12 @@ pub fn pass_due(last: SystemTime, now: SystemTime) -> bool {
 mod tests {
     use super::*;
 
-    /// The two messages of 2026-12-07 (Cursor and Grok after a wake from
-    /// sleep) and npm's are offline; an update's other failures aren't.
+    /// Messages of 2026-12-07 (a Node CLI's updater and Grok's after a wake
+    /// from sleep) and npm's are offline; an update's other failures aren't.
     #[test]
     fn offline_errors_are_told_apart() {
         for e in [
-            "Error: Update failed: [unavailable] getaddrinfo ENOTFOUND api2.cursor.sh",
+            "Error: Update failed: [unavailable] getaddrinfo ENOTFOUND updates.example.com",
             "Error: Couldn't reach the Grok CLI update server. Check your internet connection and try again.",
             "npm ERR! code EAI_AGAIN\nnpm ERR! request to https://registry.npmjs.org/x failed",
             "curl: (6) Could not resolve host: claude.ai",
@@ -746,14 +733,14 @@ mod tests {
         }
     }
 
-    /// a path in Settings that is there and passed over isn't what runs
+    /// only the path named in Settings is the person's own, for that CLI alone
     #[test]
     fn only_the_path_that_runs_is_the_persons_own() {
         let mut s = Settings::default();
-        s.bins.insert("cursor".into(), "/old/cursor-agent".into());
-        assert!(overridden(Provider::Cursor, &s, Path::new("/old/cursor-agent")));
-        assert!(!overridden(Provider::Cursor, &s, Path::new("/home/.local/bin/cursor-agent")));
-        assert!(!overridden(Provider::Grok, &s, Path::new("/old/cursor-agent")));
+        s.bins.insert("claude".into(), "/old/claude".into());
+        assert!(overridden(Provider::Claude, &s, Path::new("/old/claude")));
+        assert!(!overridden(Provider::Claude, &s, Path::new("/home/.local/bin/claude")));
+        assert!(!overridden(Provider::Grok, &s, Path::new("/old/claude")));
     }
 
     #[test]
@@ -887,10 +874,6 @@ mod tests {
         assert_eq!(grok("grok-1.0.116-macos-aarch64").as_deref(), Some("1.0.116"));
         assert_eq!(grok("grok-macos-aarch64"), None);
         assert_eq!(version_from_path(Path::new("/u/.local/share/claude/versions/2.1.289")).as_deref(), Some("2.1.289"));
-        assert_eq!(
-            version_from_path(Path::new("/u/.local/share/cursor-agent/versions/2026.09.26-dd393fe/cursor-agent")).as_deref(),
-            Some("2026.09.26")
-        );
         // Claude Code as a macOS app bundle
         assert_eq!(
             version_from_path(Path::new("/u/.local/share/claude/versions/bundles/2.1.355@ade3ec381d7f.8719bd49/claude.app/Contents/MacOS/claude")).as_deref(),
@@ -942,7 +925,7 @@ mod tests {
         assert_eq!(below_tested(Provider::Codex, "0.150.0"), Some("0.155.1"));
         assert_eq!(below_tested(Provider::Codex, "0.164.0"), None);
         assert_eq!(below_tested(Provider::Pi, "1.5.0"), Some("1.6.1"));
-        assert_eq!(below_tested(Provider::Cursor, "1.0.0"), None);
+        assert_eq!(below_tested(Provider::Antigravity, "1.0.0"), None);
     }
 
     #[test]
@@ -991,11 +974,11 @@ mod tests {
         save(&c);
         assert_eq!(latest(&src, false), Some(("9.9.9".into(), true)));
         let mut c = load();
-        c.own_ran.remove("cursor");
+        c.own_ran.remove("grok");
         save(&c);
-        assert!(own_due(Provider::Cursor));
-        own_ran(Provider::Cursor);
-        assert!(!own_due(Provider::Cursor));
+        assert!(own_due(Provider::Grok));
+        own_ran(Provider::Grok);
+        assert!(!own_due(Provider::Grok));
         // the switch goes on once, also over a saved `false`
         let mut s = Settings { cli_auto_update: false, cli_updates_seeded: false, ..Settings::default() };
         assert!(seed(&mut s));

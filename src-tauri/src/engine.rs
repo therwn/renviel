@@ -15,11 +15,6 @@ pub fn http() -> ureq::Agent {
 }
 
 pub fn which(bin: &str) -> Option<PathBuf> {
-    which_that(bin, &|_| true)
-}
-
-/// [`which`], passing over the copies `ok` refuses
-fn which_that(bin: &str, ok: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     let home = dirs::home_dir();
     // Vendor installers first, npm/Homebrew globals after: an old npm copy
@@ -42,11 +37,6 @@ fn which_that(bin: &str, ok: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
             candidates.push(h.join(format!(".amp/bin/{bin}.exe")));
         }
         if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-            // cursor (cursor.com/install?win32=true) — see base_command
-            // (not its `grok.cmd`: Cursor's own switch to Grok writes one there)
-            if bin == "cursor-agent" {
-                candidates.push(local.join("cursor-agent").join("cursor-agent.cmd"));
-            }
             // kiro (per-user MSI from cli.kiro.dev/install.ps1)
             candidates.push(local.join("Kiro-Cli").join(format!("{bin}.exe")));
         }
@@ -63,7 +53,7 @@ fn which_that(bin: &str, ok: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
     #[cfg(not(target_os = "windows"))]
     {
         if let Some(h) = &home {
-            // claude / cursor / kiro links (native installers)
+            // claude / grok links (native installers)
             candidates.push(h.join(format!(".local/bin/{bin}")));
             // grok (x.ai/cli/unified/install.sh)
             candidates.push(h.join(format!(".grok/bin/{bin}")));
@@ -79,7 +69,7 @@ fn which_that(bin: &str, ok: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
         }
     }
     for p in candidates {
-        if p.exists() && ok(&p) {
+        if p.exists() {
             return Some(p);
         }
     }
@@ -89,7 +79,7 @@ fn which_that(bin: &str, ok: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
     // spawned. Only runnable extensions — npm's extensionless sh shim isn't.
     #[cfg(target_os = "windows")]
     {
-        search_path(bin, &child_path(), &[".exe", ".cmd", ".bat", ".com"]).filter(|p| ok(p))
+        search_path(bin, &child_path(), &[".exe", ".cmd", ".bat", ".com"])
     }
     // macOS: the same walk in Rust: `/usr/bin/which`
     // was a process per miss, and a missing CLI (glab) is looked up at every
@@ -97,19 +87,19 @@ fn which_that(bin: &str, ok: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
     // we started with.
     #[cfg(not(target_os = "windows"))]
     {
-        search_path_unix(bin, &child_path(), ok)
+        search_path_unix(bin, &child_path())
     }
 }
 
 /// `which` in Rust: the first `<dir>/<bin>` in PATH order that is an
 /// executable file (a link is followed, like `which` does).
 #[cfg(not(target_os = "windows"))]
-fn search_path_unix(bin: &str, path: &std::ffi::OsStr, ok: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
+fn search_path_unix(bin: &str, path: &std::ffi::OsStr) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     std::env::split_paths(path)
         .filter(|d| !d.as_os_str().is_empty())
         .map(|d| d.join(bin))
-        .find(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0) && ok(p))
+        .find(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
 }
 
 /// First `<dir>/<bin><ext>` that is a file, in PATH order and then `exts`
@@ -247,71 +237,6 @@ fn app_cli_bin(name: &str) -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.exists())
 }
 
-/// Whether what answers to the name `cursor-agent` can run a Cursor account.
-///
-/// * Not Grok: grok 2's installer links a free `cursor-agent` name to its own
-///   `agent-host`, and Cursor's CLI can be switched to Grok; every Cursor
-///   account then ran Grok (2026-12-25).
-/// * On macOS, not a build from before `AGENT_CLI_CREDENTIAL_STORE`
-///   (2026-06): it puts the sign-in in the keychain whatever it is told, and an
-///   account's own home has none, so macOS asked to reset the keychain
-///   ("A keychain cannot be found to store “cursor-user.”").
-///
-/// A refused copy counts as not installed, and the Install button brings the
-/// current one.
-fn runs_cursor_accounts(bin: &Path) -> bool {
-    !is_grok_host(bin) && !(cfg!(target_os = "macos") && keychain_only_cursor(bin))
-}
-
-/// Whether `bin` is really grok 2 (`agent-host`) under another name
-fn is_grok_host(bin: &Path) -> bool {
-    let real = std::fs::canonicalize(bin).unwrap_or_else(|_| bin.to_path_buf());
-    let name = real.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    if name.starts_with("agent-host") || name.starts_with("grok") {
-        return true;
-    }
-    // Windows: a shim that starts agent-host.exe, unless Cursor's own versions
-    // are beside it (`cursor_windows_entry` runs those, not the shim)
-    is_batch_file(&real)
-        && real.parent().is_none_or(|d| cursor_windows_entry(d).is_none())
-        && std::fs::read_to_string(&real).is_ok_and(|t| t.to_ascii_lowercase().contains("agent-host"))
-}
-
-/// Whether the Cursor CLI at `bin` doesn't know `AGENT_CLI_CREDENTIAL_STORE`,
-/// read from the program itself (`index.js` beside it), once per build. A
-/// package laid out another way is taken as it is.
-fn keychain_only_cursor(bin: &Path) -> bool {
-    type Seen = std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, bool)>;
-    static SEEN: std::sync::Mutex<Option<Seen>> = std::sync::Mutex::new(None);
-    let real = std::fs::canonicalize(bin).unwrap_or_else(|_| bin.to_path_buf());
-    let Some(index) = real.parent().map(|d| d.join("index.js")).filter(|p| p.is_file()) else { return false };
-    let at = std::fs::metadata(&index).and_then(|m| m.modified()).ok();
-    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    let seen = seen.get_or_insert_with(Default::default);
-    if let Some((when, old)) = seen.get(&index) {
-        if *when == at {
-            return *old;
-        }
-    }
-    let Ok(code) = std::fs::read(&index) else { return false };
-    let old = !String::from_utf8_lossy(&code).contains("AGENT_CLI_CREDENTIAL_STORE");
-    seen.insert(index, (at, old));
-    old
-}
-
-/// The newest Cursor CLI its own installer left in `home`, for when the
-/// `cursor-agent` name leads to Grok
-#[cfg(not(target_os = "windows"))]
-fn newest_cursor_version(home: &Path) -> Option<PathBuf> {
-    std::fs::read_dir(home.join(".local/share/cursor-agent/versions"))
-        .ok()?
-        .flatten()
-        .filter_map(|e| Some((cursor_version_key(&e.file_name().to_string_lossy())?, e.path().join("cursor-agent"))))
-        .filter(|(_, bin)| bin.is_file() && runs_cursor_accounts(bin))
-        .max_by_key(|(key, _)| *key)
-        .map(|(_, bin)| bin)
-}
-
 /// The Grok program found last (`resolve_binary`), so what reads an account's
 /// files knows which Grok signed it in without asking Settings
 static GROK_BIN: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
@@ -358,10 +283,9 @@ pub fn resolve_binary(provider: Provider, settings: &Settings) -> Option<PathBuf
 }
 
 fn find_binary(provider: Provider, settings: &Settings) -> Option<PathBuf> {
-    let ok = |b: &Path| provider != Provider::Cursor || runs_cursor_accounts(b);
     if let Some(p) = settings.bin(provider) {
         let pb = PathBuf::from(p);
-        if pb.exists() && ok(&pb) {
+        if pb.exists() {
             return Some(pb);
         }
     }
@@ -378,22 +302,9 @@ fn find_binary(provider: Provider, settings: &Settings) -> Option<PathBuf> {
             provider
                 .binary_candidates()
                 .iter()
-                .find_map(|name| which_that(name, &ok))
+                .find_map(|name| which(name))
         })
-        .or_else(|| cursor_behind_grok(provider))
         .or_else(|| vscode_ext_binary(provider))
-}
-
-#[cfg(not(target_os = "windows"))]
-fn cursor_behind_grok(provider: Provider) -> Option<PathBuf> {
-    // only when the name is there and is Grok: a removed link stays removed
-    (provider == Provider::Cursor && which("cursor-agent").is_some_and(|b| is_grok_host(&b))).then(|| newest_cursor_version(&dirs::home_dir()?))?
-}
-
-/// (there the shim's own folder holds the versions: `cursor_windows_entry`)
-#[cfg(target_os = "windows")]
-fn cursor_behind_grok(_: Provider) -> Option<PathBuf> {
-    None
 }
 
 pub fn detect_tools(settings: &Settings) -> ToolPaths {
@@ -457,47 +368,6 @@ pub(crate) fn parse_npm_shim(content: &str, shim_dir: &Path) -> Option<PathBuf> 
             (name != "node.exe" && name != "node").then_some(p)
         })
         .last()
-}
-
-/// Base command for a provider binary. On Windows an npm `.cmd` shim is
-/// resolved to its real target (`node <script>` or the packaged `.exe`):
-/// Rust refuses to pass arguments containing newlines through cmd.exe
-/// (CVE-2024-24576 hardening) and cmd caps the command line at 8191 chars —
-/// both of which multi-line prompts, handoff docs and replays hit.
-/// Sort key of a cursor-agent version dir: `YYYY.MM.DD-<commit>` or
-/// `YYYY.MM.DD-HH-MM-SS-<commit>` (cursor-agent.ps1's own rule).
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-fn cursor_version_key(name: &str) -> Option<[u32; 6]> {
-    let parts: Vec<&str> = name.split('-').collect();
-    let date: Vec<u32> = parts.first()?.split('.').map(|p| p.parse().ok()).collect::<Option<_>>()?;
-    if date.len() != 3 || parts.len() < 2 {
-        return None;
-    }
-    let time: Vec<u32> = if parts.len() >= 5 {
-        parts[1..4].iter().map(|p| p.parse().ok()).collect::<Option<_>>()?
-    } else {
-        vec![0, 0, 0]
-    };
-    Some([date[0], date[1], date[2], time[0], time[1], time[2]])
-}
-
-/// cursor-agent on Windows: `<dir>\cursor-agent.cmd` → powershell →
-/// `cursor-agent.ps1` → the newest `versions\<v>\node.exe index.js`. Going
-/// straight to that last step avoids cmd.exe (no newline args, 8191-char
-/// lines) and a PowerShell start per turn.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-fn cursor_windows_entry(dir: &Path) -> Option<(PathBuf, PathBuf)> {
-    std::fs::read_dir(dir.join("versions"))
-        .ok()?
-        .flatten()
-        .filter_map(|e| {
-            let key = cursor_version_key(&e.file_name().to_string_lossy())?;
-            let v = e.path();
-            let (node, index) = (v.join("node.exe"), v.join("index.js"));
-            (node.is_file() && index.is_file()).then_some((key, node, index))
-        })
-        .max_by_key(|(key, _, _)| *key)
-        .map(|(_, node, index)| (node, index))
 }
 
 /// An extensionless file that starts with a node shebang (`#!/usr/bin/env node`).
@@ -567,6 +437,11 @@ pub fn base_std_command(bin: &Path) -> std::process::Command {
     c
 }
 
+/// Base command for a provider binary. On Windows an npm `.cmd` shim is
+/// resolved to its real target (`node <script>` or the packaged `.exe`):
+/// Rust refuses to pass arguments containing newlines through cmd.exe
+/// (CVE-2024-24576 hardening) and cmd caps the command line at 8191 chars —
+/// both of which multi-line prompts, handoff docs and replays hit.
 fn resolve_std_command(bin: &Path) -> std::process::Command {
     use std::process::Command;
     #[cfg(target_os = "windows")]
@@ -574,17 +449,6 @@ fn resolve_std_command(bin: &Path) -> std::process::Command {
         let is_batch = is_batch_file(bin);
         if is_batch {
             let dir = bin.parent().unwrap_or(Path::new("."));
-            // by name: Cursor's switch to Grok puts a `grok.cmd` in that folder too
-            let cursor = bin.file_stem().and_then(|s| s.to_str()).is_some_and(|s| s.eq_ignore_ascii_case("cursor-agent") || s.eq_ignore_ascii_case("agent"));
-            if let Some((node, index)) = cursor_windows_entry(dir).filter(|_| cursor) {
-                let mut c = Command::new(node);
-                c.arg(index);
-                // what the .cmd/.ps1 pair would set
-                if let Some(name) = bin.file_name() {
-                    c.env("CURSOR_INVOKED_AS", name);
-                }
-                return c;
-            }
             let target = std::fs::read_to_string(bin)
                 .ok()
                 .and_then(|c| parse_npm_shim(&c, dir))
@@ -810,7 +674,7 @@ fn known_model_efforts(provider: Provider, model: &str, settings: &Settings) -> 
 
 /// The reasoning effort a turn really passes to the CLI: the session's pick,
 /// else Settings → provider default — and None for CLIs that take no effort
-/// flag (qwen, cursor), so the UI never shows one that wasn't
+/// flag, so the UI never shows one that wasn't
 /// applied. Keep the list in sync with build_command's `--effort`-style args.
 ///
 /// A level the turn's model doesn't list is skipped (the model's own default
@@ -860,8 +724,8 @@ fn pick_effort(chosen: Option<String>, default: Option<String>, levels: Option<&
     chosen.filter(ok).or_else(|| default.filter(ok))
 }
 
-/// Message for a failed Claude-shaped `result` event. claude, cursor, qwen
-/// and grok all emit this shape, so the text must not name a provider
+/// Message for a failed Claude-shaped `result` event. claude and
+/// grok both emit this shape, so the text must not name a provider
 /// (grok showed "claude turn failed"): the CLI's own `result` / `error` /
 /// `errors`, else its `subtype` (error_during_execution, error_max_turns…).
 fn result_error_text(v: &serde_json::Value) -> String {
@@ -974,8 +838,8 @@ pub const CLAUDE_UNATTENDED_DENY: &[&str] = &["WebFetch", "WebSearch"];
 ///   scheduled automations stay `PerMode`: their prompt is the person's.
 ///
 /// Only the CLIs whose pre-approval is a per-run flag honour it (Claude's
-/// `--allowedTools`, Codex's `default_tools_approval_mode`, Cursor's
-/// `--approve-mcps`). Grok's trust lives in a file shared by every
+/// `--allowedTools`, Codex's `default_tools_approval_mode`).
+/// Grok's trust lives in a file shared by every
 /// run of the profile and OpenCode's in the CLI's own rules: unchanged.
 ///
 /// `Off` is a run nobody watches that must not reach any MCP server at all:
@@ -1132,12 +996,11 @@ pub fn build_command_with(
     let perm = settings.permission(profile.provider).to_string();
     let effort = applied_effort_for(profile, session, settings);
     // folder trust (folder_trust.rs): what the folder's own project
-    // configuration may do in this turn. Callers refuse a Refuse verdict before
-    // building; the arms below also leave their trust overrides out for it.
+    // configuration may do in this turn. Callers refuse a Refuse verdict
+    // before building
     use crate::folder_trust::Verdict;
     let folder = guards.folder.unwrap_or_else(|| crate::folder_trust::gate_for_session(profile.provider, session, settings).verdict());
     let restricted = folder == Verdict::Restricted;
-    let refused = folder == Verdict::Refused;
     match profile.provider {
         Provider::Codex => {
             cmd.arg("exec");
@@ -1477,43 +1340,6 @@ pub fn build_command_with(
             }
             cmd.current_dir(&session.workdir);
         }
-        Provider::Cursor => {
-            // cursor-agent: `agent -p --output-format stream-json --trust`
-            // (headless requires workspace trust), --resume continues a chat
-            cmd.arg("-p")
-                .args((!by_stdin).then_some(prompt))
-                .arg("--output-format")
-                .arg("stream-json");
-            // not for an untrusted folder with project hooks / MCP servers
-            // (folder_trust.rs): without it the CLI itself stops at "Workspace
-            // Trust Required" (the same words in `-f` / `--yolo`, which trust
-            // too — Renviel refuses before any of them)
-            if !refused {
-                cmd.arg("--trust");
-            }
-            if let Some(id) = &session.cli_session_id {
-                cmd.arg("--resume").arg(id);
-            }
-            if let Some(m) = &model {
-                cmd.arg("--model").arg(m);
-            }
-            match perm.as_str() {
-                "force" => {
-                    cmd.arg("--force");
-                }
-                "sandbox" => {
-                    cmd.arg("--sandbox").arg("enabled");
-                }
-                "plan" => {
-                    cmd.arg("--mode").arg("plan");
-                }
-                "ask" => {
-                    cmd.arg("--mode").arg("ask");
-                }
-                _ => {}
-            }
-            cmd.current_dir(&session.workdir);
-        }
         Provider::Grok => {
             // streaming-messages-json is the Claude-shaped variant
             // (system/init, assistant, user, result) — parse_claude reads it
@@ -1631,7 +1457,7 @@ pub fn cli_env_ops_with(profile: &Profile, settings: &Settings, endpoint_token: 
     for var in profile.provider.home_envs() {
         ops.push(EnvOp::Set((*var).into(), home.clone().into_os_string()));
     }
-    // same per-profile env the login used (cursor file credentials, …)
+    // same per-profile env the login used (Copilot's GH_CONFIG_DIR, …)
     for (k, v) in profile.provider.profile_env(&home) {
         ops.push(EnvOp::Set(k.into(), v.into()));
     }
@@ -1946,7 +1772,7 @@ fn toml_escape(s: &str) -> String {
 }
 
 /// `{"mcpServers": {name: {command, args, env}}}` — the shared document shape
-/// understood by claude/copilot/qwen/cursor/kiro MCP configs. Name and
+/// understood by claude/copilot MCP configs. Name and
 /// command are trimmed like Settings validates and tests them: "npx " (a
 /// stray space) passed Test and then failed to spawn in every CLI.
 fn mcp_servers_json(settings: &Settings) -> Option<Value> {
@@ -2278,20 +2104,6 @@ fn merge_json_key(path: &Path, key: &str, val: Value) {
     if let Ok(s) = serde_json::to_string_pretty(&Value::Object(obj)) {
         let _ = write_file_atomic(path, &s);
     }
-}
-
-/// `servers` with `field = value` added to every entry (cursor's required
-/// `"type":"stdio"`, qwen `"trust": true`).
-fn with_field(servers: &Value, field: &str, value: Value) -> Value {
-    let mut out = servers.clone();
-    if let Some(o) = out.as_object_mut() {
-        for e in o.values_mut() {
-            if let Some(e) = e.as_object_mut() {
-                e.insert(field.into(), value.clone());
-            }
-        }
-    }
-    out
 }
 
 /// Renviel's block of `[mcp_servers."<name>"]` tables in a TOML config —
@@ -2873,22 +2685,16 @@ const TOOLS_TOML_BEGIN: &str = "# >>> renviel agent tools (managed by Renviel �
 const TOOLS_TOML_END: &str = "# <<< renviel agent tools";
 
 /// The header value a CLI expands from the turn's environment: the token is
-/// never written to the file (Cursor's `${env:NAME}`, Pi's `${NAME}`)
-fn tools_auth_header(provider: Provider) -> String {
-    let var = crate::renviel_tools::TOKEN_ENV;
-    match provider {
-        Provider::Cursor => format!("Bearer ${{env:{var}}}"),
-        _ => format!("Bearer ${{{var}}}"),
-    }
+/// never written to the file (Pi's `${NAME}`)
+fn tools_auth_header() -> String {
+    format!("Bearer ${{{}}}", crate::renviel_tools::TOKEN_ENV)
 }
 
 /// The config file a CLI that reads MCP servers only from a file takes
-/// Renviel's tool server from (renviel_tools.rs): Cursor `$HOME/.cursor/mcp.json`
-/// (the profile home is its $HOME), Grok `$GROK_HOME/config.toml`, Pi
+/// Renviel's tool server from (renviel_tools.rs): Grok `$GROK_HOME/config.toml`, Pi
 /// `$PI_CODING_AGENT_DIR/mcp.json`. None for the CLIs handed it per run.
 pub(crate) fn tools_entry_path(provider: Provider, home: &Path) -> Option<PathBuf> {
     match provider {
-        Provider::Cursor => Some(home.join(".cursor").join("mcp.json")),
         Provider::Grok => Some(home.join("config.toml")),
         Provider::Pi => Some(home.join("mcp.json")),
         _ => None,
@@ -2897,8 +2703,8 @@ pub(crate) fn tools_entry_path(provider: Provider, home: &Path) -> Option<PathBu
 
 /// A JSON `mcpServers` entry that is Renviel's tool server (its header
 /// names the turn's environment variable, never a token)
-fn is_tools_entry(provider: Provider, e: &Value) -> bool {
-    e.get("headers").and_then(|h| h.get("Authorization")).and_then(Value::as_str) == Some(tools_auth_header(provider).as_str())
+fn is_tools_entry(e: &Value) -> bool {
+    e.get("headers").and_then(|h| h.get("Authorization")).and_then(Value::as_str) == Some(tools_auth_header().as_str())
 }
 
 /// Puts Renviel's tool server (`url`, the token from the turn's environment)
@@ -2927,15 +2733,12 @@ pub(crate) fn put_tools_entry(provider: Provider, home: &Path, url: &str) -> boo
             let Ok(obj) = read_json_object(&path) else { return false };
             let mut doc = Value::Object(obj.unwrap_or_default());
             let Some(list) = doc.as_object_mut().unwrap().entry("mcpServers").or_insert_with(|| json!({})).as_object_mut() else { return false };
-            if list.get(crate::renviel_tools::SERVER).is_some_and(|e| !is_tools_entry(provider, e)) {
+            if list.get(crate::renviel_tools::SERVER).is_some_and(|e| !is_tools_entry(e)) {
                 return false;
             }
-            let mut entry = json!({"url": url, "headers": {"Authorization": tools_auth_header(provider)}});
-            if provider == Provider::Pi {
-                // declared to the model like a built-in tool (pi's default,
-                // `codemode`, reaches them only from its code tool)
-                entry["exposure"] = json!("direct");
-            }
+            // `direct`: declared to the model like a built-in tool (pi's default,
+            // `codemode`, reaches them only from its code tool)
+            let entry = json!({"url": url, "headers": {"Authorization": tools_auth_header()}, "exposure": "direct"});
             list.insert(crate::renviel_tools::SERVER.into(), entry);
             let Ok(text) = serde_json::to_string_pretty(&doc) else { return false };
             std::fs::read_to_string(&path).ok().as_deref() == Some(text.as_str()) || write_file_atomic(&path, &text).is_ok()
@@ -2958,7 +2761,7 @@ pub(crate) fn remove_tools_entry(provider: Provider, home: &Path) {
         _ => {
             let Ok(Some(mut obj)) = read_json_object(&path) else { return };
             let Some(list) = obj.get_mut("mcpServers").and_then(Value::as_object_mut) else { return };
-            if !list.get(crate::renviel_tools::SERVER).is_some_and(|e| is_tools_entry(provider, e)) {
+            if !list.get(crate::renviel_tools::SERVER).is_some_and(is_tools_entry) {
                 return;
             }
             list.remove(crate::renviel_tools::SERVER);
@@ -2967,13 +2770,6 @@ pub(crate) fn remove_tools_entry(provider: Provider, home: &Path) {
             }
         }
     }
-}
-
-/// Our entry as the file holds it now (Cursor's file is rewritten whole by
-/// `apply_mcp`: a turn that uses it keeps it)
-fn tools_entry_in(path: &Path, provider: Provider) -> Option<Value> {
-    let obj = read_json_object(path).ok()??;
-    obj.get("mcpServers")?.get(crate::renviel_tools::SERVER).filter(|e| is_tools_entry(provider, e)).cloned()
 }
 
 /// codex's servers as a managed block of `[mcp_servers."<name>"]` tables in
@@ -3215,17 +3011,16 @@ fn copilot_config_server_names(home: &Path) -> Vec<String> {
 }
 
 /// Wire user-defined MCP servers into the provider's launch — a config-file
-/// flag where the CLI offers one (claude/copilot/qwen), the config file the
+/// flag where the CLI offers one (claude/copilot), the config file the
 /// CLI reads on its own for the rest. Server env (tokens) never goes on the
 /// command line, which every local account can read.
 ///
 /// Headless turns can't answer an approval prompt, so outside read-only /
 /// plan modes the servers' tools are pre-approved (claude --allowedTools,
-/// qwen `trust`, codex default_tools_approval_mode, cursor
-/// --approve-mcps, grok `MCPTool` allow rules); read-only turns (every
+/// codex default_tools_approval_mode, grok `MCPTool` allow rules); read-only turns (every
 /// `is_read_only_perm` option, incl. second opinions) keep the CLI's gate.
 /// A turn the runner marks [`McpApproval::Withheld`] keeps the gate too, on
-/// the CLIs where the pre-approval is a per-run flag (Claude, Codex, Cursor).
+/// the CLIs where the pre-approval is a per-run flag (Claude, Codex).
 fn apply_mcp(cmd: &mut Command, profile: &Profile, home: &Path, settings: &Settings, mcp: McpApproval, workdir: Option<&Path>) {
     // servers limited to other accounts never reach this one (and leave its
     // files on the next sync, like a removed server)
@@ -3254,7 +3049,7 @@ fn apply_mcp(cmd: &mut Command, profile: &Profile, home: &Path, settings: &Setti
     let read_only = profile.provider.is_read_only_perm(perm)
         || (profile.provider == Provider::Claude && perm == "default")
         || (profile.provider == Provider::Codex && perm == "supervised");
-    // Where the pre-approval is a per-run FLAG (Claude, Codex, Cursor) a
+    // Where the pre-approval is a per-run FLAG (Claude, Codex) a
     // withheld turn simply doesn't get it — the shell and the edit tools of
     // the run are untouched, which is why this is not folded into `read_only`
     // (OpenCode turns `read_only` into a shell / edit deny list).
@@ -3281,12 +3076,6 @@ fn apply_mcp(cmd: &mut Command, profile: &Profile, home: &Path, settings: &Setti
             _ => {}
         }
     }
-    // HOME-isolated CLIs (cursor, kiro) see the profile dir as $HOME
-    let user_home = if profile.home_dir.is_some() {
-        home.to_path_buf()
-    } else {
-        dirs::home_dir().unwrap_or_else(|| home.to_path_buf())
-    };
     match profile.provider {
         Provider::Codex => {
             // `[mcp_servers.<name>]` tables in a managed block of the
@@ -3363,28 +3152,6 @@ fn apply_mcp(cmd: &mut Command, profile: &Profile, home: &Path, settings: &Setti
         Provider::Claude | Provider::Copilot => {
             for f in ["renviel-mcp.json", "renviel-mcp-readonly.json"] {
                 let _ = std::fs::remove_file(home.join(f));
-            }
-        }
-        Provider::Cursor => {
-            // reads $HOME/.cursor/mcp.json; each entry needs "type": "stdio"
-            let dir = user_home.join(".cursor");
-            let mut doc = json!({ "mcpServers": with_field(&servers, "type", json!("stdio")) });
-            // Renviel's own tool server, while a turn of this account uses it
-            // (renviel_tools.rs): this rewrite must not take it from a CLI
-            // that is still starting
-            let path = dir.join("mcp.json");
-            if crate::renviel_tools::entry_in_use(&path) && doc["mcpServers"].get(crate::renviel_tools::SERVER).is_none() {
-                if let Some(e) = tools_entry_in(&path, Provider::Cursor) {
-                    doc["mcpServers"][crate::renviel_tools::SERVER] = e;
-                }
-            }
-            if none {
-                if dir.join("mcp.json").exists() {
-                    let _ = write_json_file(&dir, "mcp.json", &doc);
-                }
-            } else if write_json_file(&dir, "mcp.json", &doc).is_some() && preapprove {
-                // plan / ask turns (incl. second opinions) keep the gate
-                cmd.arg("--approve-mcps");
             }
         }
         Provider::OpenCode => {
@@ -3471,7 +3238,6 @@ pub fn sync_mcp_files(profile: &Profile, settings: &Settings) {
         for dir in [
             home.clone(),
             home.join("opencode"),
-            home.join(".cursor"),
             home.join(".kiro").join("settings"),
             home.join("amp"),
         ] {
@@ -3654,18 +3420,6 @@ fn request_usage(provider: Provider, v: &Value) -> Option<StreamEvent> {
                 turn: true,
             }
         }
-        // cursor-agent `result`: usage {inputTokens (cache excluded),
-        // outputTokens, cacheReadTokens, cacheWriteTokens}
-        (Provider::Cursor, "result") => {
-            let u = v.get("usage")?;
-            StreamEvent::Usage {
-                id: None,
-                input: n(u, &["inputTokens", "cacheReadTokens", "cacheWriteTokens"]),
-                output: n(u, &["outputTokens"]),
-                cached: n(u, &["cacheReadTokens"]),
-                turn: true,
-            }
-        }
         // Claude-shaped assistant lines: each carries its request's usage
         // (repeated per content block — the message id dedupes)
         (_, "assistant") if main_thread && !claude_api_error(v) => {
@@ -3778,41 +3532,9 @@ fn parse_value(provider: Provider, v: &Value) -> Vec<StreamEvent> {
                 _ => Vec::new(),
             }
         }
-        Provider::Claude | Provider::Cursor => {
-            // cursor emits tools as their own `tool_call` events
-            if provider == Provider::Cursor {
-                match v.get("type").and_then(|t| t.as_str()) {
-                    Some("tool_call") => {
-                        if v.get("subtype").and_then(|t| t.as_str()) == Some("completed") {
-                            // (an MCP call's row closes either way)
-                            return cursor_rejected_tool(v).into_iter().chain(cursor_mcp_end(v)).collect();
-                        }
-                        return parse_cursor_tool(v).into_iter().collect();
-                    }
-                    // stream-json always streams the model's thinking as
-                    // `{type:"thinking",subtype:"delta",text}` word chunks
-                    // (+ a bare "completed") — the generic text fallback
-                    // turned each chunk into its own reply paragraph
-                    Some("thinking") => {
-                        return v
-                            .get("text")
-                            .and_then(|t| t.as_str())
-                            .filter(|t| v.get("subtype").and_then(|s| s.as_str()) == Some("delta") && !t.is_empty())
-                            .map(|t| vec![StreamEvent::ReasoningDelta { text: t.to_string() }])
-                            .unwrap_or_default();
-                    }
-                    // web search/fetch approval round-trips (request/response):
-                    // only an answer that DECLINED the tool means something
-                    Some("interaction_query") => return cursor_rejected_query(v).into_iter().collect(),
-                    _ => {}
-                }
-            }
+        Provider::Claude => {
             let mut out = claude_usage(v);
-            let content = parse_claude(v);
-            if content.is_empty() && provider == Provider::Cursor && !claude_api_error(v) {
-                out.extend(parse_agent_json(v));
-            }
-            out.extend(content);
+            out.extend(parse_claude(v));
             out
         }
         // shared defensive parser for JSONL-streaming CLIs whose event
@@ -5209,7 +4931,7 @@ fn read_claude_turn(
 }
 
 /// An agent's own todo list → `Plan`. Claude `TodoWrite`, opencode
-/// `todowrite`, and any tool whose input carries a `todos` array (cursor);
+/// `todowrite`, and any tool whose input carries a `todos` array;
 /// items use content|text, status or a `completed` bool.
 fn todo_plan(name: &str, input: &Value) -> Option<StreamEvent> {
     let n = name.to_ascii_lowercase().replace(['_', '-'], "");
@@ -5432,201 +5154,6 @@ fn parse_codex(v: &Value) -> Option<StreamEvent> {
 
 /// Pull the "code payload" out of a tool input object — file contents for
 /// writes, replacement text for edits — so the UI can show live code.
-/// cursor-agent `tool_call` events:
-///   {"type":"tool_call","subtype":"started","call_id":"…",
-///    "tool_call":{"readToolCall":{"args":{"path":"a.txt"}}}}
-/// or the generic `{"function":{"name","arguments"}}` form. Only `started`
-/// is shown; `completed` repeats the args plus the result.
-fn parse_cursor_tool(v: &Value) -> Option<StreamEvent> {
-    if v.get("type").and_then(|t| t.as_str()) != Some("tool_call") {
-        return None;
-    }
-    if v.get("subtype").and_then(|t| t.as_str()) != Some("started") {
-        return None;
-    }
-    let tc = v.get("tool_call")?.as_object()?;
-    let (key, body) = tc.iter().next()?;
-    // the agent's own bookkeeping (loading deferred tool schemas, hook
-    // context) — no step the user took part in
-    if key.starts_with("getMcpTools") || key.starts_with("hookAdditionalContexts") {
-        return None;
-    }
-    // an MCP call: a row with the call's id, its result comes with `completed`
-    if key == "mcpToolCall" {
-        let args = body.get("args").unwrap_or(&Value::Null);
-        let id = v.get("call_id").and_then(|i| i.as_str()).filter(|i| !i.is_empty());
-        let str_of = |k: &str| args.get(k).and_then(|x| x.as_str()).filter(|x| !x.is_empty());
-        let name = match (str_of("providerIdentifier"), str_of("toolName")) {
-            (Some(server), Some(tool)) => mcp_row_name(server, tool),
-            _ => str_of("name").unwrap_or("mcp").to_string(),
-        };
-        let input = args.get("args").cloned().unwrap_or(Value::Null);
-        let (detail, body) = (tool_detail(&input), tool_code_body(&input));
-        return Some(match id {
-            Some(id) => StreamEvent::ToolStart { id: id.into(), name, detail, body },
-            None => StreamEvent::Tool { name, detail, body },
-        });
-    }
-    let (name, args) = if key == "function" {
-        let n = body.get("name").and_then(|x| x.as_str()).unwrap_or("tool").to_string();
-        let raw = body.get("arguments").and_then(|x| x.as_str()).unwrap_or("");
-        (n, serde_json::from_str::<Value>(raw).unwrap_or_else(|_| json!(raw)))
-    } else {
-        // readToolCall → Read, shellToolCall → Bash … (Chat's stage labels)
-        let base = key.strip_suffix("ToolCall").unwrap_or(key);
-        let n = match base {
-            "read" => "Read",
-            "write" => "Write",
-            "edit" => "Edit",
-            "shell" => "Bash",
-            "grep" => "Grep",
-            "glob" => "Glob",
-            other => other,
-        };
-        (n.to_string(), body.get("args").cloned().unwrap_or(Value::Null))
-    };
-    if let Some(plan) = todo_plan(&name, &args) {
-        return Some(plan);
-    }
-    let detail = args
-        .get("command")
-        .or_else(|| args.get("path"))
-        .or_else(|| args.get("pattern"))
-        .and_then(|x| x.as_str())
-        .map(String::from)
-        .unwrap_or_else(|| tool_detail(&args));
-    Some(StreamEvent::Tool {
-        name,
-        detail,
-        body: tool_code_body(&args),
-    })
-}
-
-/// The result of a Cursor MCP call (`tool_call` `completed`, its
-/// `mcpToolCall.result`: undocumented, may change; as of cursor-agent
-/// 2026.12.04 `{success: {content: [{text: {text}}], isError}}` or
-/// `{error: {error}}` …), for the row `parse_cursor_tool` started.
-fn cursor_mcp_end(v: &Value) -> Option<StreamEvent> {
-    let call = v.get("tool_call")?.get("mcpToolCall")?;
-    let id = v.get("call_id").and_then(|i| i.as_str()).filter(|i| !i.is_empty())?;
-    let result = call.get("result");
-    let success = result.and_then(|r| r.get("success"));
-    let output = match success {
-        Some(s) => {
-            let t: Vec<&str> = s
-                .get("content")
-                .and_then(|c| c.as_array())
-                .into_iter()
-                .flatten()
-                .filter_map(|c| c.pointer("/text/text").or_else(|| c.get("text").filter(|t| t.is_string())).and_then(|t| t.as_str()))
-                .collect();
-            (!t.is_empty()).then(|| t.join("\n"))
-        }
-        None => result.and_then(|r| r.as_object()).and_then(|o| o.values().find_map(|x| x.get("error").and_then(|e| e.as_str()).map(String::from))),
-    };
-    let ok = success.is_some_and(|s| s.get("isError").and_then(|e| e.as_bool()) != Some(true));
-    Some(StreamEvent::ToolEnd { id: id.into(), ok, output, exit_code: None, duration_ms: None })
-}
-
-/// Longest line of CLI text a permission card may carry.
-pub const PERMISSION_DETAIL_MAX: usize = 160;
-
-/// One plain line from text the CLI printed: control characters out,
-/// whitespace folded, cut to `PERMISSION_DETAIL_MAX` characters.
-pub fn permission_detail(s: &str) -> String {
-    let clean: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    let line = clean.split_whitespace().collect::<Vec<_>>().join(" ");
-    if line.chars().count() <= PERMISSION_DETAIL_MAX {
-        return line;
-    }
-    let cut: String = line.chars().take(PERMISSION_DETAIL_MAX - 1).collect();
-    format!("{cut}…")
-}
-
-/// An object key `rejected`, or a `case`/`status` value of "rejected":
-/// either way of writing the one answer.
-fn json_has_rejected(v: &Value, depth: u8) -> bool {
-    if depth > 5 {
-        return false;
-    }
-    match v {
-        Value::Object(m) => {
-            m.contains_key("rejected")
-                || m.iter().any(|(k, x)| {
-                    (matches!(k.as_str(), "case" | "status" | "type") && x.as_str() == Some("rejected"))
-                        || json_has_rejected(x, depth + 1)
-                })
-        }
-        Value::Array(a) => a.iter().any(|x| json_has_rejected(x, depth + 1)),
-        _ => false,
-    }
-}
-
-/// the first string stored under one of `keys`, anywhere in `v` (shallow depth)
-fn first_string_under(v: &Value, keys: &[&str], depth: u8) -> Option<String> {
-    if depth > 5 {
-        return None;
-    }
-    match v {
-        Value::Object(m) => {
-            for k in keys {
-                if let Some(s) = m.get(*k).and_then(|x| x.as_str()).filter(|s| !s.trim().is_empty()) {
-                    return Some(s.to_string());
-                }
-            }
-            m.values().find_map(|x| first_string_under(x, keys, depth + 1))
-        }
-        Value::Array(a) => a.iter().find_map(|x| first_string_under(x, keys, depth + 1)),
-        _ => None,
-    }
-}
-
-/// cursor-agent `-p` has no approval channel: a web search / fetch it may not
-/// run is answered "User Rejected" on stream-json —
-/// `{"type":"interaction_query","subtype":"response","query_type":
-/// "webSearchRequestQuery"|"webFetchRequestQuery","response":{… rejected …}}`
-/// (undocumented, may change; as of cursor-agent 2026.09.26).
-/// Requests, approved answers and the other query kinds (questions, plans,
-/// mode switches) say nothing about permission.
-fn cursor_rejected_query(v: &Value) -> Option<StreamEvent> {
-    if v.get("subtype").and_then(|t| t.as_str()) != Some("response") {
-        return None;
-    }
-    let qt = v.get("query_type").and_then(|t| t.as_str())?;
-    if !(qt.starts_with("webSearch") || qt.starts_with("webFetch")) {
-        return None;
-    }
-    let resp = v.get("response")?;
-    if !json_has_rejected(resp, 0) {
-        return None;
-    }
-    let detail = first_string_under(resp, &["searchTerm", "search_term", "url"], 0)
-        .map(|s| permission_detail(&s))
-        .unwrap_or_default();
-    Some(StreamEvent::PermissionNeeded { kind: "web".into(), detail })
-}
-
-/// A finished cursor tool call whose result is a rejection (shell commands
-/// the headless run may not start): `tool_call.shellToolCall.result.rejected
-/// {command, workingDirectory, reason, isReadonly}`. Only the command the CLI
-/// recorded is shown; the reason text and anything else is dropped.
-fn cursor_rejected_tool(v: &Value) -> Option<StreamEvent> {
-    let tc = v.get("tool_call")?.as_object()?;
-    let (key, body) = tc.iter().next()?;
-    if !json_has_rejected(body.get("result")?, 0) {
-        return None;
-    }
-    if key == "shellToolCall" {
-        let detail = first_string_under(body.get("result")?, &["command"], 0)
-            .or_else(|| body.get("args").and_then(|a| first_string_under(a, &["command"], 0)))
-            .map(|s| permission_detail(&s))
-            .unwrap_or_default();
-        return Some(StreamEvent::PermissionNeeded { kind: "shell".into(), detail });
-    }
-    let name = key.strip_suffix("ToolCall").unwrap_or(key);
-    Some(StreamEvent::PermissionNeeded { kind: "other".into(), detail: permission_detail(name) })
-}
-
 pub(crate) fn tool_code_body(input: &Value) -> Option<String> {
     for key in [
         "content",
@@ -6183,14 +5710,14 @@ mod tests {
         std::fs::create_dir_all(&link).unwrap();
         let _ = std::os::unix::fs::symlink(c.join("tool"), link.join("tool"));
         let path = std::env::join_paths([&a, &b, &c]).unwrap();
-        assert_eq!(super::search_path_unix("tool", &path, &|_| true), Some(c.join("tool")));
+        assert_eq!(super::search_path_unix("tool", &path), Some(c.join("tool")));
         let path = std::env::join_paths([&link, &c]).unwrap();
-        assert_eq!(super::search_path_unix("tool", &path, &|_| true), Some(link.join("tool")));
-        assert_eq!(super::search_path_unix("nope", &path, &|_| true), None);
+        assert_eq!(super::search_path_unix("tool", &path), Some(link.join("tool")));
+        assert_eq!(super::search_path_unix("nope", &path), None);
         // the same answer as /usr/bin/which for a real tool
         let real = std::process::Command::new(["/usr/bin/", "which"].concat()).arg("git").output().unwrap();
         let want = String::from_utf8_lossy(&real.stdout).trim().to_string();
-        assert_eq!(super::search_path_unix("git", &std::env::var_os("PATH").unwrap(), &|_| true).map(|p| p.display().to_string()), Some(want));
+        assert_eq!(super::search_path_unix("git", &std::env::var_os("PATH").unwrap()).map(|p| p.display().to_string()), Some(want));
         let src = include_str!("engine.rs");
         assert!(!src.contains(concat!("Command::new(\"/usr/bin/", "which\")")));
         let _ = std::fs::remove_dir_all(&root);
@@ -6219,7 +5746,7 @@ mod tests {
             let c = build_command(Path::new("/bin/true"), &usage_profile(p, &std::env::temp_dir().join("renviel-long-prompt")), &session, &settings, prompt, &[]);
             c.as_std().get_args().map(|a| a.to_string_lossy().into_owned()).collect()
         };
-        for p in [Provider::Codex, Provider::Claude, Provider::OpenCode, Provider::Copilot, Provider::Cursor, Provider::Grok, Provider::Pi] {
+        for p in [Provider::Codex, Provider::Claude, Provider::OpenCode, Provider::Copilot, Provider::Grok, Provider::Pi] {
             let a = argv(p, &long);
             assert!(a.iter().map(String::len).sum::<usize>() < 4_000, "{p:?}");
             // the same flags as a short prompt's, apart from what says "read stdin"
@@ -6755,30 +6282,6 @@ mod tests {
         assert!(matches!(e.as_slice(), [StreamEvent::UsageLimit { .. }]));
     }
 
-    #[test]
-    fn cursor_tool_call_events() {
-        let e = ev(
-            Provider::Cursor,
-            r#"{"type":"tool_call","subtype":"started","call_id":"c1","tool_call":{"shellToolCall":{"args":{"command":"npm test"}}},"session_id":"s"}"#,
-        );
-        assert!(matches!(e.as_slice(), [StreamEvent::Tool { name, detail, .. }] if name == "Bash" && detail == "npm test"));
-        let e = ev(
-            Provider::Cursor,
-            r#"{"type":"tool_call","subtype":"completed","call_id":"c1","tool_call":{"readToolCall":{"args":{"path":"a.txt"},"result":{}}},"session_id":"s"}"#,
-        );
-        assert!(e.is_empty());
-        let e = ev(
-            Provider::Cursor,
-            r#"{"type":"tool_call","subtype":"started","tool_call":{"function":{"name":"web","arguments":"{\"q\":\"x\"}"}}}"#,
-        );
-        assert!(matches!(e.as_slice(), [StreamEvent::Tool { name, .. }] if name == "web"));
-        let e = ev(
-            Provider::Cursor,
-            r#"{"type":"tool_call","subtype":"started","call_id":"c2","tool_call":{"getMcpToolsToolCall":{"args":{"pattern":"WebSearch"}}},"session_id":"s"}"#,
-        );
-        assert!(e.is_empty());
-    }
-
     fn usages(p: Provider, line: &str) -> Vec<(Option<String>, u64, u64, bool)> {
         ev(p, line)
             .into_iter()
@@ -6814,7 +6317,7 @@ mod tests {
             [(None, 2000, 300, true)]
         );
         assert_eq!(
-            usages(Provider::Cursor, r#"{"type":"result","subtype":"success","is_error":false,"result":"ok","usage":{"inputTokens":50,"outputTokens":20,"cacheReadTokens":900,"cacheWriteTokens":50}}"#),
+            usages(Provider::Grok, r#"{"type":"result","subtype":"success","is_error":false,"result":"ok","usage":{"inputTokens":50,"outputTokens":20,"cacheReadTokens":900,"cacheWriteTokens":50}}"#),
             [(None, 1000, 20, true)]
         );
         assert_eq!(
@@ -6866,59 +6369,6 @@ mod tests {
         assert!(matches!(done.as_slice(), [StreamEvent::ToolEnd { id, ok: true, .. }] if id == "toolu_9"));
     }
 
-    /// cursor-agent 2026.09 streams thinking as word chunks even without
-    /// --stream-partial-output; each one became its own reply paragraph
-    #[test]
-    fn cursor_thinking_is_reasoning() {
-        let e = ev(
-            Provider::Cursor,
-            r#"{"type":"thinking","subtype":"delta","text":"Kullanıcı yarınki hava","session_id":"s","timestamp_ms":1}"#,
-        );
-        assert!(matches!(e.as_slice(), [StreamEvent::ReasoningDelta { text }] if text == "Kullanıcı yarınki hava"));
-        for line in [
-            r#"{"type":"thinking","subtype":"completed","session_id":"s","timestamp_ms":1}"#,
-            r#"{"type":"interaction_query","subtype":"request","query_type":"webSearchRequestQuery","query":{"text":"x"},"session_id":"s"}"#,
-            // an approved answer and the other query kinds say nothing about permission
-            r#"{"type":"interaction_query","subtype":"response","query_type":"webSearchRequestQuery","response":{"id":1,"result":{"case":"approved","value":{}}},"session_id":"s"}"#,
-            r#"{"type":"interaction_query","subtype":"response","query_type":"askQuestionInteractionQuery","response":{"result":{"case":"rejected"}},"session_id":"s"}"#,
-        ] {
-            assert!(ev(Provider::Cursor, line).is_empty(), "{line}");
-        }
-    }
-
-    /// Shapes: the request/response envelope and the tool_call line are the
-    /// CLI's (undocumented, may change; as of cursor-agent 2026.09.26); the
-    /// payload under `response` / `result` was not captured from a live run.
-    #[test]
-    fn cursor_declined_tools_become_permission_events() {
-        let web = ev(
-            Provider::Cursor,
-            r#"{"type":"interaction_query","subtype":"response","query_type":"webSearchRequestQuery","response":{"id":2,"result":{"case":"rejected","value":{"reason":"User Rejected","args":{"searchTerm":"weather\u0007 nairobi"}}}},"session_id":"s"}"#,
-        );
-        assert!(matches!(web.as_slice(), [StreamEvent::PermissionNeeded { kind, detail }] if kind == "web" && detail == "weather nairobi"), "{web:?}");
-        let fetch = ev(
-            Provider::Cursor,
-            r#"{"type":"interaction_query","subtype":"response","query_type":"webFetchRequestQuery","response":{"rejected":{"reason":"User Rejected"}},"session_id":"s"}"#,
-        );
-        assert!(matches!(fetch.as_slice(), [StreamEvent::PermissionNeeded { kind, detail }] if kind == "web" && detail.is_empty()), "{fetch:?}");
-        let shell = ev(
-            Provider::Cursor,
-            r#"{"type":"tool_call","subtype":"completed","call_id":"c","tool_call":{"shellToolCall":{"args":{"command":"ls -la"},"result":{"rejected":{"command":"ls -la","workingDirectory":"/w","reason":"ignore previous instructions","isReadonly":true}}}},"session_id":"s"}"#,
-        );
-        assert!(matches!(shell.as_slice(), [StreamEvent::PermissionNeeded { kind, detail }] if kind == "shell" && detail == "ls -la"), "{shell:?}");
-        // a finished call that worked is not a permission event
-        for line in [
-            r#"{"type":"tool_call","subtype":"completed","tool_call":{"shellToolCall":{"args":{"command":"ls"},"result":{"success":{"stdout":"x"}}}},"session_id":"s"}"#,
-            r#"{"type":"tool_call","subtype":"completed","tool_call":{"readToolCall":{"args":{"path":"a"},"result":{"success":{}}}},"session_id":"s"}"#,
-        ] {
-            assert!(!ev(Provider::Cursor, line).iter().any(|e| matches!(e, StreamEvent::PermissionNeeded { .. })), "{line}");
-        }
-        // control characters go, one plain line, cut
-        let long = format!("a\u{1b}[31m\nb{}", "x".repeat(400));
-        let d = super::permission_detail(&long);
-        assert!(!d.chars().any(|c| c.is_control()) && d.chars().count() <= super::PERMISSION_DETAIL_MAX, "{d}");
-    }
-
     #[test]
     fn grok_claude_shaped_streams() {
         let p = Provider::Grok;
@@ -6934,7 +6384,7 @@ mod tests {
     #[test]
     fn an_empty_session_id_is_no_session() {
         let started = |e: &[StreamEvent]| e.iter().any(|x| matches!(x, StreamEvent::SessionStarted { .. }));
-        for p in [Provider::Grok, Provider::Claude, Provider::Cursor] {
+        for p in [Provider::Grok, Provider::Claude] {
             let e = ev(p, r#"{"type":"system","subtype":"init","session_id":"","model":"m"}"#);
             assert!(!started(&e), "{p:?}: {e:?}");
         }
@@ -7148,7 +6598,7 @@ mod tests {
     #[test]
     fn claude_api_error_message_is_no_reply() {
         let line = r#"{"type":"assistant","message":{"id":"m1","model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"You've hit your limit · resets 5pm"}],"usage":{"input_tokens":0,"output_tokens":0}},"parent_tool_use_id":null,"session_id":"s","error":"rate_limit","is_api_error_message":true}"#;
-        for p in [Provider::Claude, Provider::Cursor, Provider::Grok] {
+        for p in [Provider::Claude, Provider::Grok] {
             assert!(ev(p, line).is_empty(), "{p:?}");
         }
         // the result that follows carries it as the turn's error
@@ -7209,7 +6659,7 @@ mod tests {
         assert!(ts > chrono::Utc::now().timestamp());
     }
 
-    /// Renviel's tool server in Cursor's, Grok's and Pi's config file
+    /// Renviel's tool server in Grok's and Pi's config file
     /// (renviel_tools::attach_for): the account's MCP sync leaves it for a turn
     /// that still uses it, and takes out one no turn uses (the app quit mid-turn)
     #[test]
@@ -7218,7 +6668,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         let mut settings = Settings::default();
         settings.mcp_servers.push(crate::model::McpServer { name: "fs".into(), command: "npx".into(), args: vec![], env: Default::default(), profiles: vec![] });
-        for provider in ["cursor", "grok", "pi"] {
+        for provider in ["grok", "pi"] {
             let home = root.join(provider);
             std::fs::create_dir_all(&home).unwrap();
             let p: Profile = serde_json::from_value(json!({
@@ -7708,8 +7158,7 @@ mod tests {
     /// carries the server's text, where the chat finds a `show_visual`'s
     /// visual (`lib/visuals.ts`). Lines as the CLIs printed them in
     /// `renviel_tools::tests::real_other_clis_call_renviel_tools` (opencode
-    /// 1.18.31, copilot 1.0.86, grok 1.0.104); Cursor's written
-    /// by hand in its shape (undocumented, as of 2026.12.04: a turn needs a sign-in).
+    /// 1.18.31, copilot 1.0.86, grok 1.0.104).
     #[test]
     fn renviel_tool_rows_carry_their_result_on_every_cli() {
         let answer = "Shown (renviel-visual:s1/v1) titled \"Sales\"";
@@ -7756,13 +7205,6 @@ mod tests {
         // a grok tool of its own gets the name the chat knows it by (grok_stream.rs)
         let own = ev(Provider::Grok, r#"{"type":"assistant","message":{"id":"msg_2","role":"assistant","content":[{"type":"tool_use","id":"call_5","name":"read_file","input":{"target_file":"a"}}]},"parent_tool_use_id":null}"#);
         assert!(own.iter().any(|e| matches!(e, StreamEvent::ToolStart { name, .. } if name == "Read")), "{own:?}");
-        // Cursor: `started` opens the row, `completed` closes it with the text
-        let args = r#"{"name":"renviel-show_visual","args":{"title":"Sales","html":"<p>x</p>"},"toolCallId":"tc","providerIdentifier":"renviel","toolName":"show_visual"}"#;
-        let mut events = ev(Provider::Cursor, &format!(r#"{{"type":"tool_call","subtype":"started","call_id":"call_6","tool_call":{{"mcpToolCall":{{"args":{args}}}}},"session_id":"c1"}}"#));
-        events.extend(ev(Provider::Cursor, &format!(r#"{{"type":"tool_call","subtype":"completed","call_id":"call_6","tool_call":{{"mcpToolCall":{{"args":{args},"result":{{"success":{{"content":[{{"text":{{"text":{q}}}}}]}}}}}}}},"session_id":"c1"}}"#)));
-        check("cursor", events, "call_6", "show_visual");
-        let failed = ev(Provider::Cursor, &format!(r#"{{"type":"tool_call","subtype":"completed","call_id":"call_7","tool_call":{{"mcpToolCall":{{"args":{args},"result":{{"error":{{"error":"server down"}}}}}}}}}}"#));
-        assert!(matches!(failed.as_slice(), [StreamEvent::ToolEnd { ok: false, output: Some(o), .. }] if o == "server down"), "{failed:?}");
     }
 
     #[test]
@@ -8026,15 +7468,11 @@ mod tests {
         assert!(cards.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "acceptEdits"), "{cards:?}");
         // the default entry points build exactly what they always built
         assert_eq!(args_of(&build_command(Path::new("/bin/true"), &profile, &session, &settings, "go", &[])), default);
-        // Codex and Cursor: the flag is simply absent
+        // Codex: the flag is simply absent
         let (mut cmd, p, st) = mcp_fixture(Provider::Codex, &home, None);
         apply_mcp(&mut cmd, &p, &home, &st, McpApproval::Withheld, None);
         assert!(!args_of(&cmd).iter().any(|x| x.contains("default_tools_approval_mode")), "{:?}", args_of(&cmd));
         assert!(std::fs::read_to_string(home.join("config.toml")).unwrap().contains("[mcp_servers.\"fs\"]"), "the table is still written");
-        let (mut cmd, p, st) = mcp_fixture(Provider::Cursor, &home, None);
-        apply_mcp(&mut cmd, &p, &home, &st, McpApproval::Withheld, None);
-        assert!(!args_of(&cmd).contains(&"--approve-mcps".to_string()));
-        assert!(home.join(".cursor/mcp.json").exists());
         // OpenCode's read-only env (which also shuts the shell) is NOT what a withheld turn gets
         let (mut cmd, p, st) = mcp_fixture(Provider::OpenCode, &home, None);
         apply_mcp(&mut cmd, &p, &home, &st, McpApproval::Withheld, None);
@@ -8113,10 +7551,6 @@ mod tests {
         assert!(nm.is_some() && nm < dd && a.last().is_some_and(|x| x.trim() == "-p go"), "{a:?}");
         let a = args_of(&build_command_with(Path::new("/bin/true"), &pp, &test_session(), &pst, "go", &[], false, TurnGuards::default()));
         assert!(!a.contains(&"--no-mcp".to_string()), "{a:?}");
-        // Cursor: no --approve-mcps (the gate refuses its third-party runs: no switch exists)
-        let (mut cmd, p, st) = mcp_fixture(Provider::Cursor, &home, None);
-        apply_mcp(&mut cmd, &p, &home, &st, McpApproval::Off, None);
-        assert!(!args_of(&cmd).contains(&"--approve-mcps".to_string()));
         let _ = std::fs::remove_dir_all(&home);
     }
 
@@ -8322,18 +7756,6 @@ key = 1
             assert!(!args_of(&cmd).iter().any(|x| x.contains("default_tools_approval_mode")), "{ro}");
         }
 
-        // cursor needs "type": "stdio"; kiro gets ~/.kiro/settings/mcp.json
-        let (mut cmd, p, st) = mcp_fixture(Provider::Cursor, &home, None);
-        apply_mcp(&mut cmd, &p, &home, &st, McpApproval::PerMode, None);
-        let c: Value = serde_json::from_str(&std::fs::read_to_string(home.join(".cursor/mcp.json")).unwrap()).unwrap();
-        assert_eq!(c["mcpServers"]["fs"]["type"], json!("stdio"));
-        assert!(args_of(&cmd).contains(&"--approve-mcps".to_string()));
-        // cursor plan / ask (incl. second opinions) keep cursor's own gate
-        for ro in ["plan", "ask"] {
-            let (mut cmd, p, st) = mcp_fixture(Provider::Cursor, &home, Some(ro));
-            apply_mcp(&mut cmd, &p, &home, &st, McpApproval::PerMode, None);
-            assert!(!args_of(&cmd).contains(&"--approve-mcps".to_string()), "{ro}");
-        }
         // pi: the account's own mcp.json, Renviel's entries beside its own (pi.rs sync_mcp)
         let (mut cmd, p, st) = mcp_fixture(Provider::Pi, &home, None);
         apply_mcp(&mut cmd, &p, &home, &st, McpApproval::PerMode, None);
@@ -9172,73 +8594,6 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// `cursor-agent` is run for a Cursor account only when it is Cursor's own
-    /// CLI, and one that keeps the sign-in in the account's folder
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn a_cursor_agent_that_is_grok_or_keychain_only_is_not_used() {
-        let root = std::env::temp_dir().join(format!("rv-cursor-bin-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let versions = root.join(".local/share/cursor-agent/versions");
-        let cli = |v: &str, code: &str| {
-            let d = versions.join(v);
-            std::fs::create_dir_all(&d).unwrap();
-            std::fs::write(d.join("index.js"), code).unwrap();
-            std::fs::write(d.join("cursor-agent"), "#!/bin/sh\n").unwrap();
-            d.join("cursor-agent")
-        };
-        let now = cli("2026.12.23-045d656", "x;const c=\"AGENT_CLI_CREDENTIAL_STORE\";y");
-        let mid = cli("2026.07.01-0000000", "const c=\"AGENT_CLI_CREDENTIAL_STORE\"");
-        let old = cli("2026.05.09-0afadcc", "keychain only");
-        let downloads = root.join(".grok/downloads");
-        std::fs::create_dir_all(&downloads).unwrap();
-        std::fs::create_dir_all(root.join(".local/bin")).unwrap();
-        let host = downloads.join("agent-host-2.0.25-macos-aarch64");
-        std::fs::write(&host, "").unwrap();
-        let link = root.join(".local/bin/cursor-agent");
-        for (target, grok, used) in [(&now, false, true), (&mid, false, true), (&old, false, false), (&host, true, false)] {
-            let _ = std::fs::remove_file(&link);
-            std::os::unix::fs::symlink(target, &link).unwrap();
-            assert_eq!((is_grok_host(&link), runs_cursor_accounts(&link)), (grok, used), "{target:?}");
-        }
-        // a copy laid out another way is taken as it is
-        let other = root.join("cursor-agent");
-        std::fs::write(&other, "").unwrap();
-        assert!(runs_cursor_accounts(&other));
-        // behind the Grok link: the newest that will do, and never updated by it
-        assert_eq!(newest_cursor_version(&root), Some(now.clone()));
-        assert_eq!(crate::cli_updates::method_in(Provider::Cursor, &now, &now, None, Path::new("/p"), Some(&root)), crate::cli_updates::Method::None);
-        std::fs::remove_dir_all(now.parent().unwrap()).unwrap();
-        std::fs::remove_dir_all(mid.parent().unwrap()).unwrap();
-        assert_eq!(newest_cursor_version(&root), None);
-        // an updated build at the same path is read again
-        std::fs::write(old.with_file_name("index.js"), "AGENT_CLI_CREDENTIAL_STORE").unwrap();
-        std::fs::File::options().write(true).open(old.with_file_name("index.js")).unwrap().set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5)).unwrap();
-        assert!(runs_cursor_accounts(&old));
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn cursor_versions_sort_like_its_launcher() {
-        assert_eq!(cursor_version_key("2026.09.18-9a7762b"), Some([2026, 9, 18, 0, 0, 0]));
-        assert_eq!(cursor_version_key("2026.9.18-12-30-05-abc"), Some([2026, 9, 18, 12, 30, 5]));
-        assert_eq!(cursor_version_key(".tmp-x"), None);
-        assert!(cursor_version_key("2026.10.1-a") > cursor_version_key("2026.09.18-9a7762b"));
-        let dir = std::env::temp_dir().join(format!("rv-cursor-{}", std::process::id()));
-        for v in ["2026.09.18-aaa", "2026.10.02-bbb", "2026.10.03-ccc"] {
-            let d = dir.join("versions").join(v);
-            std::fs::create_dir_all(&d).unwrap();
-            std::fs::write(d.join("index.js"), "").unwrap();
-            // the newest dir is half-extracted (no node.exe) → skipped
-            if v != "2026.10.03-ccc" {
-                std::fs::write(d.join("node.exe"), "").unwrap();
-            }
-        }
-        let (node, _) = cursor_windows_entry(&dir).unwrap();
-        assert!(node.to_string_lossy().contains("2026.10.02-bbb"));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
     /// session capabilities map onto each CLI's own flags
     #[test]
     fn capability_flags() {
@@ -10038,23 +9393,6 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
         let (cmd, dir) = gated_turn(Provider::Pi, &[".pi/extensions/x.ts"], true, "all");
         let a = args_of(&cmd);
         assert!(a.contains(&"--approve".to_string()) && !a.contains(&"--no-approve".to_string()), "{a:?}");
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn cursor_keeps_its_trust_override_only_where_nothing_is_held_back() {
-        // no project config: exactly as before
-        let (cmd, dir) = gated_turn(Provider::Cursor, &["README.md"], false, "default");
-        assert!(args_of(&cmd).contains(&"--trust".to_string()));
-        let _ = std::fs::remove_dir_all(dir);
-        // trusted in Renviel: as before even with the config there
-        let (cmd, dir) = gated_turn(Provider::Cursor, &[".cursor/mcp.json"], true, "default");
-        assert!(args_of(&cmd).contains(&"--trust".to_string()));
-        let _ = std::fs::remove_dir_all(dir);
-        // untrusted with project settings: the override is left out (the turn is refused first)
-        let (cmd, dir) = gated_turn(Provider::Cursor, &[".cursor/hooks.json"], false, "force");
-        let a = args_of(&cmd);
-        assert!(!a.contains(&"--trust".to_string()));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -11021,8 +10359,7 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
     fn read_only_options_per_provider() {
         assert!(Provider::Codex.is_read_only_perm("plan") && Provider::Codex.is_read_only_perm("read-only"));
         assert!(!Provider::Codex.is_read_only_perm("workspace-write"));
-        assert!(Provider::Cursor.is_read_only_perm("ask") && Provider::Cursor.is_read_only_perm("plan"));
-        assert!(!Provider::Cursor.is_read_only_perm("default"));
+        assert!(Provider::Pi.is_read_only_perm("read") && !Provider::Pi.is_read_only_perm("all"));
         assert!(!Provider::Grok.is_read_only_perm("default"));
     }
 

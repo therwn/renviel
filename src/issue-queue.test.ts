@@ -139,7 +139,7 @@ describe("accounts a queue can use", () => {
       expect(accountProblem(profile("a", ok), "branch", () => false, servers), ok).toBeNull();
       expect(accountProblem(profile("a", ok), "branch", () => false), ok).toBeNull();
     }
-    for (const no of ["cursor", "copilot", "grok", "antigravity"] as const) {
+    for (const no of ["copilot", "grok", "antigravity"] as const) {
       expect(accountProblem(profile("a", no), "branch", () => false), no).toBe("mcp");
     }
     expect(accountProblem(profile("o", "opencode", "deepseek"), "branch", () => false, servers)).toBe("mcp");
@@ -151,7 +151,7 @@ describe("accounts a queue can use", () => {
       ["claude", "bypassPermissions"],
       ["codex", "danger-full-access"],
       ["grok", "yolo"],
-      ["cursor", "force"],
+      ["copilot", "yolo"],
     ] as const) {
       expect(unrestricted(p(provider), perm), `${provider} ${perm}`).toBe(true);
     }

@@ -17,16 +17,16 @@ import { chat } from "./locales/chat";
 const settings = {
   shortcuts: [],
   models: {},
-  efforts: { cursor: "high" },
+  efforts: { codex: "high" },
   agent_tools: true,
   verify_after_changes: true,
   memory_enabled: true,
   memory_auto_accept: true,
-  permissions: { cursor: "ask" },
-  model_favorites: [{ provider: "cursor", model: "gpt-5" }],
+  permissions: { codex: "plan" },
+  model_favorites: [{ provider: "codex", model: "gpt-5" }],
   transcript_view: "answers",
 } as unknown as Settings;
-const cursor = { id: "p1", provider: "cursor" } as Profile;
+const codex = { id: "p1", provider: "codex" } as Profile;
 
 /** the props App's main <Chat> sets whose value reads `settings` */
 function appSettingsReads(): string[] {
@@ -43,18 +43,19 @@ function appSettingsReads(): string[] {
 
 describe("what a chat reads from Settings (lib/chat-settings-props.ts)", () => {
   it("carries the transcript view, auto-keep and the favourites", () => {
-    const p = chatSettingsProps(settings, cursor);
+    const p = chatSettingsProps(settings, codex);
     expect(p.transcriptView).toBe("answers");
     expect(p.memoryAutoKeep).toBe(true);
-    expect(p.modelFavorites).toEqual([{ provider: "cursor", model: "gpt-5" }]);
-    expect(p.permMode).toBe("ask");
+    expect(p.modelFavorites).toEqual([{ provider: "codex", model: "gpt-5" }]);
+    expect(p.permMode).toBe("plan");
     expect(p.settingsEffort).toBe("high");
     expect(p.verifyAfterChanges).toBe(true);
     // a session that only reads shows that, not the account's mode
-    const codex = { id: "p2", provider: "codex" } as Profile;
-    expect(chatSettingsProps(settings, codex).permMode).not.toBe("read-only");
-    expect(chatSettingsProps(settings, codex, { read_only: true }).permMode).toBe("read-only");
-    expect(chatSettingsProps(settings, cursor, { read_only: true }).permMode).toBe("ask");
+    const claude = { id: "p2", provider: "claude" } as Profile;
+    expect(chatSettingsProps(settings, claude).permMode).not.toBe("plan");
+    expect(chatSettingsProps(settings, claude, { read_only: true }).permMode).toBe("plan");
+    // (Codex's "plan" only reads as well: it stays, not its "read-only")
+    expect(chatSettingsProps(settings, codex, { read_only: true }).permMode).toBe("plan");
     // an account without such a mode runs in its own
     const grok = { id: "p3", provider: "grok" } as Profile;
     expect(chatSettingsProps(settings, grok, { read_only: true }).permMode).toBe(chatSettingsProps(settings, grok).permMode);
@@ -68,7 +69,7 @@ describe("what a chat reads from Settings (lib/chat-settings-props.ts)", () => {
   });
 
   it("is what both the pane beside and a session window pass, and nothing set by hand", () => {
-    const keys = Object.keys(chatSettingsProps(settings, cursor));
+    const keys = Object.keys(chatSettingsProps(settings, codex));
     for (const src of [paneSrc, windowSrc]) {
       expect(src).toContain("{...chatSettingsProps(settings, profile, session)}");
       for (const k of keys) expect(src).not.toMatch(new RegExp(`\\s${k}=\\{`));
@@ -76,7 +77,7 @@ describe("what a chat reads from Settings (lib/chat-settings-props.ts)", () => {
   });
 
   it("holds every setting App's chat reads, but the main window's own", () => {
-    const keys = new Set(Object.keys(chatSettingsProps(settings, cursor)));
+    const keys = new Set(Object.keys(chatSettingsProps(settings, codex)));
     // the session's blocks and the queue's follow-up belong to the main window;
     // handlers (`on…`) write, and only the main window writes Settings
     const mainOnly = new Set(["blocks", "followUp"]);

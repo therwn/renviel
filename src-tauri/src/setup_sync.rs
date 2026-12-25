@@ -924,7 +924,7 @@ mod tests {
         // Codex appends to its own rules/ when an approval is remembered: never mirrored there
         assert!(!plan(Provider::Codex).unwrap().dirs.contains(&"rules"));
         // the providers we don't mirror stay out
-        for p in [Provider::Cursor, Provider::Grok, Provider::Pi, Provider::Copilot] {
+        for p in [Provider::Grok, Provider::Pi, Provider::Copilot, Provider::Antigravity] {
             assert!(!supported(p));
         }
     }
@@ -951,7 +951,7 @@ mod tests {
         let p = profile(Provider::Claude, None, true);
         assert!(roots(&p).is_none());
         assert!(!status(&p).supported);
-        let q = profile(Provider::Cursor, Some(PathBuf::from("/h")), true);
+        let q = profile(Provider::Copilot, Some(PathBuf::from("/h")), true);
         assert!(roots(&q).is_none());
     }
 

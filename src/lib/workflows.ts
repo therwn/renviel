@@ -1,6 +1,6 @@
 import type { Profile, Provider } from "../api";
 import type { I18nKey } from "../i18n";
-import { interactiveOnly, READ_ONLY_PROVIDERS, sameVendor, vendorOf } from "../providers";
+import { interactiveOnly, READ_ONLY_PROVIDERS } from "../providers";
 
 // Workflows: a saved chain of steps run on a session one after another —
 // e.g. one agent implements, another account reviews read-only, the first
@@ -122,16 +122,13 @@ export function fillPrompt(
 
 const signedIn = (p: Profile) => !!p.account_hint;
 
-const canReview = (p: Profile, current: Profile | null) =>
-  signedIn(p) && p.id !== current?.id && READ_ONLY_PROVIDERS.includes(p.provider) && !interactiveOnly(p);
-
 /** The account a step runs on (null = none fits). */
 export function stepProfile(step: WorkflowStep, current: Profile | null, profiles: Profile[]): Profile | null {
   if (step.profile_id) return profiles.find((p) => p.id === step.profile_id && signedIn(p)) ?? null;
   if (step.mode === "run") return current;
   // a review from another provider (another account of the same provider
   // adds little — and multi-account tricks are what provider terms forbid)
-  return profiles.find((p) => canReview(p, current) && !(current && sameVendor(p, current))) ?? null;
+  return profiles.find((p) => signedIn(p) && p.provider !== current?.provider && READ_ONLY_PROVIDERS.includes(p.provider) && !interactiveOnly(p)) ?? null;
 }
 
 /** Why a workflow can't run on a session whose account is `current`
@@ -143,12 +140,7 @@ export function workflowProblem(wf: Workflow, current: Profile | null, profiles:
   let runOn = current;
   for (const s of wf.steps) {
     const p = stepProfile(s, runOn, profiles);
-    if (!p) {
-      if (s.mode !== "review" || s.profile_id) return s.mode === "review" ? "ws.wf.err.noReviewer" : "ws.wf.err.account";
-      // the only reviewer is the company's other product: say that, not "none"
-      const pair = profiles.some((x) => canReview(x, runOn) && x.provider !== runOn?.provider);
-      return pair ? "ws.wf.err.sameProvider" : "ws.wf.err.noReviewer";
-    }
+    if (!p) return s.mode === "review" ? "ws.wf.err.noReviewer" : "ws.wf.err.account";
     // an OpenCode coding-plan key: personal interactive use only
     if (interactiveOnly(p)) return "ws.wf.err.interactive";
     if (s.mode === "review" && !READ_ONLY_PROVIDERS.includes(p.provider)) return "ws.wf.err.noReadOnly";
@@ -159,9 +151,9 @@ export function workflowProblem(wf: Workflow, current: Profile | null, profiles:
   // provider reads as getting around its limits
   const byProvider = new Map<Provider, string>();
   for (const p of used) {
-    const had = byProvider.get(vendorOf(p));
+    const had = byProvider.get(p.provider);
     if (had && had !== p.id) return "ws.wf.err.sameProvider";
-    byProvider.set(vendorOf(p), p.id);
+    byProvider.set(p.provider, p.id);
   }
   return null;
 }
@@ -174,7 +166,7 @@ export function stepProblem(step: WorkflowStep, target: Profile, used: string[],
   if (step.mode === "review" && !READ_ONLY_PROVIDERS.includes(target.provider)) return "ws.wf.err.noReadOnly";
   for (const id of used) {
     const earlier = profiles.find((p) => p.id === id);
-    if (earlier && earlier.id !== target.id && vendorOf(earlier) === vendorOf(target)) return "ws.wf.err.sameProvider";
+    if (earlier && earlier.id !== target.id && earlier.provider === target.provider) return "ws.wf.err.sameProvider";
   }
   return null;
 }

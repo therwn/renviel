@@ -1038,7 +1038,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   stays a normal worktree session for commit / push / PR. A side's chat
   shows "One side of a comparison — show both". Rules
   (`compareCandidates` / `compareProblem`): the sides are DIFFERENT
-  providers (`vendorOf`, so not Cursor beside Grok Build; two accounts of
+  providers (two accounts of
   one provider on one task read as getting around limits) and never an OpenCode coding plan or an endpoint plan
   (personal interactive use only). Both start from HEAD — uncommitted changes aren't included
   (the dialog says so). `done` of a compare side refreshes the session
@@ -1067,8 +1067,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   `locales/diff-review.ts`). The Changes panel's **Review** (header row; only
   with changes; off while a turn or another second opinion runs) opens a
   picker (`reviewerCandidates`): signed-in accounts with a read-only mode,
-  never interactive-only, never the session's own; another vendor
-  (`vendorOf`) first and preselected, the session vendor's other accounts
+  never interactive-only, never the session's own; another provider
+  first and preselected, the session provider's other accounts
   after them and none of those right after a usage limit (Provider terms).
   The run IS a second opinion: `second_opinion` with `question` =
   `reviewQuestion` (the changed files and their changed lines, read from each

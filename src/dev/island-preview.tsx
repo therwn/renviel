@@ -28,7 +28,7 @@ const MANY: IslandItem[] = [
     session_id: `m${n}`,
     title: `Background task ${n + 1}`,
     label: "Work",
-    provider: n % 2 ? "cursor" : "claude",
+    provider: n % 2 ? "grok" : "claude",
     state: "running",
     reason: "running",
   })),
@@ -45,7 +45,7 @@ function idleOf(kind: IdleKind): IslandIdle {
         : [
             { provider: "codex", label: "Work", used: 38, window_minutes: 300, resets_at: String(Math.floor((now + 2 * HOUR) / 1000)) },
             { provider: "claude", label: "Personal", used: 91, window_minutes: 10080, resets_at: String(Math.floor((now + 50 * HOUR) / 1000)) },
-            { provider: "cursor", label: "Team", used: null, window_minutes: null, resets_at: null },
+            { provider: "grok", label: "Team", used: null, window_minutes: null, resets_at: null },
           ],
     recent:
       kind === "idle"

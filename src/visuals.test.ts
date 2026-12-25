@@ -26,7 +26,7 @@ describe("visuals", () => {
 
   it("finds the visuals the other CLIs' agents showed, and offers one where the tool reaches", () => {
     const out = 'Shown in the chat (renviel-visual:s-1/v1) titled "Sales". It runs isolated';
-    // OpenCode, Copilot, Grok and Cursor rows as engine.rs names them, Pi's
+    // OpenCode, Copilot and Grok rows as engine.rs names them, Pi's
     // tool under the server's prefix, an Antigravity title with the server
     for (const [kind, text] of [
       ["mcp__renviel__show_visual", '{"title":"Sales"}'],

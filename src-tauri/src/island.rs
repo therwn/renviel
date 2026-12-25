@@ -243,7 +243,7 @@ fn demo_feed(which: &str) -> IslandFeed {
                 vec![
                     account(Provider::Codex, "Work", Some(38.0), Some(130)),
                     account(Provider::Claude, "Personal", Some(91.0), Some(60 * 50)),
-                    account(Provider::Cursor, "Team", None, None),
+                    account(Provider::Copilot, "Team", None, None),
                 ]
             } else {
                 Vec::new()
