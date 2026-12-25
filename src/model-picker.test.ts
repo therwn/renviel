@@ -19,10 +19,12 @@ describe("the model picker's front", () => {
     // owner, 2026-12-24: the model over its level
     expect(front.indexOf('data-testid="picker-model"')).toBeGreaterThan(-1);
     expect(front.indexOf('data-testid="picker-model"')).toBeLessThan(front.indexOf('data-testid="effort-level"'));
-    expect(front).toContain('<span className="flex min-w-0 flex-col">');
+    // owner, 2026-12-25: centred over the slider
+    expect(front).toContain("grid grid-cols-[2rem_minmax(0,1fr)_2rem]");
+    expect(front).toContain("flex-col items-center justify-self-center");
     expect(front).toContain('data-testid="effort-level"');
     expect(front).toContain("<ChevronRight");
-    // the reset and Fast mode are round buttons at its right end
+    // the reset and Fast mode are round buttons at its two ends
     expect(front).toContain('data-testid="fast-mode"');
     expect(front).toContain('aria-label={t("chat.effort.resetAria")}');
   });
@@ -57,10 +59,10 @@ describe("the model picker holds still while it is used", () => {
     expect(pickerSrc.match(/openPanel\(\);/g)).toHaveLength(2);
   });
 
-  it("keeps the slider's place: the warning is one line under it whose room is always there", () => {
-    expect(front.indexOf("<EffortSection")).toBeLessThan(front.indexOf('data-testid="effort-top-warning"'));
-    expect(front).toMatch(/effortOptions\.length > 2 && \(\s*<p className="h-\[22px\] truncate/);
-    expect(front).toContain('{effTop && t("chat.effort.topWarn")}');
+  it("keeps the slider's place: the warning stands beside the level's name, on the line that is always there", () => {
+    expect(front.indexOf('data-testid="effort-level"')).toBeLessThan(front.indexOf('data-testid="effort-top-warning"'));
+    expect(front.indexOf('data-testid="effort-top-warning"')).toBeLessThan(front.indexOf("<EffortSection"));
+    expect(front).toContain('t("chat.effort.topWarn")');
     // the rail is measured once, when the drag begins
     expect(pickerSrc).toContain("const move = (ev: PointerEvent) => go(stepFromX(ev.clientX, rail));");
   });

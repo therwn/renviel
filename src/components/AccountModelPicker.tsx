@@ -512,9 +512,17 @@ export function AccountModelPicker({
         {shownLayer === "level" ? (
           // the front: the level, and the model it belongs to (a click goes back to the models)
           <div key="level" className="picker-layer-in-left flex flex-col px-1 pb-1" data-testid="picker-front">
-            {/* the logo's left edge and the last button's icon stand on the
-                track's two ends (18px in): ROUND's icon sits 8px inside it */}
-            <div className="flex items-center gap-0.5 px-1.5 pt-2.5">
+            {/* centred over the slider (owner, 2026-12-25): the model with its
+                level under it, the reset and Fast mode in slots of one size at
+                the two ends, so what comes and goes there moves nothing */}
+            <div className="grid grid-cols-[2rem_minmax(0,1fr)_2rem] items-center gap-1 px-2 pt-3">
+              {chosen ? (
+                <button type="button" aria-label={t("chat.effort.resetAria")} title={t("chat.effort.resetTitle")} onClick={() => onEffort(null)} className={ROUND}>
+                  <RotateCcw className="size-4" />
+                </button>
+              ) : (
+                <span aria-hidden />
+              )}
               <button
                 type="button"
                 onClick={toModels}
@@ -522,36 +530,35 @@ export function AccountModelPicker({
                 aria-label={`${t("chat.picker.toModels")}: ${[modelLabel ?? accountText, showEffortChip ? effortLabel(effLabel, t) : null].filter(Boolean).join(" · ")}`}
                 title={t("chat.picker.toModels")}
                 data-testid="picker-title"
-                className="flex min-w-0 items-center gap-2.5 rounded-xl px-2 py-1 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                className="flex min-w-0 max-w-full flex-col items-center justify-self-center rounded-2xl px-3 py-1 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
               >
                 {/* the model over its level (owner, 2026-12-24) */}
-                <ProviderLogo provider={provider} className="size-5" />
-                <span className="flex min-w-0 flex-col">
-                  <span className="flex min-w-0 items-center gap-1">
-                    <span className="min-w-0 truncate text-body font-semibold leading-5" data-testid="picker-model">
-                      {modelLabel ?? accountText}
-                    </span>
-                    <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="flex max-w-full items-center gap-1.5">
+                  <ProviderLogo provider={provider} className="size-4" />
+                  <span className="min-w-0 truncate text-body font-semibold leading-5" data-testid="picker-model">
+                    {modelLabel ?? accountText}
                   </span>
-                  {showEffortChip && (
+                  <ChevronRight className="-ml-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                </span>
+                {showEffortChip && (
+                  // the top level spends more of the plan: said beside its name
+                  <span className="flex max-w-full items-center gap-1 text-label leading-4">
                     <span
-                      className={cn("self-start text-label font-medium leading-4", effortTextClass(effTier))}
+                      className={cn("shrink-0 font-medium", effortTextClass(effTier))}
                       data-tier={effTier || undefined}
                       style={effortLook(effIdx, effortOptions.length)}
                       data-testid="effort-level"
                     >
                       {effortLabel(effLabel, t)}
                     </span>
-                  )}
-                </span>
+                    {effTop && (
+                      <span className="min-w-0 truncate text-caption text-warn" data-testid="effort-top-warning">
+                        · {t("chat.effort.topWarn")}
+                      </span>
+                    )}
+                  </span>
+                )}
               </button>
-              <span className="flex-1" />
-              {/* the reset comes and goes, so it stands before Fast mode */}
-              {chosen && (
-                <button type="button" aria-label={t("chat.effort.resetAria")} title={t("chat.effort.resetTitle")} onClick={() => onEffort(null)} className={ROUND}>
-                  <RotateCcw className="size-4" />
-                </button>
-              )}
               {fast && (
                 <button
                   type="button"
@@ -575,14 +582,6 @@ export function AccountModelPicker({
                 defaultValue={shownInfo?.default_effort ?? null}
                 onEffort={onEffort}
               />
-            )}
-            {/* the top level spends more of the plan: one small line under the
-                slider (owner, 2026-12-24). Its room is always there, so the
-                slider under the pointer stays where it is */}
-            {ownSpec.effort && effortOptions.length > 2 && (
-              <p className="h-[22px] truncate px-3.5 text-center text-caption leading-4 text-warn" data-testid="effort-top-warning">
-                {effTop && t("chat.effort.topWarn")}
-              </p>
             )}
           </div>
         ) : (
@@ -872,7 +871,7 @@ function EffortSection({
     );
   }
   return (
-    <div className="px-3.5 pb-2.5 pt-1.5">
+    <div className="px-3.5 pb-3.5 pt-2.5">
       <EffortSlider options={options} value={value} defaultValue={defaultValue} onChange={onEffort} />
     </div>
   );

@@ -35,11 +35,12 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   replaces the two-column panel below):
   `AccountModelPicker` opens on its FRONT from the chip (the provider's mark,
   the model's name and under it the level in its effort colour (owner,
-  2026-12-24; side by side before); one button that leads to the models; the
-  effort reset and Fast mode ⚡ as round buttons at the right end, the logo
-  and the last icon on the track's two ends;
-  the slider alone, a pill whose 32×34 thumb stands out of it; only the top
-  level's warning under it (no hint lines since 2026-11-27: owner); no row of level names, no context or
+  2026-12-24; side by side before), centred over the slider (owner,
+  2026-12-25); one button that leads to the models; the
+  effort reset at the left end and Fast mode ⚡ at the right end, in slots of
+  one size, so what comes and goes there moves nothing;
+  the slider alone, a pill whose 32×34 thumb stands out of it; the top
+  level's warning beside its name in the header (no hint lines since 2026-11-27: owner); no row of level names, no context or
   account rows: owner) and turns to its BACK (⌘⇧M opens there; the
   header's click; a slide): back button + a rounded search, the accounts as
   a row of rounded tabs (`pickerOrder`: logo, name, `LimitRing` from
@@ -64,8 +65,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   from a virtual anchor, the chip as wide as it was when the panel opened, at
   its right edge (the chip is `ml-auto`, so a longer level name moves its left
   edge; anchored to it the panel slid 50px per level, the slider left the
-  pointer and the level flickered). The top level's warning is one small line
-  under the slider (owner, 2026-12-24) whose room is always there, the models
+  pointer and the level flickered). The top level's warning stands beside its
+  name, on a line that is always there (2026-12-25; a line of its own under the
+  slider left an empty strip at every other level), the models
   layer is one height (26rem) for
   every account and search, and the panel opens downward where the chip sits
   high (the start view). Measured as painted: the slider moves 0px sideways
