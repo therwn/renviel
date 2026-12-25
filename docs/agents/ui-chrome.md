@@ -271,7 +271,7 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   a paid plan, a chevron — and the Usage and Settings icons beside it (they
   left the chrome by the traffic lights). The name opens a menu: the email
   (or "An account is optional"), Settings (⌘, — a new shortcut), Usage,
-  Language (System / English / Türkçe, saved at once), Get help (the site's
+  Language (System / English / Türkçe, saved at once; not offered for now, settings.md "English only for now"), Get help (the site's
   FAQ), Report a bug, What's new (the releases page), Learn more (website,
   privacy, terms), then Sign out (asked first) or Sign in. Nothing while the
   account loads. `casing-and-footer.test.ts` keeps it.

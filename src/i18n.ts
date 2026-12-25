@@ -6,7 +6,14 @@
  */
 export type Lang = "en" | "tr";
 
+/** English only for now (2026-12-25): no language is offered, and a stored or
+ *  the computer's own Turkish shows in English. The Turkish texts stay and are
+ *  tested (hence on in the tests); english-only.test.ts names everything to
+ *  turn on with this. */
+export const LANG_CHOICE = { on: import.meta.env.MODE === "test" };
+
 export function resolveLang(language?: string | null): Lang {
+  if (!LANG_CHOICE.on) return "en";
   if (language === "en" || language === "tr") return language;
   // "system" (or unset) follows the OS/browser locale
   const nav = typeof navigator !== "undefined" ? navigator.language : "";

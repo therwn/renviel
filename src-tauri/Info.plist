@@ -5,7 +5,6 @@
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>
-		<string>tr</string>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Renviel uses the microphone for voice dictation in chat.</string>

@@ -12461,7 +12461,7 @@ fn main() {
             // menu-bar / system-tray icon — Show + Quit, in the stored
             // language until the window says which one it shows
             // (native_menus.rs, set_menu_language)
-            let menu_lang = native_menus::lang_of(&app.state::<AppState>().store.lock().unwrap().settings.language);
+            let menu_lang = native_menus::lang_of(native_menus::offered(&app.state::<AppState>().store.lock().unwrap().settings.language));
             let menu = native_menus::tray_menu(app.handle(), menu_lang)?;
             // macOS: the mark alone as a template image (owner, 2026-11-27: the
             // app's tile drew small in the menu bar), which the menu bar tints

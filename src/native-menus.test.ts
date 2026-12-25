@@ -21,8 +21,9 @@ describe("the OS's menus follow the UI's language", () => {
   });
 
   it("AppKit's own menu items (Start Dictation, Minimize All…) speak the UI's language too", () => {
-    // the bundle says it has Turkish, or AppKit stays English on a Turkish Mac
-    expect(infoPlist).toMatch(/<key>CFBundleLocalizations<\/key>\s*<array>\s*<string>en<\/string>\s*<string>tr<\/string>/);
+    // the bundle names the languages offered (english-only.test.ts), or AppKit
+    // picks the Mac's own beside an English menu
+    expect(infoPlist).toContain("<key>CFBundleLocalizations</key>");
     // a chosen language is pinned before AppKit starts, and again on a change
     const boot = mainRs.slice(mainRs.indexOf("let store = store::Store::load();"), mainRs.indexOf("let builder = tauri::Builder::default();"));
     expect(boot).toContain("native_menus::pin_appkit_language(&store.settings.language);");

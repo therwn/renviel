@@ -13,8 +13,8 @@
 //!
 //! The items AppKit adds by itself (Writing Tools, AutoFill, Start Dictation,
 //! Emoji & Symbols, Minimize All, Fill, Center, Quit and Keep Windows…) speak
-//! the bundle's language: Info.plist lists `en` and `tr` in
-//! `CFBundleLocalizations`, and `pin_appkit_language` puts a chosen language
+//! the bundle's language: Info.plist lists the ones offered (`en` for now)
+//! in `CFBundleLocalizations`, and `pin_appkit_language` puts a chosen language
 //! in the app's own `AppleLanguages` default (none for "system", so the
 //! Mac's own order decides). AppKit reads it at launch: a change shows from
 //! the next start.
@@ -25,6 +25,20 @@ use tauri::{AppHandle, Runtime};
 
 /// The tray icon's id (`TrayIconBuilder::with_id`), for relabelling its menu.
 pub const TRAY_ID: &str = "main";
+
+/// Whether a language can be chosen (src/i18n.ts LANG_CHOICE, the same switch):
+/// off, the menus are English whatever is stored.
+pub const LANG_CHOICE: bool = false;
+
+/// The stored setting as the menus may use it at launch, before the window
+/// says which language it shows.
+pub fn offered(setting: &str) -> &str {
+    if LANG_CHOICE {
+        setting
+    } else {
+        "en"
+    }
+}
 
 /// The language the menus show now ("en" | "tr").
 static SHOWN: Mutex<String> = Mutex::new(String::new());
@@ -57,7 +71,8 @@ pub fn pin_appkit_language(setting: &str) {
     use objc2_foundation::{NSArray, NSString, NSUserDefaults};
     let key = NSString::from_str("AppleLanguages");
     let defaults = NSUserDefaults::standardUserDefaults();
-    match appkit_language(setting) {
+    let chosen = if LANG_CHOICE { appkit_language(setting) } else { None };
+    match chosen {
         Some(lang) => {
             let list = NSArray::from_retained_slice(&[NSString::from_str(lang)]);
             // SAFETY: an NSArray of NSStrings is a property-list value, the

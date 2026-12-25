@@ -95,7 +95,7 @@ import UsagePage from "./UsagePage";
 import { TopBar } from "./TopBar";
 import StoragePage from "./StoragePage";
 import { DictationSettings } from "./DictationSettings";
-import { t, I18nKey } from "../i18n";
+import { LANG_CHOICE, t, I18nKey } from "../i18n";
 import { uiLocale } from "@/lib/locale-number";
 import { sessionTitle } from "@/lib/session-title";
 import { TrustedFolders } from "./TrustedFolders";
@@ -302,11 +302,12 @@ const CAT_KEYWORDS: Record<Cat, string> = {
     "provider accounts cli accounts profiles login sign in sign in again remove rename endpoint custom endpoint codex claude grok " +
     "sağlayıcı hesapları hesaplar hesap profiller giriş oturum aç yeniden giriş kaldır yeniden adlandır uç nokta",
   appearance:
-    "theme dark light system zoom scale font size density compact comfortable language display " +
+    "theme dark light system zoom scale font size density compact comfortable display " +
+    (LANG_CHOICE.on ? "language dil türkçe ingilizce " : "") +
     "palette colour color colours colors accent contrast oled warm nord catppuccin solarized code highlight code theme code font " +
     "monospace ligatures chat width chat text size text motion reduce motion animation " +
     "background backgrounds dots dot spacing dot size gradient pattern lines grain picture image start view " +
-    "tema koyu açık sistem yakınlaştırma ölçek yazı boyut yoğunluk sıkı rahat dil türkçe ingilizce ekran " +
+    "tema koyu açık sistem yakınlaştırma ölçek yazı boyut yoğunluk sıkı rahat ekran " +
     "palet renk renkler vurgu vurgu rengi kontrast sıcak kod vurgulama kod teması kod yazı tipi yazı tipi ligatür " +
     "sohbet genişliği sohbet metni boyutu metin hareket hareketi azalt animasyon " +
     "arka plan arka planlar nokta nokta aralığı nokta boyu geçiş desen çizgi aralığı resim başlangıç ekranı",
@@ -1612,24 +1613,28 @@ export default function SettingsModal({
 
                   <CodeSection value={look} onChange={setLook} T={T} />
 
-                  <GroupTitle>{T("settings.section.language")}</GroupTitle>
-                  <Card>
-                    <Row label={T("settings.section.language")} desc={T("settings.appearance.languageDesc")}>
-                      <Select
-                        value={s.language ?? "system"}
-                        onValueChange={(v) => set("language", v as Settings["language"])}
-                      >
-                        <SelectTrigger aria-label={T("settings.section.language")}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="system">{T("settings.lang.system")}</SelectItem>
-                          <SelectItem value="en">{T("settings.lang.en")}</SelectItem>
-                          <SelectItem value="tr">{T("settings.lang.tr")}</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </Row>
-                  </Card>
+                  {LANG_CHOICE.on && (
+                    <>
+                      <GroupTitle>{T("settings.section.language")}</GroupTitle>
+                      <Card>
+                        <Row label={T("settings.section.language")} desc={T("settings.appearance.languageDesc")}>
+                          <Select
+                            value={s.language ?? "system"}
+                            onValueChange={(v) => set("language", v as Settings["language"])}
+                          >
+                            <SelectTrigger aria-label={T("settings.section.language")}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="system">{T("settings.lang.system")}</SelectItem>
+                              <SelectItem value="en">{T("settings.lang.en")}</SelectItem>
+                              <SelectItem value="tr">{T("settings.lang.tr")}</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </Row>
+                      </Card>
+                    </>
+                  )}
                 </>
               )}
 
@@ -2856,7 +2861,7 @@ export default function SettingsModal({
                           {appBuilt > 0 &&
                             ` · ${T("settings.about.built", {
                               date: new Date(appBuilt * 1000).toLocaleDateString(
-                                s.language && s.language !== "system" ? s.language : undefined,
+                                uiLocale(),
                                 { dateStyle: "medium" }
                               ),
                             })}`}

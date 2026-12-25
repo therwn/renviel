@@ -242,7 +242,13 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   there, the `storage` event between Tauri windows — session windows also get
   `settings-changed`), the Windows accent at runtime, the tray / island
   windows under a palette.
-- **i18n**: the whole UI is English + Turkish. Dictionaries live per area
+- **English only for now** (2026-12-25): `LANG_CHOICE` in `src/i18n.ts` (and
+  the one of the same name in `native_menus.rs`) is off, so `resolveLang`
+  answers "en" whatever is stored, no screen offers a language, the menus and
+  the Windows installer are English. The Turkish texts stay complete and
+  tested (the choice is on in the tests), so new texts
+  still get both. `english-only.test.ts` names every place to turn on together.
+- **i18n**: the texts are English + Turkish. Dictionaries live per area
   in `src/locales/{settings,chat,shell,app}.ts` (merged in `src/i18n.ts`;
   a test enforces en/tr key parity). Components use `useT()` (LangContext
   from App, so memoized views re-render on change); non-React code uses
@@ -259,7 +265,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   i into İ, wrong for an English term or the brand ("SKİLLS"), and small capitals
   read as an old interface. Badges stay (a plan, a provider's id, a severity;
   `lang="en"` where the word is English; `casing-and-footer.test.ts`). Language is
-  picked in Settings → Appearance (live preview) and on the login screen.
+  picked in Settings → Appearance (live preview) when it is offered.
   Backend/CLI error texts stay as the tools print them. A notice line
   Renviel words itself (a compaction, a request it declined, the import
   note — Claude's, Codex's, Pi's, Antigravity's; Codex's goal, review-mode,

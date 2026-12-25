@@ -1,4 +1,5 @@
 import type { Settings } from "../api";
+import { LANG_CHOICE } from "../i18n";
 
 /** Zoom, density and language as last saved, for a window's first frames:
  *  settings come one IPC after the first render, and until then the UI drew
@@ -33,7 +34,7 @@ export function rememberBootLook(s: Pick<Settings, "ui_scale" | "density" | "lan
   try {
     localStorage.setItem(
       BOOT_KEY,
-      JSON.stringify({ v: 1, ui_scale: s.ui_scale ?? 1, density: s.density ?? "comfortable", language: s.language ?? "system" })
+      JSON.stringify({ v: 1, ui_scale: s.ui_scale ?? 1, density: s.density ?? "comfortable", language: LANG_CHOICE.on ? (s.language ?? "system") : "en" })
     );
   } catch {
     /* storage full or off: the next launch starts from the defaults */

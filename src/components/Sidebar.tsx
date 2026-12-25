@@ -84,7 +84,7 @@ import { dropEmptyKey, useBindingLabel } from "@/lib/binding-hints";
 import { useRunningTurns } from "@/lib/running-turns";
 import { admit, heldAgents, heldSessions, holdWhileMoving, twoLines, type HeldList, type RowPlace } from "@/lib/list-hold";
 import { DATE_ORDER, GROUPINGS, STATUS_ORDER, dateGroup, foldOld, groupBy, loadGrouping, loadListView, saveGrouping, saveListView, secondLine, statusGroup, type Grouping, type ListView, type SecondLine } from "@/lib/sidebar-list";
-import { currentLang, useT, type I18nKey } from "../i18n";
+import { LANG_CHOICE, currentLang, useT, type I18nKey } from "../i18n";
 import { RailFlyout, FlyoutHead, FlyoutRow, RailCount } from "./RailFlyout";
 import { MyAvatarRail } from "./MyAvatar";
 import type { BriefItem, BriefTarget } from "@/lib/brief";
@@ -2003,18 +2003,20 @@ function ProfileMenu({
         <DropdownMenuItem onSelect={() => onOpenSettings("usage")}>
           <ChartPie /> {t("app.chrome.usage")}
         </DropdownMenuItem>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <Languages /> {t("profile.language")}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            <DropdownMenuRadioGroup value={language} onValueChange={(v) => onLanguage(v as "system" | "en" | "tr")}>
-              <DropdownMenuRadioItem value="system">{t("settings.lang.system")}</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="en">{t("settings.lang.en")}</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="tr">{t("settings.lang.tr")}</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+        {LANG_CHOICE.on && (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Languages /> {t("profile.language")}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuRadioGroup value={language} onValueChange={(v) => onLanguage(v as "system" | "en" | "tr")}>
+                <DropdownMenuRadioItem value="system">{t("settings.lang.system")}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="en">{t("settings.lang.en")}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="tr">{t("settings.lang.tr")}</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
         <DropdownMenuItem onSelect={() => open(helpUrl())}>
           <CircleHelp /> {t("profile.help")}
         </DropdownMenuItem>
