@@ -73,6 +73,39 @@ export function watchModels(provider: Provider, profileId: string, show: (list: 
   };
 }
 
+/** Several accounts' lists for one view ("More models"): the kept ones at once
+ *  (nothing is started for those), then each account's CLI asked in turn, one
+ *  at a time, so opening a menu never starts a CLI per account together.
+ *  Stops asking when the view closes. */
+export function watchModelLists(accounts: readonly Pick<Profile, "id" | "provider">[], show: (id: string, list: ModelInfo[]) => void): () => void {
+  let stopped = false;
+  const seen = new Map<string, ModelInfo[]>();
+  const give = (id: string, list: ModelInfo[]) => {
+    seen.set(id, list);
+    if (!stopped) show(id, list);
+  };
+  const kept = accounts.map(async (a) => {
+    const before = last.get(`${a.provider}\n${a.id}`);
+    if (before) return give(a.id, before);
+    // signed in again in this run: the kept list is from before
+    if (versions.has(a.id)) return;
+    const list = await api.lastModels(a.id).catch(() => []);
+    if (list.length) give(a.id, list);
+  });
+  void (async () => {
+    await Promise.all(kept);
+    // those with nothing to show yet first
+    for (const a of [...accounts].sort((x, y) => Number(seen.has(x.id)) - Number(seen.has(y.id)))) {
+      if (stopped) return;
+      const list = await loadModels(a.provider, a.id).catch(() => []);
+      give(a.id, list.length ? list : (seen.get(a.id) ?? []));
+    }
+  })();
+  return () => {
+    stopped = true;
+  };
+}
+
 const versions = new Map<string, number>();
 const watchers = new Set<() => void>();
 

@@ -96,7 +96,7 @@ Moved verbatim from `AGENTS.md` (Architecture) on 2026-11-26; the index is in `A
   (`catalog::grok_details`, 2026-12-25: `$GROK_HOME/agent-host/models_cache.json`
   in 2.x, `models_cache.json` in 1.x; undocumented, another shape changes
   nothing), because they depend on the plan: a free account's 2.0.25 lists only
-  Grok 4.7, with one level, and ignores `--effort`, so it gets no slider. 2.x
+  Grok 4.7, with one level, and ignores `--effort`, so its effort isn't adjustable. 2.x
   lists other makers' models on plans that include them; not checked with such
   an account, nor its `[fast=true]` ids (a typed id is sent as it is).
   **No effort that does nothing** (2026-10-21, probed against the fake APIs):

@@ -287,7 +287,7 @@ interface Props {
   onCancelSwitch: () => void;
   /** `efforts` = the levels the newly effective model accepts (a session
    *  effort outside them is dropped) — undefined when not known yet */
-  onModelChange: (model: string | null, efforts?: string[]) => void;
+  onModelChange: (model: string | null, efforts?: string[], sessionId?: string) => void;
   onEffortChange: (effort: string | null) => void;
   /** Settings → Models default model for this session's provider */
   settingsModel?: string | null;
@@ -5234,9 +5234,8 @@ export default function Chat(props: Props) {
           </div>
           {/* the right end stays one group when a narrow line wraps */}
           <span className="ml-auto flex min-w-0 items-center gap-1">
-            {/* the account and its model in one chip and one panel (owner,
-                2026-11-14): accounts by provider, the browsed one's models, the
-                effort; no "Auto" row (AccountModelPicker.tsx) */}
+            {/* the account, its model and the effort in one chip and one short
+                menu; no "Auto" row (AccountModelPicker.tsx) */}
             <AccountModelPicker
               key={provider}
               onAddAccount={props.onAddAccount}
@@ -5256,7 +5255,7 @@ export default function Chat(props: Props) {
               effort={session.effort ?? null}
               settingsEffort={props.settingsEffort ?? null}
               onSwitch={props.onSwitch}
-              onModel={props.onModelChange}
+              onModel={(m, efforts) => props.onModelChange(m, efforts, session.id)}
               onEffort={props.onEffortChange}
               favorites={props.modelFavorites}
               onToggleFavorite={

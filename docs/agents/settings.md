@@ -290,8 +290,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   endpoint's plan; Qwen's note went with Qwen, 2026-11-26), `billing` (Settings → Advanced, OpenCode's note),
   `unattended` (workflows, scheduled tasks, the issue queue), `plugins` (a
   plugin that runs programs), `trust` (the folder-trust card, Settings' trusted
-  folders), `antigravity` (Add account's Antigravity warning), `fast` (the
-  model picker's Codex Fast mode switch). `FaqLink page=` opens a docs page
+  folders), `antigravity` (Add account's Antigravity warning). `FaqLink page=` opens a docs page
   instead (`docsUrl`, `DOC_PAGE_IDS`): Settings → Advanced's device switch
   links `agent-tools`, where the device rules are spelled out (2026-12-07:
   that section's texts were cut to one or two sentences each). Each site FAQ item has an `id` (`<details id="faq-…">`); the

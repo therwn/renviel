@@ -85,8 +85,8 @@ describe("effort levels", () => {
     // the picker's own label keeps the endless sheen
     expect(css).toMatch(/\.effort-text \{[^}]*animation: effort-shimmer var\(--e-speed, 5s\) linear infinite;/);
     expect(css).toMatch(/\.effort-ultra-text \{[^}]*animation: effort-shimmer 2\.2s linear infinite;/);
-    expect(pickerSrc).toMatch(/className=\{cn\("shrink-0 font-medium", effortTextClass\(effTier\)\)\}/);
+    expect(pickerSrc).toContain('cn("shrink-0", effortTextClass(effTier))');
     // reduced motion still wins over the chip's rule (more specific)
-    expect(css).toContain(':root[data-motion="reduce"] .effort-thumb-top,\n:root[data-motion="reduce"] .effort-ultra-text {\n  animation: none;');
+    expect(css).toContain(':root[data-motion="reduce"] .effort-ultra-text {\n  animation: none;');
   });
 });

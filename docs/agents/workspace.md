@@ -296,9 +296,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   saved every closed layout at 0 — and its first size there is the one the
   person last gave it then, `lib/dock-size.ts` reading
   `renviel-dock-size:<id>`); the composer's account chip is the provider's mark, its name
-  on hover, and the accounts menu says only "Accounts"; the model picker has
-  no chip icons and no help icon, names every effort level under the slider
-  (`effortName`; Claude Code's CLI takes five; "Ultracode", a level name
+  on hover; the model picker has
+  no chip icons and no help icon, names every effort level on a row of its own
+  (`effortLabel`; Claude Code's CLI takes five; "Ultracode", a level name
   used outside the CLI, isn't a `--effort` value), and the top level shows a warning that it uses
   much more of the plan's limits (`chat.effort.topWarn`); Claude's `/usage`
   answer is drawn as meters (`lib/claude-usage.ts`, `UsageReply.tsx`: one bar

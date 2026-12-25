@@ -84,7 +84,7 @@ describe("a layer on its way out", () => {
     // the picker clears its search as it opens, and finds its own panel, not another pane's closing one
     const picker = sources["./components/AccountModelPicker.tsx"];
     expect(picker).toContain("const close = () => setOpen(false);");
-    expect(picker).toContain("const panel = () => panelRef.current;");
+    expect(picker).toContain("panelRef.current?.querySelector");
     expect(picker).not.toContain('document.querySelector<HTMLElement>(\'[data-testid="account-model-panel"]\')');
   });
 });

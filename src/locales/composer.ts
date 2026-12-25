@@ -35,7 +35,6 @@ export const composer = {
     "composer.placeholderQueue": "Enter queues, {key}Enter adds to the running turn",
     "composer.steerQueued": "It couldn't join the running turn, so it was queued: {error}",
     // favourite models
-    "composer.favorites": "Favourites",
     "composer.favorite": "Add to favourites",
     "composer.unfavorite": "Remove from favourites",
     // fallback model (Claude --fallback-model)
@@ -87,7 +86,6 @@ export const composer = {
     "composer.placeholderSteer": "Enter süren tura ekler, {key}Enter sıraya ekler",
     "composer.placeholderQueue": "Enter sıraya ekler, {key}Enter süren tura ekler",
     "composer.steerQueued": "Mesaj süren tura eklenemedi, sıraya kondu: {error}",
-    "composer.favorites": "Sık kullanılanlar",
     "composer.favorite": "Sık kullanılanlara ekle",
     "composer.unfavorite": "Sık kullanılanlardan çıkar",
     "composer.fallback": "Model yoğunsa kullan",

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
-import type { ModelInfo, Profile } from "./api";
-import { modelSections, RECENT_FROM, pickPlan, pickerGroups, pickerOrder, stepAccount } from "./lib/account-model-picker";
-import { modelInUse, runModel, shownEffort, shownModel } from "./lib/models";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api, type ModelInfo, type Profile } from "./api";
+import { sidePlace } from "./components/AccountModelPicker";
+import { GROUP_MAX, isFixedVersion, moreModels, pickPlan, pickerGroups, pickerOrder, quickModels, RECENT_FROM } from "./lib/account-model-picker";
+import { modelInUse, runModel, shownEffort, shownModel, watchModelLists } from "./lib/models";
 
 const m = (slug: string, extra: Partial<ModelInfo> = {}): ModelInfo => ({
   slug,
@@ -108,26 +109,6 @@ describe("the account and model picker", () => {
     expect(pickerOrder(groups).map((a) => a.id)).toEqual(["x1", "c2", "c1", "cur"]);
   });
 
-  it("shows every model once: starred, recent, then the rest", () => {
-    const list = ["a", "b", "c", "d", "e", "f"].map((x) => ({ slug: x }));
-    const slugs = (r: { slug: string }[]) => r.map((m) => m.slug);
-    const got = modelSections(list, [list[2]], ["c", "gone", "b", "f"]);
-    expect([slugs(got.recent), slugs(got.rest)]).toEqual([["b", "f"], ["a", "d", "e"]]);
-    // a short list is seen whole: no Recent over it
-    const one = modelSections(list.slice(0, 1), [], ["a"]);
-    expect([slugs(one.recent), slugs(one.rest)]).toEqual([[], ["a"]]);
-    expect(modelSections(list.slice(0, RECENT_FROM - 1), [], ["a"]).recent).toEqual([]);
-  });
-
-  it("walks the accounts with the arrow keys, wrapping", () => {
-    const order = pickerOrder(pickerGroups(profiles, "cur"));
-    expect(stepAccount(order, "x1", 1)?.id).toBe("c2");
-    expect(stepAccount(order, "x1", -1)?.id).toBe("cur");
-    expect(stepAccount(order, "cur", 1)?.id).toBe("x1");
-    expect(stepAccount(order, "nobody", 1)?.id).toBe("x1");
-    expect(stepAccount([], "x1", 1)).toBeNull();
-  });
-
   it("sets the model on the own account, and switches first on another", () => {
     const list = [m("gpt-a", { cli_default: true }), m("gpt-b")];
     expect(pickPlan({ id: "x1" }, "x1", "gpt-b", null, list)).toEqual({ switchTo: null, model: "gpt-b" });
@@ -152,5 +133,157 @@ describe("the account and model picker", () => {
     expect(runModel(plan.model, side)).toBe("gpt-6.1-sol");
     // picking another row of Side sets it, whatever the session had
     expect(pickPlan({ id: "side" }, "work", "gpt-6-astra", null, side)).toEqual({ switchTo: "side", model: "gpt-6-astra" });
+  });
+});
+
+const slugs = (r: { slug: string }[]) => r.map((x) => x.slug);
+
+describe("the short menu's models", () => {
+  const list = ["a", "b", "c", "d", "e", "f", "g"].map((x) => m(x));
+  const short = list.slice(0, RECENT_FROM - 1);
+  it("are at most four, in the CLI's order, with the one in use among them", () => {
+    expect(slugs(quickModels(list, [], "a", []))).toEqual(["a", "b", "c", "d"]);
+    expect(slugs(quickModels(list, [], "g", []))).toEqual(["a", "b", "c", "g"]);
+    // a row stays where it was after a pick
+    expect(slugs(quickModels(list, [], "c", []))).toEqual(["a", "b", "c", "d"]);
+    // nothing in use, a model the list doesn't hold, a list of one
+    expect(slugs(quickModels(list, [], null, []))).toEqual(["a", "b", "c", "d"]);
+    expect(slugs(quickModels(list, [], "typed-id", []))).toEqual(["a", "b", "c", "d"]);
+    expect(slugs(quickModels(list.slice(0, 1), [], "a", ["a"]))).toEqual(["a"]);
+    expect(quickModels([], [], null, [])).toEqual([]);
+  });
+
+  it("puts the starred ones first and never drops the one in use for them", () => {
+    expect(slugs(quickModels(list, [list[5], list[1]], "a", []))).toEqual(["f", "b", "a", "c"]);
+    const five = [list[1], list[2], list[3], list[4], list[5]];
+    expect(slugs(quickModels(list, five, "a", []))).toEqual(["b", "c", "d", "a"]);
+    expect(slugs(quickModels(list, five, "c", []))).toEqual(["b", "c", "d", "e"]);
+  });
+
+  it("fills a long list with the last used, a short one with its first rows", () => {
+    expect(slugs(quickModels(list, [], "a", ["g", "gone", "e"]))).toEqual(["a", "b", "e", "g"]);
+    expect(slugs(quickModels(short, [], "a", ["e"]))).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("tells Claude's moving name from the version it stands on today", () => {
+    const claude = [m("opus", { display_name: "Opus", description: "Opus 5.6 · For complex work" }), m("claude-opus-5-6", { display_name: "Opus 5.6" }), m("claude-opus-5-5", { display_name: "Opus 5.5" })];
+    expect(claude.map((x) => isFixedVersion(x, claude))).toEqual([false, true, false]);
+    expect(isFixedVersion(m("gpt-6"), [m("gpt-6"), m("gpt-6-mini")])).toBe(false);
+  });
+});
+
+describe("More models", () => {
+  const me = p("me", "codex");
+  const side = p("side", "claude");
+  const long = ["a", "b", "c", "d", "e", "f", "g", "h"].map((x) => m(x));
+  const none = new Set<string>();
+  const base = { currentId: "me", quick: ["a", "b"], query: "", expanded: none };
+
+  it("starts with the session's own account, without what the menu already shows", () => {
+    const r = moreModels([{ account: side, list: [m("a"), m("x")], starred: [] }, { account: me, list: long.slice(0, 4), starred: [] }], base);
+    expect(r.groups.map((g) => g.account.id)).toEqual(["me", "side"]);
+    expect(slugs(r.groups[0].rows)).toEqual(["c", "d"]);
+    // another account's row of the same id is another choice
+    expect(slugs(r.groups[1].rows)).toEqual(["a", "x"]);
+    expect(r.typed).toEqual([]);
+  });
+
+  it("cuts a long list until the rest is asked for, never one account alone", () => {
+    const two = [{ account: me, list: long, starred: [] }, { account: side, list: long, starred: [long[7]] }];
+    const r = moreModels(two, base);
+    expect(r.groups[0].rows.map((x) => x.kind)).toEqual([...Array(GROUP_MAX).fill("model"), "rest"]);
+    expect(r.groups[0].rows.at(-1)!.count).toBe(2);
+    // the starred one is in sight
+    expect(r.groups[1].rows[0].slug).toBe("h");
+    expect(moreModels(two, { ...base, expanded: new Set(["me"]) }).groups[0].rows).toHaveLength(6);
+    // one row too many is shown: "Show 1 more" would take its place
+    expect(moreModels([{ account: me, list: long.slice(0, 7), starred: [] }, two[1]], base).groups[0].rows.map((x) => x.kind)).toEqual(Array(5).fill("model"));
+    expect(moreModels([two[0]], base).groups[0].rows).toHaveLength(6);
+  });
+
+  it("searches every account, the menu's own models too, by the name a person sees", () => {
+    const opus = m("opus", { display_name: "Opus", description: "Opus 5.6 · For complex work" });
+    const accounts = [{ account: me, list: long, starred: [] }, { account: side, list: [opus, m("sonnet")], starred: [] }];
+    const found = moreModels(accounts, { ...base, query: " opus 5.6 " });
+    expect(found.groups.map((g) => [g.account.id, slugs(g.rows)])).toEqual([["side", ["opus"]]]);
+    // the typed id is offered on the session's account only when something was found…
+    expect(found.typed.map((r) => r.account.id)).toEqual([]);
+    expect(moreModels(accounts, { ...base, query: "opus" }).typed.map((r) => [r.account.id, r.slug])).toEqual([["me", "opus"]]);
+    // …and on each when nothing was
+    expect(moreModels(accounts, { ...base, query: "my-own/model" }).typed.map((r) => r.account.id)).toEqual(["me", "side"]);
+    expect(slugs(moreModels(accounts, { ...base, query: "a" }).groups[0].rows)).toEqual(["a"]);
+  });
+
+  it("offers a typed id on an account that lists nothing, whatever others list", () => {
+    const r = moreModels([{ account: me, list: [m("gpt-6"), m("gpt-6-mini")], starred: [] }, { account: side, list: [], starred: [] }], { ...base, query: "gpt-6" });
+    expect(r.typed.map((x) => [x.account.id, x.slug])).toEqual([["side", "gpt-6"]]);
+    // a plain word that was found is a search, not an id for every such account
+    const word = moreModels([{ account: me, list: [m("gpt-6")], starred: [] }, { account: side, list: [], starred: [] }], { ...base, query: "gpt" });
+    expect(word.typed.map((x) => x.account.id)).toEqual(["me"]);
+  });
+
+  it("says so when a search finds more than it shows", () => {
+    const many = Array.from({ length: 80 }, (_, i) => m(`v/${i}`));
+    const one = [{ account: me, list: many, starred: [] }];
+    const r = moreModels(one, { ...base, query: "v/" }).groups[0].rows;
+    expect(r).toHaveLength(51);
+    expect([r[50].kind, r[50].count]).toEqual(["rest", 30]);
+    expect(moreModels(one, { ...base, query: "v/", expanded: new Set(["me"]) }).groups[0].rows).toHaveLength(80);
+  });
+
+  it("keeps an account that is still being read in a search", () => {
+    const r = moreModels([{ account: me, list: long, starred: [] }, { account: side, list: null, starred: [] }], { ...base, query: "gemini" });
+    expect(r.groups.map((g) => g.account.id)).toEqual(["side"]);
+    expect(r.typed.map((x) => x.account.id)).toEqual(["me"]);
+  });
+
+  it("keeps an account whose list isn't there yet, and one that lists nothing", () => {
+    const r = moreModels([{ account: me, list: null, starred: [] }, { account: side, list: [], starred: [] }], base);
+    expect(r.groups.map((g) => [g.list, g.rows.length])).toEqual([[null, 0], [[], 0]]);
+  });
+
+  it("opens beside the menu: left, else right, else in its place", () => {
+    expect(sidePlace(866, 1280, 16)).toBe("left");
+    // the menu is pushed in from the window's edge, so there is room on its right only
+    expect(sidePlace(100, 1280, 16)).toBe("right");
+    expect(sidePlace(375, 520, 16)).toBe("over");
+    // bigger text needs more room
+    expect(sidePlace(540, 600, 16)).toBe("left");
+    expect(sidePlace(540, 600, 18.4)).toBe("over");
+  });
+});
+
+describe("the other accounts' lists", () => {
+  afterEach(() => vi.restoreAllMocks());
+  it("shows the kept ones at once and asks the CLIs one at a time, until it closes", async () => {
+    const accounts = [p("w1", "codex"), p("w2", "claude"), p("w3", "grok")];
+    vi.spyOn(api, "lastModels").mockImplementation(async (id: string) => (id === "w1" ? [m("kept")] : []));
+    let now = 0;
+    let most = 0;
+    const waiting: (() => void)[] = [];
+    const asked: string[] = [];
+    vi.spyOn(api, "listModels").mockImplementation(async (_p: unknown, id: unknown) => {
+      asked.push(id as string);
+      most = Math.max(most, ++now);
+      await new Promise<void>((go) => waiting.push(go));
+      now--;
+      return [m(`live-${id as string}`)];
+    });
+    const got: [string, string][] = [];
+    const stop = watchModelLists(accounts, (id, list) => got.push([id, list[0]?.slug]));
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    await tick();
+    expect(got).toEqual([["w1", "kept"]]);
+    // the ones with nothing to show go first
+    expect(asked).toEqual(["w2"]);
+    waiting.shift()!();
+    await tick();
+    expect(asked).toEqual(["w2", "w3"]);
+    stop();
+    waiting.shift()!();
+    await tick();
+    expect(asked).toEqual(["w2", "w3"]);
+    expect(most).toBe(1);
+    expect(got).toEqual([["w1", "kept"], ["w2", "live-w2"]]);
   });
 });

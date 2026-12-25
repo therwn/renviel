@@ -113,6 +113,9 @@ describe("menus and popovers", () => {
     expect(selectSrc).toMatch(/align = "start",/);
     for (const [f, src] of Object.entries(all)) {
       if (f.includes("/ui/")) continue;
+      // the model menu's button ends its line and its side menus open to the
+      // left: it hangs from the button's right edge (2026-12-25)
+      if (f.endsWith("AccountModelPicker.tsx")) continue;
       expect(src, f).not.toMatch(/align="(end|center)"/);
     }
   });

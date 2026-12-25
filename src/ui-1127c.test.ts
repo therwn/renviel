@@ -45,9 +45,7 @@ describe("the model picker, trimmed", () => {
     expect(pickerSrc).not.toContain("effortHint(");
     expect(pickerSrc).not.toContain("<QuotaLine");
     expect(pickerSrc).not.toContain("chat.model.upTo");
-    expect(pickerSrc).toContain("aside: windowAside(m) ?? undefined,");
+    expect(pickerSrc).toContain("windowAside(r.model)");
     expect(Object.keys(dict.en).some((k) => k.startsWith("chat.effort.hint."))).toBe(false);
-    // room under the last row before the line above Add account
-    expect(pickerSrc).toContain("px-1.5 pb-2.5 pt-1.5");
   });
 });

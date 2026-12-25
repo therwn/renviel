@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowRightLeft, Check, ChevronLeft, ChevronRight, Plus, RotateCcw, Search, Star, Zap } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Check, ChevronLeft, ChevronRight, Plus, RotateCcw, Search, Star, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { api, type ModelInfo, type Profile, type Provider, type Settings } from "../api";
 import { providerName, providerSpec } from "../providers";
 import { accountLine, accountName } from "@/lib/account-name";
-import { defaultModelFor, effortLabel, effortModel, effortOptionsFor, favoriteModels, isFavorite, isThinkingOff, middleEffortIndex, modelInUse, modelName, shownEffort, shownModel, typedModelId, unlistedModel, watchModels, type Configured } from "@/lib/models";
+import { defaultModelFor, effortLabel, effortModel, effortOptionsFor, favoriteModels, isFavorite, isThinkingOff, modelInUse, modelName, shownEffort, shownModel, unlistedModel, watchModelLists, type Configured } from "@/lib/models";
 import { cliUpdateRefusal } from "@/lib/cli-updates";
 import { useInstallsRunning } from "@/lib/installs";
-import { isMod, modKey } from "@/lib/platform";
+import { IS_MAC, isMod, modKey } from "@/lib/platform";
 import { tightestWindow } from "@/lib/quota-warn";
 import { windowLeft } from "./usage-ui";
-import { modelSections, pickPlan, pickerGroups, pickerOrder, stepAccount } from "@/lib/account-model-picker";
+import { isFixedVersion, moreModels, pickPlan, pickerGroups, pickerOrder, quickModels, type MoreRow } from "@/lib/account-model-picker";
 import { windowAside } from "@/lib/context-window";
 import { cn } from "@/lib/utils";
 import { useT } from "../i18n";
@@ -50,37 +50,40 @@ function topClearance(): number {
   }
 }
 
-/** the models layer's height, px (its class says it in rem: h-[26rem]) */
-const PANEL_HEIGHT = 416;
+/** "More models" at its tallest, rem (its class says it: max-h-[23rem]) */
+const MORE_HEIGHT = 23;
+/** the menu and the wider of its two side menus with the gap, rem */
+const MENU_WIDTH = 13.5;
+const SIDE_WIDTH = 19.5;
 
-/** one model row of the right column (search results, recents, a typed id) */
-interface Row {
-  key: string;
-  slug: string;
-  label: string;
-  /** the context window, a typed id's hint */
-  aside?: string;
-  title?: string;
+/** The side a side menu opens to: the left (the button sits at the right end of
+ *  its line), the right where only that has room, else in the menu's place. */
+export type SidePlace = "left" | "right" | "over";
+export function sidePlace(right: number, windowWidth: number, rem: number): SidePlace {
+  // the menu ends at the button's right edge, pushed in from the window's left
+  const end = Math.max(right, 12 + MENU_WIDTH * rem);
+  if (end - (MENU_WIDTH + SIDE_WIDTH) * rem >= 12) return "left";
+  if (end + SIDE_WIDTH * rem <= windowWidth - 12) return "right";
+  return "over";
 }
 
-/**
- * The composer's one picker for the account and its model (2026-11-14:
- * both are chosen in one place): one chip (the provider's mark, the
- * model, its effort) and one panel, the accounts grouped by provider at the
- * left and the browsed account's models and the effort at the right (stacked
- * on a narrow window). There is no "Auto" row: the model shown is the
- * session's, else the Settings default, else the one the account's list marks
- * as what its CLI runs, else the one its last turn ran, else "Chosen by the
- * CLI" (lib/models.ts `shownModel`). Picking
- * a model of another account switches the session to it (the usual handoff,
- * refused mid-turn) and then sets that model.
- */
 /** A pick that switched the session to another provider remounts the picker
  *  (Chat keys it by provider), so Radix can't give focus back to the old chip:
  *  the new one takes it when it mounts within a moment (keyboard users keep
  *  their place). Keyed by the session's own account the switch went to. */
 let refocusChipFor: { id: string; at: number } | null = null;
 
+/**
+ * The composer's one picker for the account, its model and the effort: one
+ * chip (the provider's mark, the model, its effort) and one short menu (owner,
+ * 2026-12-25): up to four models of the session's account, then Effort and
+ * More models, each a menu at its side. There is no "Auto" row: the model
+ * shown is the session's, else the Settings default, else the one the
+ * account's list marks as what its CLI runs, else the one its last turn ran,
+ * else "Chosen by the CLI" (lib/models.ts `shownModel`). Picking a model of
+ * another account asks first, then switches the session to it (the usual
+ * handoff, refused mid-turn) and sets that model.
+ */
 export function AccountModelPicker({
   profiles,
   currentId,
@@ -156,71 +159,74 @@ export function AccountModelPicker({
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  /** Two layers in one panel (owner, 2026-11-27, approved draft): the
-   *  effort in front, the accounts and
-   *  their models behind it. A chip click opens the front, ⌘⇧M the back. */
-  const [layer, setLayer] = useState<"level" | "models">("level");
+  /** the side menu that is open */
+  const [sub, setSub] = useState<"effort" | "more" | null>(null);
+  const [place, setPlace] = useState<SidePlace>("left");
   /** a model of another account waiting for the person's yes (the handoff) */
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState<MoreRow | null>(null);
+  const [query, setQuery] = useState("");
+  /** accounts whose whole list is shown ("Show more") */
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  /** the stars as the menu opened: a star given now moves no row under the pointer */
+  const [starsAtOpen, setStarsAtOpen] = useState(favorites);
+  /** The highlighted row of "More models": its place and, once the person moved
+   *  it, its key. A list that arrives above it moves the place, not the model. */
+  const [active, setActive] = useState<{ i: number; key: string | null }>(TOP_ROW);
   const chipRef = useRef<HTMLButtonElement>(null);
-  /** Where the panel hangs while it is open: the chip as wide as it was when it
-   *  opened, held at its right edge (the chip sits at the right of its row, so a
-   *  longer model or level name moves its LEFT edge). Anchored to the chip
-   *  itself the panel slid 50px with every level, out from under the pointer
-   *  that was dragging the slider, and the level flickered back and forth. */
-  const openWidth = useRef(0);
+  /** Where the menu hangs: the chip's right edge, which stays put (the chip is at
+   *  the right of its line, so a longer name moves its left edge). A chip that is
+   *  gone (the menu fades out) leaves the menu where it was. */
   const lastRect = useRef<DOMRect | null>(null);
   const anchor = useRef({
     getBoundingClientRect: () => {
       const c = chipRef.current?.getBoundingClientRect();
-      // a chip that is gone (its panel fades out) leaves the panel where it was
-      if (c?.width) lastRect.current = new DOMRect(c.right - openWidth.current, c.top, openWidth.current, c.height);
+      if (c?.width) lastRect.current = c;
       return lastRect.current ?? new DOMRect();
     },
   });
   /** upward from the chat's composer; downward where the chip sits high (the
    *  start view) and a full list has more room below */
   const [side, setSide] = useState<"top" | "bottom">("top");
-  const openPanel = () => {
+  const measure = () => {
     const c = chipRef.current?.getBoundingClientRect();
-    openWidth.current = c?.width ?? 0;
-    if (c) {
-      const above = c.top - topClearance();
-      setSide(above >= PANEL_HEIGHT || above >= window.innerHeight - c.bottom ? "top" : "bottom");
-    }
+    if (!c) return;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const above = c.top - topClearance();
+    setSide(above >= MORE_HEIGHT * rem || above >= window.innerHeight - c.bottom ? "top" : "bottom");
+    setPlace(sidePlace(c.right, window.innerWidth, rem));
+  };
+  // everything is cleared as it opens, not as it closes: the closing menu
+  // fades out showing what it showed
+  const openMenu = (first: "effort" | "more" | null) => {
+    measure();
+    setSub(first);
+    setQuery("");
+    setPending(null);
+    setExpanded(new Set());
+    setActive(TOP_ROW);
+    setStarsAtOpen(favorites);
     setOpen(true);
   };
-  // ⌘⇧M: the chat asks the panel to open (never on the first render)
+  const close = () => setOpen(false);
+  // ⌘⇧M: the chat asks for the models (never on the first render)
   const seenSignal = useRef(openSignal);
   useEffect(() => {
     if (openSignal === seenSignal.current) return;
     seenSignal.current = openSignal;
-    setLayer("models");
-    setQuery("");
-    setPending(null);
-    openPanel();
+    openMenu("more");
+    // (already open: Radix gives no focus of its own then)
+    requestAnimationFrame(() => searchRef.current?.focus());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openSignal]);
-  const [query, setQuery] = useState("");
-  /** the account whose models the right column shows */
-  const [browse, setBrowse] = useState(currentId);
-  /** the highlighted model row (keyboard), an index into `rows` */
-  const [active, setActive] = useState(0);
-  const groups = useMemo(() => pickerGroups(profiles, currentId), [profiles, currentId]);
-  const order = useMemo(() => pickerOrder(groups), [groups]);
-  const current = profiles.find((p) => p.id === currentId);
-  const browsed = profiles.find((p) => p.id === browse) ?? current;
-  const isCurrent = !browsed || browsed.id === currentId;
-  const bProvider = browsed?.provider ?? provider;
-  const spec = providerSpec(bProvider);
-  const ownSpec = providerSpec(provider);
-
-  // another account's catalog, read when it is browsed (cached per account)
-  const [other, setOther] = useState<{ id: string; list: ModelInfo[] } | null>(null);
   useEffect(() => {
-    if (!open || isCurrent || !browsed) return;
-    return watchModels(browsed.provider, browsed.id, (list) => setOther({ id: browsed.id, list }));
-  }, [open, isCurrent, browsed]);
-  const list: ModelInfo[] | null = isCurrent ? models : other?.id === browsed?.id ? other.list : null;
+    if (!open) return;
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [open]);
+
+  const order = useMemo(() => pickerOrder(pickerGroups(profiles, currentId)), [profiles, currentId]);
+  const current = profiles.find((p) => p.id === currentId);
+  const ownSpec = providerSpec(provider);
 
   // ONE shown model and ONE shown effort for the session's account, as the
   // turn sends them (engine::model_for_profile / applied_effort)
@@ -231,81 +237,106 @@ export function AccountModelPicker({
   const chosen = effort && effortOptions.includes(effort) ? effort : null;
   const effLabel = shownEffort(effortOptions, effort, settingsEffort, shownInfo?.default_effort);
   const effIdx = effLabel ? Math.max(0, effortOptions.indexOf(effLabel)) : 0;
-  // the top level (max / xhigh) shimmers violet, like its pixel field
-  const effTop = effIdx === effortOptions.length - 1 && effortOptions.length > 2;
   // thinking off wears no effect: it is the absence of the ladder
   const effTier = isThinkingOff(effLabel) ? 0 : effortTier(effIdx, effortOptions.length);
 
-  // the browsed account's own default (what it runs when nothing is picked)
-  const bDefault = isCurrent ? effective : defaultModelFor(browsed, settingsModels);
-  // the question before a switch: the provider beside the name (one email is
-  // often signed in to several) and the mode this session will run in there
-  const switchTo = browsed ? [...new Set([providerName(browsed.provider), accountName(browsed)])].join(" · ") : "";
-  const switchPerm = browsed && permModes && browsed.provider !== provider ? (permModes[browsed.provider] || providerSpec(browsed.provider).defaultPerm) : null;
-  const switchOption = browsed && switchPerm ? providerSpec(browsed.provider).perm.find((o) => o.id === switchPerm) : undefined;
-  const switchMode = switchOption ? (switchOption.labelKey ? t(switchOption.labelKey) : switchOption.label) : null;
-  const bShown = shownModel(bDefault, list);
-  const q = query.trim();
-  const typedOnly = list !== null && list.length === 0;
-  const typedId = typedModelId(list, query);
-  const unlisted = isCurrent ? unlistedModel(models, effective) : null;
-  const filtered = (list ?? []).filter((m) => !q || `${m.slug} ${m.display_name}`.toLowerCase().includes(q.toLowerCase()));
-  const recent = useMemo(() => (open ? readRecentModels(bProvider) : []), [open, bProvider]);
-  // the starred ones first, then the recent ones that aren't starred
-  const favRows = q ? [] : favoriteModels(favorites, bProvider, list);
-  const { recent: recentRows, rest } = q ? { recent: [], rest: filtered } : modelSections(filtered, favRows, recent);
-  const asRow = (m: ModelInfo, prefix: string): Row => ({
-    key: `${prefix}${m.slug}`,
-    slug: m.slug,
-    label: m.display_name,
-    aside: windowAside(m) ?? undefined,
-    title: m.description || undefined,
-  });
-  const rows: Row[] = [
-    ...(unlisted && !q ? [{ key: `u:${unlisted}`, slug: unlisted, label: unlisted }] : []),
-    ...favRows.map((m) => asRow(m, "f:")),
-    ...recentRows.map((m) => asRow(m, "r:")),
-    ...rest.map((m) => asRow(m, "m:")),
-    ...(typedId ? [{ key: `t:${typedId}`, slug: typedId, label: t("chat.model.custom", { id: typedId }) }] : []),
-  ];
-  const blocked = !isCurrent && running;
-
-  // (the Input component takes no ref: its box is looked up)
-  const searchBoxRef = useRef<HTMLLabelElement>(null);
-  const searchInput = () => searchBoxRef.current?.querySelector("input") ?? null;
-  const accountRefs = useRef(new Map<string, HTMLButtonElement>());
-  const listRef = useRef<HTMLDivElement>(null);
-
-  // a fresh opening starts on the session's own account
+  // the other accounts' lists, read while "More models" is open
+  const [others, setOthers] = useState<Record<string, ModelInfo[]>>({});
+  const otherKey = order.filter((p) => p.id !== currentId && providerSpec(p.provider).model).map((p) => p.id).join("\n");
+  const reading = open && (sub === "more" || !!pending);
   useEffect(() => {
-    if (!open) return;
-    setBrowse(currentId);
-    setQuery("");
-  }, [open, currentId]);
-  // the highlight starts on the shown model, and follows the search
-  useEffect(() => {
-    const i = rows.findIndex((r) => r.slug === bShown);
-    setActive(q ? 0 : Math.max(0, i));
-    // rows is rebuilt every render: its length and the browsed account decide
+    if (!reading || !otherKey) return;
+    const ids = otherKey.split("\n");
+    return watchModelLists(order.filter((p) => ids.includes(p.id)), (id, list) => setOthers((o) => ({ ...o, [id]: list })));
+    // `order` is a new array with every quota reading; the ids decide
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [browse, q, rows.length, bShown]);
+  }, [reading, otherKey]);
+  const listOf = (p: Profile): ModelInfo[] | null => (p.id === currentId ? models : (others[p.id] ?? null));
+
+  const recent = useMemo(() => (open ? readRecentModels(provider) : []), [open, provider]);
+  const quick = models && ownSpec.model ? quickModels(models, favoriteModels(starsAtOpen, provider, models), shown, recent) : [];
+  const unlisted = unlistedModel(models, effective);
+  const more = moreModels(
+    order.filter((p) => providerSpec(p.provider).model).map((account) => ({ account, list: listOf(account), starred: favoriteModels(starsAtOpen, account.provider, listOf(account)) })),
+    { currentId, quick: quick.map((m) => m.slug), query, expanded },
+  );
+  const rows = [...more.groups.flatMap((g) => g.rows), ...more.typed];
+  const q = query.trim();
+  /** an account's list is still being read */
+  const waiting = more.groups.some((g) => g.list === null);
+  const kept = active.key ? rows.findIndex((r) => r.key === active.key) : -1;
+  const row0 = kept >= 0 ? kept : Math.min(active.i, rows.length - 1);
+  // a half-read search highlights nothing by itself when all it has is the
+  // words as typed: Enter would send them as a model id
+  const at = !active.key && waiting && rows[row0]?.kind === "typed" ? -1 : row0;
+  const atKey = rows[at]?.key;
+  const highlight = (i: number) => setActive({ i, key: rows[i]?.key ?? null });
   useEffect(() => {
-    listRef.current?.querySelector<HTMLElement>(`[data-row="${active}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [active]);
+    // "Show more" is gone once it is picked: the row in its place takes over
+    if (active.key && kept < 0 && atKey) setActive({ i: at, key: atKey });
+    panelRef.current?.querySelector<HTMLElement>(`[data-row="${at}"]`)?.scrollIntoView({ block: "nearest" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [atKey]);
+  // The highlight starts on the first row, and again with every search. After
+  // the effect above, which would keep the old place in the new results.
+  useEffect(() => setActive(TOP_ROW), [q, sub]);
 
-  // the search and a waiting handoff are cleared as it opens, not as it
-  // closes: the closing panel fades out showing what it showed (a cleared
-  // search filled the fading list with every model)
-  const close = () => setOpen(false);
+  // this picker's own menu: with split panes, another picker's may still be
+  // fading out in the document
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  /** "More models" keeps its height while it is searched: it grows away from
+   *  the chip, so a shorter list moved the search box while it was typed in */
+  const moreRef = useRef<HTMLDivElement>(null);
+  const [heldHeight, setHeldHeight] = useState<number>();
+  const search = (next: string) => {
+    if (!q && next.trim()) setHeldHeight(moreRef.current?.offsetHeight);
+    setQuery(next);
+  };
+  const soon = (f: () => void) => requestAnimationFrame(f);
+  /** a card's ticked row takes the focus, else its first */
+  const focusCard = (card: "main" | "effort") =>
+    soon(() => {
+      const el = panelRef.current?.querySelector<HTMLElement>(`[data-card="${card}"]`);
+      (el?.querySelector<HTMLElement>('[data-item][aria-checked="true"]') ?? el?.querySelector<HTMLElement>("[data-item]"))?.focus({ preventScroll: true });
+    });
+  const openSub = (which: "effort" | "more", focus: boolean) => {
+    if (sub !== which) setQuery("");
+    setSub(which);
+    if (!focus) return;
+    if (which === "more") soon(() => searchRef.current?.focus());
+    else focusCard("effort");
+  };
+  const closeSub = () => {
+    const from = sub;
+    setSub(null);
+    setQuery("");
+    soon(() => panelRef.current?.querySelector<HTMLElement>(`[data-sub="${from}"]`)?.focus({ preventScroll: true }));
+  };
+  const cancelSwitch = () => {
+    setPending(null);
+    soon(() => searchRef.current?.focus());
+  };
+  // a side menu opens on hover too, a moment after the pointer rests on its row
+  const hoverTimer = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+  const hoverSub = (which: "effort" | "more") => {
+    window.clearTimeout(hoverTimer.current);
+    // never in the menu's own place, never away from the search in use (the
+    // way from "More models" up to its search crosses "Effort")
+    if (place === "over" || sub === which || q || document.activeElement === searchRef.current) return;
+    hoverTimer.current = window.setTimeout(() => openSub(which, false), 120);
+  };
 
-  const pick = async (slug: string, confirmed = false) => {
-    if (!browsed && !accountGone) return;
-    if (blocked) return;
-    const target = browsed ?? { id: currentId };
-    const plan = pickPlan(target, currentId, slug, bDefault, list);
+  const pick = async (row: Pick<MoreRow, "account" | "slug">, confirmed = false) => {
+    const target = row.account;
+    if (target.id !== currentId && running) return;
+    const own = target.id === currentId;
+    const list = listOf(target);
+    const plan = pickPlan(target, currentId, row.slug, own ? effective : defaultModelFor(target, settingsModels), list);
     // another account: asked first, never done by a stray click or Enter
     if (plan.switchTo && !confirmed) {
-      setPending(slug);
+      setPending(row as MoreRow);
       return;
     }
     close();
@@ -315,84 +346,93 @@ export function AccountModelPicker({
       if (ok === false) return;
     }
     // after a switch too: the switch alone can leave the old model behind
-    // (pickPlan); either way the model in effect is now `slug`
-    onModel(plan.model, list ? effortOptionsFor(bProvider, list, slug) : undefined);
-    if (list?.some((m) => m.slug === slug)) rememberRecent(bProvider, slug);
+    // (pickPlan); either way the model in effect is now the picked one
+    onModel(plan.model, list ? effortOptionsFor(target.provider, list, row.slug) : undefined);
+    if (list?.some((m) => m.slug === row.slug)) rememberRecent(target.provider, row.slug);
   };
-  /** a provider without a model flag: the account itself is the pick */
-  const switchOnly = async () => {
-    if (!browsed || isCurrent || running) return;
+  const choose = (r: MoreRow) => {
+    if (r.kind === "rest") {
+      highlight(rows.indexOf(r));
+      setExpanded((x) => new Set(x).add(r.account.id));
+      searchRef.current?.focus();
+    } else void pick(r);
+  };
+  const setLevel = (level: string | null) => {
+    onEffort(level);
     close();
-    refocusChipFor = { id: browsed.id, at: Date.now() };
-    await onSwitch(browsed.id);
   };
   useEffect(() => {
     const r = refocusChipFor;
-    if (r && r.id === currentId && Date.now() - r.at < 5000) {
+    if (!r || r.id !== currentId || Date.now() - r.at >= 5000) return;
+    // a frame later: Radix builds the trigger again right after the first
+    // render when the menu hangs on a virtual anchor. Not if the person is
+    // somewhere else by then
+    const frame = requestAnimationFrame(() => {
       refocusChipFor = null;
-      chipRef.current?.focus();
-    }
+      if (!document.activeElement || document.activeElement === document.body) chipRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [currentId]);
 
-  const focusAccount = (id: string) => accountRefs.current.get(id)?.focus();
-  const intoModels = () => {
-    const input = searchInput();
-    if (input) input.focus();
-    else listRef.current?.querySelector<HTMLElement>("button")?.focus();
-  };
-  const onAccountKey = (e: KeyboardEvent, p: Profile) => {
-    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-      e.preventDefault();
-      const next = stepAccount(order, p.id, e.key === "ArrowRight" ? 1 : -1);
-      if (next) {
-        setBrowse(next.id);
-        focusAccount(next.id);
-      }
-    } else if (e.key === "Home" || e.key === "End") {
-      e.preventDefault();
-      const next = e.key === "Home" ? order[0] : order[order.length - 1];
-      if (next) {
-        setBrowse(next.id);
-        focusAccount(next.id);
-      }
-    } else if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      setBrowse(p.id);
-      // the models column renders for the new account first
-      requestAnimationFrame(intoModels);
-    }
-  };
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
-    if (e.key === "ArrowDown" || (e.key === "ArrowUp" && (query || active > 0))) {
+    const last = Math.max(0, rows.length - 1);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      if (!rows.length) return;
-      setActive((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length);
-    } else if (e.key === "Home" && !query) {
+      if (rows.length) highlight(e.key === "ArrowDown" ? (at + 1) % rows.length : (at <= 0 ? rows.length : at) - 1);
+    } else if ((e.key === "Home" || e.key === "End") && !query) {
       e.preventDefault();
-      setActive(0);
-    } else if (e.key === "End" && !query) {
-      e.preventDefault();
-      setActive(Math.max(0, rows.length - 1));
+      highlight(e.key === "Home" ? 0 : last);
     } else if (isMod(e) && e.key.toLowerCase() === "d") {
       // ⌘D / Ctrl+D: star the highlighted model (the browsers' bookmark key)
       e.preventDefault();
-      const r = rows[active];
-      if (r && onToggleFavorite && starrable(r)) onToggleFavorite(bProvider, r.slug);
+      const r = rows[at];
+      if (r?.kind === "model") onToggleFavorite?.(r.account.provider, r.slug);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      const r = rows[active];
-      if (r) void pick(r.slug);
-    } else if (e.key === "ArrowUp" && !query && active === 0) {
+      if (rows[at]) choose(rows[at]);
+    }
+  };
+  /** the two menus of rows: ↑ ↓ Home End move, ← → open and leave a side menu,
+   *  1 to 4 pick a model, letters go into the open search */
+  const onMenuKey = (e: KeyboardEvent<HTMLElement>) => {
+    const el = e.target as HTMLElement;
+    const card = el.closest<HTMLElement>("[data-card]");
+    if (!card || el === searchRef.current || e.nativeEvent.isComposing) return;
+    const kind = card.dataset.card;
+    if (e.key === "Tab") {
+      // rows take no Tab, as in every menu: it would leave the app's place in
+      // the page. From the menu it goes into the open search
+      if (kind !== "more" && (sub !== "more" || e.shiftKey)) e.preventDefault();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
+      const items = [...card.querySelectorAll<HTMLElement>("[data-item]")];
+      if (!items.length) return;
       e.preventDefault();
-      focusAccount(browse);
+      const i = items.indexOf(el);
+      const to = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : e.key === "ArrowDown" ? (i + 1) % items.length : (i <= 0 ? items.length : i) - 1;
+      items[to].focus();
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      if (kind !== "main") {
+        e.preventDefault();
+        closeSub();
+      } else if (el.dataset.sub) {
+        e.preventDefault();
+        openSub(el.dataset.sub as "effort" | "more", true);
+      }
+    } else if (isMod(e) && e.key.toLowerCase() === "d" && el.dataset.slug) {
+      e.preventDefault();
+      onToggleFavorite?.(provider, el.dataset.slug);
+    } else if (kind === "main" && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1) {
+      const m = /^[1-9]$/.test(e.key) ? quick[Number(e.key) - 1] : undefined;
+      if (m && current) {
+        e.preventDefault();
+        void pick({ account: current, slug: m.slug });
+      } else if (sub === "more" && /\p{L}/u.test(e.key)) searchRef.current?.focus();
     }
   };
 
-  // a CLI without a model flag: the chip is the account and its effort
   // a list that marks nothing (or that couldn't be read) and no turn yet: the
   // CLI picks, said as such: a level alone names nothing
-  // (never a row it might not run)
   // (a removed account runs nothing: no name beside a logo that isn't its own)
   const fullLabel = ownSpec.model && !accountGone
     ? (shown ? modelInUse(shownInfo, shown) : models ? t("chat.model.cliChoice") : null)
@@ -401,49 +441,371 @@ export function AccountModelPicker({
   const modelLabel = fullLabel && shown && provider === "pi" ? modelName(shown.slice(shown.indexOf("/") + 1)) : fullLabel;
   const accountText = current ? accountLine(current, profiles) : "";
   const showEffortChip = !!effLabel && ownSpec.effort && effortOptions.length > 1;
-  /** a model the CLI lists can be starred (not a typed id or an unlisted one) */
-  const starrable = (r: Row) => r.key.startsWith("m:") || r.key.startsWith("f:") || r.key.startsWith("r:");
-  const optionId = (i: number) => `amp-row-${i}`;
-
-  // the front exists when there is an effort or a Fast mode to set; else the
-  // chip opens on the models
-  const hasFront = (ownSpec.effort && effortOptions.length > 0) || !!fast;
-  const shownLayer = hasFront ? layer : "models";
-  const pendingRow = pending ? rows.find((r) => r.slug === pending) : undefined;
-  // this picker's own panel: with split panes, another picker's panel may
-  // still be fading out in the document (a document-wide lookup focused it,
-  // and the new panel closed on that focus)
-  const panelRef = useRef<HTMLDivElement | null>(null);
-  const panel = () => panelRef.current;
-  const toModels = () => {
-    setLayer("models");
-    requestAnimationFrame(() => (searchInput() ? intoModels() : focusAccount(browse)));
-  };
-  const toFront = () => {
-    setPending(null);
-    setQuery("");
-    setLayer("level");
-    requestAnimationFrame(() => panel()?.querySelector<HTMLElement>('[role="slider"], [data-front-focus]')?.focus());
-  };
+  const levelName = (
+    <span className={cn("shrink-0", effortTextClass(effTier))} data-tier={effTier || undefined} style={effortLook(effIdx, effortOptions.length)} data-testid="effort-level">
+      {effortLabel(effLabel, t)}
+    </span>
+  );
+  const nameOf = (m: ModelInfo) => modelInUse(m, m.slug) ?? m.display_name;
   /** an account's tightest live window, as % left (null: no snapshot) */
   const leftOf = (p: Profile) => {
     const w = tightestWindow(p.quota);
     return w ? Math.round(windowLeft(w)) : null;
   };
-  const ROUND = "grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60";
+  const star = (p: Provider, slug: string, label: string, lit: boolean, shownAlways: boolean) => {
+    const on = isFavorite(favorites, p, slug);
+    if (!onToggleFavorite && !on) return null;
+    const what = t(on ? "composer.unfavorite" : "composer.favorite");
+    return (
+      <button
+        type="button"
+        tabIndex={-1}
+        disabled={!onToggleFavorite}
+        aria-pressed={on}
+        aria-label={`${what}: ${label}`}
+        title={`${what} (${modKey("D")})`}
+        onClick={() => onToggleFavorite?.(p, slug)}
+        data-testid="model-star"
+        className={cn(
+          "absolute top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:text-foreground disabled:cursor-default",
+          shownAlways ? "right-1.5" : "right-7",
+          lit || (shownAlways && on) ? "opacity-100" : "opacity-0 group-has-[:focus-visible]/row:opacity-100 group-hover/row:opacity-100",
+        )}
+      >
+        <Star className={cn("size-3.5", on && "fill-current text-foreground")} />
+      </button>
+    );
+  };
+  // the menu follows the pointer like the app's other menus, but never takes
+  // the keyboard away from the search
+  const follow = (e: { currentTarget: HTMLElement }) => {
+    if (document.activeElement !== searchRef.current && document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true });
+  };
+  const subRow = (which: "effort" | "more", label: string, aside?: ReactNode) => (
+    <button
+      type="button"
+      role="menuitem"
+      tabIndex={-1}
+      data-item=""
+      data-sub={which}
+      aria-haspopup={which === "effort" ? "menu" : "dialog"}
+      aria-expanded={sub === which}
+      onPointerMove={follow}
+      onPointerEnter={() => hoverSub(which)}
+      onPointerLeave={() => window.clearTimeout(hoverTimer.current)}
+      onClick={() => openSub(which, true)}
+      className={cn(ROW, sub === which && "bg-accent")}
+    >
+      {place === "left" && <ChevronLeft className="-ml-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {aside}
+      {place !== "left" && <ChevronRight className="-mr-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+    </button>
+  );
+  /** in the menu's own place a side menu starts with the way back */
+  const backRow = (label: string, inMenu = false) =>
+    place === "over" && (
+      <>
+        <button type="button" role={inMenu ? "menuitem" : undefined} onClick={closeSub} data-item="" tabIndex={-1} aria-label={`${t("chat.picker.back")}: ${label}`} className={cn(ROW, "text-muted-foreground")}>
+          <ChevronLeft className="-ml-0.5 size-3.5 shrink-0" aria-hidden />
+          <span className="truncate">{label}</span>
+        </button>
+        <div role="separator" className={LINE} />
+      </>
+    );
+  const sideClass = cn(
+    CARD,
+    place === "over"
+      ? "relative max-h-(--radix-popover-content-available-height)"
+      : cn("picker-side absolute bottom-0 max-h-(--radix-popover-content-available-height) group-data-[side=bottom]/menu:bottom-auto group-data-[side=bottom]/menu:top-0", place === "left" ? "right-full mr-1" : "left-full ml-1"),
+  );
+
+  const effortCard = (
+    <div key="effort" role="menu" aria-label={t("chat.effort.title")} data-card="effort" data-testid="picker-effort" className={cn(sideClass, "w-[19rem] overflow-y-auto")}>
+      {backRow(t("chat.effort.title"), true)}
+      {effortOptions.length > 1 &&
+        effortOptions.map((o, i) => {
+          const on = o === effLabel;
+          const top = i === effortOptions.length - 1 && effortOptions.length > 2;
+          const tier = isThinkingOff(o) ? 0 : effortTier(i, effortOptions.length);
+          return (
+            <button
+              key={o}
+              type="button"
+              role="menuitemradio"
+              aria-checked={on}
+              tabIndex={-1}
+              data-item=""
+              data-level={o}
+              onPointerMove={follow}
+              onClick={() => setLevel(o)}
+              style={effortLook(i, effortOptions.length)}
+              data-tier={tier || undefined}
+              className={cn(ROW, "group/row", on && "effort-row-on")}
+            >
+              {on && top && <EffortPixels />}
+              <EffortBars options={effortOptions} idx={i} on={on} />
+              <span className={cn("relative mr-auto shrink-0", on && "font-medium", on && effortTextClass(tier))}>{effortLabel(o, t)}</span>
+              {o === shownInfo?.default_effort && <span className={cn("relative shrink-0 rounded-full bg-secondary px-1.5 text-caption", on ? "text-foreground" : "text-muted-foreground")}>{t("chat.effort.defaultTag")}</span>}
+              {/* the top level spends more of the plan: said on its row while it is
+                  the one in use or the one about to be picked */}
+              {top && (
+                <span title={t("chat.effort.topWarn")} className={cn("relative min-w-0 truncate text-caption text-warn", !on && "hidden group-focus/row:inline group-hover/row:inline")} data-testid="effort-top-warning">
+                  {t("chat.effort.topWarn")}
+                </span>
+              )}
+              {on && <Check aria-hidden className="relative size-3.5 shrink-0 text-ring" />}
+            </button>
+          );
+        })}
+      {effortOptions.length < 2 && <Note text={models === null ? t("chat.model.loading") : effortOptions.length ? t("chat.effort.one", { level: effortLabel(effortOptions[0], t) }) : t("chat.effort.none")} />}
+      {chosen && effortOptions.length > 1 && (
+        <button type="button" role="menuitem" tabIndex={-1} data-item="" title={t("chat.effort.resetTitle")} onPointerMove={follow} onClick={() => setLevel(null)} data-testid="effort-reset" className={cn(ROW, "text-muted-foreground")}>
+          <RotateCcw className="size-3.5 w-4.5 shrink-0" aria-hidden />
+          <span className="truncate">{t("chat.effort.useDefault")}</span>
+        </button>
+      )}
+      {fast && (
+        <>
+          <div role="separator" className={LINE} />
+          <button type="button" role="menuitemcheckbox" aria-checked={fast.on} tabIndex={-1} data-item="" data-testid="fast-mode" onPointerMove={follow} onClick={() => fast.onChange(!fast.on)} className={cn(ROW, "items-center gap-3")}>
+            <span className="min-w-0 flex-1">
+              {t("composer.fast")}
+              <span className="block text-caption leading-snug text-muted-foreground">{t("composer.fastDesc")}</span>
+            </span>
+            <span aria-hidden className={cn("relative h-4 w-7 shrink-0 rounded-full transition-colors", fast.on ? "bg-warn" : "bg-foreground/20")}>
+              <span className={cn("absolute top-0.5 size-3 rounded-full bg-white shadow-sm transition-[left]", fast.on ? "left-3.5" : "left-0.5")} />
+            </span>
+          </button>
+        </>
+      )}
+    </div>
+  );
+
+  const optionId = (i: number) => `amp-row-${i}`;
+  const moreRow = (r: MoreRow) => {
+    const i = rows.indexOf(r);
+    const own = r.account.id === currentId;
+    const label = r.kind === "rest" ? t("chat.picker.showMore", { n: r.count ?? 0 }) : r.kind === "typed" ? t("chat.model.custom", { id: r.slug }) : nameOf(r.model!);
+    const selected = own && r.kind !== "rest" && r.slug === shown;
+    const blocked = !own && running && r.kind !== "rest";
+    const fixed = !!r.model && isFixedVersion(r.model, listOf(r.account));
+    const aside = r.kind === "typed" ? accountName(r.account) : fixed ? t("chat.model.fixed") : r.model && windowAside(r.model);
+    return (
+      // (a press leaves the keyboard in the search)
+      <div key={r.key} className="group/row relative" onMouseDown={(e) => e.preventDefault()}>
+        <button
+          type="button"
+          id={optionId(i)}
+          data-row={i}
+          role="option"
+          aria-selected={selected}
+          aria-disabled={blocked || undefined}
+          tabIndex={-1}
+          onMouseMove={() => at !== i && highlight(i)}
+          onClick={() => choose(r)}
+          title={fixed ? t("chat.model.fixedTitle") : r.model?.description || undefined}
+          className={cn(ROW, i === at && "bg-accent", r.kind === "model" && "pr-9", r.kind === "rest" && "text-muted-foreground", blocked && "cursor-not-allowed opacity-50")}
+        >
+          {r.kind === "typed" && <ProviderLogo provider={r.account.provider} />}
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          {aside && <span className="max-w-28 shrink-0 truncate text-caption text-muted-foreground">{aside}</span>}
+          {selected && <Check aria-hidden className="size-3.5 shrink-0 text-ring" />}
+        </button>
+        {r.kind === "model" && star(r.account.provider, r.slug, label, i === at, true)}
+      </div>
+    );
+  };
+  const otherGroup = more.groups.find((g) => g.account.id !== currentId)?.account.id;
+  const busyNote = <div className="px-2.5 pt-1.5 text-caption leading-snug text-warn">{t("chat.picker.busy")}</div>;
+  const moreCard = (
+    <div key="more" ref={moreRef} role="dialog" aria-label={t("chat.picker.moreModels")} data-card="more" data-testid="picker-more" style={{ minHeight: q ? heldHeight : undefined }} className={cn(sideClass, "flex w-[19rem] flex-col")}>
+      {backRow(t("chat.picker.moreModels"))}
+      <label className="mb-1 flex h-8 shrink-0 items-center gap-2 rounded-lg bg-secondary px-2.5 text-muted-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/60">
+        <Search className="size-3.5 shrink-0" aria-hidden />
+        <input
+          ref={searchRef}
+          value={query}
+          onChange={(e) => search(e.target.value)}
+          onKeyDown={onSearchKey}
+          role="combobox"
+          aria-expanded
+          aria-controls="amp-model-list"
+          aria-activedescendant={rows[at] ? optionId(at) : undefined}
+          placeholder={t("chat.model.searchOrType")}
+          aria-label={t("chat.model.searchOrType")}
+          className="min-w-0 flex-1 bg-transparent text-label text-foreground outline-none placeholder:text-muted-foreground"
+        />
+      </label>
+      <div id="amp-model-list" role="listbox" aria-label={t("chat.model.heading")} className="min-h-0 max-h-[17.5rem] flex-1 overflow-y-auto">
+        {more.groups.map((g) => {
+          const own = g.account.id === currentId;
+          const left = leftOf(g.account);
+          const oneGrok = g.account.provider === "grok" && !q && g.list?.length === 1;
+          const typeOnly = g.list?.length === 0;
+          // the session's own account is named when it has more to show than the
+          // menu, or when it is billed by use
+          if (own && g.account.auth_kind !== "apikey" && !g.rows.length && !oneGrok && !typeOnly && g.list !== null) return null;
+          return (
+            <div key={g.account.id} role="group" aria-label={accountLine(g.account, profiles)}>
+              {g.account.id === otherGroup && running && busyNote}
+              <div
+                className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-2 text-caption text-muted-foreground"
+                data-account={g.account.id}
+                title={[accountLine(g.account, profiles), left != null ? t("chat.picker.left", { name: accountName(g.account), n: left }) : null, own ? t("chat.picker.here") : null].filter(Boolean).join(" · ")}
+              >
+                <ProviderLogo provider={g.account.provider} />
+                <span className="min-w-0 truncate">{accountTitle(g.account)}</span>
+                <LimitRing left={left} />
+              </div>
+              {/* what running there means, said before a model is picked */}
+              {g.account.auth_kind === "apikey" && <div className="px-2.5 pb-0.5 text-caption leading-snug text-warn">{t("chat.accounts.apiKey")}</div>}
+              {afterLimit && !own && g.account.provider === current?.provider && (
+                <div className="px-2.5 pb-0.5 text-caption leading-snug text-warn">{t("chat.accounts.sameProviderLimit", { name: providerName(provider) })}</div>
+              )}
+              {g.rows.map(moreRow)}
+              {g.list === null && <Note text={t("chat.model.loading")} />}
+              {typeOnly && <Note text={t("chat.model.customHint")} />}
+              {oneGrok && <GrokPlanNote />}
+            </div>
+          );
+        })}
+        {more.typed.length > 0 && more.groups.length > 0 && <div role="separator" className={LINE} />}
+        {running && !otherGroup && more.typed.some((r) => r.account.id !== currentId) && busyNote}
+        {more.typed.map(moreRow)}
+        {q && !rows.length && !waiting && <Note text={t("chat.model.none")} />}
+      </div>
+      {onAddAccount && (
+        <>
+          <div role="separator" className={LINE} />
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              onAddAccount();
+            }}
+            data-testid="picker-add-account"
+            className={cn(ROW, "shrink-0 text-muted-foreground hover:text-foreground focus:text-foreground")}
+          >
+            <Plus className="size-4 shrink-0" aria-hidden /> {t("chat.picker.addAccount")}
+          </button>
+        </>
+      )}
+    </div>
+  );
+
+  // the question before a switch: the provider beside the name (one email is
+  // often signed in to several) and the mode this session will run in there
+  const switchPerm = pending && permModes && pending.account.provider !== provider ? (permModes[pending.account.provider] || providerSpec(pending.account.provider).defaultPerm) : null;
+  const switchOption = pending && switchPerm ? providerSpec(pending.account.provider).perm.find((o) => o.id === switchPerm) : undefined;
+  const switchMode = switchOption ? (switchOption.labelKey ? t(switchOption.labelKey) : switchOption.label) : null;
+  const switchTo = pending ? accountTitle(pending.account) : "";
+  const confirmCard = pending && (
+    <div className={cn(CARD, "w-[18rem] p-3")} data-testid="picker-confirm" role="alertdialog" aria-label={t("chat.picker.confirm", { to: switchTo })}>
+      <div className="text-body font-medium">{t("chat.picker.confirm", { to: switchTo })}</div>
+      <div className="mt-1 text-label leading-snug text-muted-foreground">
+        {t("chat.picker.confirmBody", { model: pending.model ? nameOf(pending.model) : pending.slug })}
+        {switchMode && <> {t("chat.picker.confirmMode", { mode: switchMode })}</>}
+      </div>
+      {/* a typed id has no account heading that said it before */}
+      {pending.account.auth_kind === "apikey" && <div className="mt-1 text-label leading-snug text-warn">{t("chat.accounts.apiKey")}</div>}
+      {afterLimit && pending.account.provider === provider && <div className="mt-1 text-label leading-snug text-warn">{t("chat.accounts.sameProviderLimit", { name: providerName(provider) })}</div>}
+      {running && <div className="mt-1 text-label leading-snug text-warn">{t("chat.picker.busy")}</div>}
+      <div className="mt-3 flex justify-end gap-1.5">
+        <button type="button" onClick={cancelSwitch} className="h-7 rounded-full border border-border px-3 text-label hover:bg-accent">
+          {t("chat.picker.confirmCancel")}
+        </button>
+        <button type="button" autoFocus onClick={() => void pick(pending, true)} disabled={running} className="h-7 rounded-full bg-primary px-3 text-label font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+          {t("chat.picker.confirmGo")}
+        </button>
+      </div>
+    </div>
+  );
+
+  /** a model without a choice of levels: what it does instead */
+  const effortFixed = effortOptions.length ? t("chat.effort.one", { level: effortLabel(effortOptions[0], t) }) : t("chat.effort.none");
+  const mainCard = (
+    <div role="menu" aria-label={t("chat.picker.aria")} data-card="main" data-testid="picker-main" className={cn(CARD, "max-h-(--radix-popover-content-available-height) w-[13.25rem] overflow-y-auto")}>
+      {ownSpec.model && (
+        <>
+          {accountGone ? (
+            <Note text={t("chat.model.accountGone")} />
+          ) : models === null ? (
+            <Note text={t("chat.model.loading")} />
+          ) : (
+            <>
+              {/* the model in use isn't in the CLI's list: it is sent as it is */}
+              {unlisted && (
+                <button type="button" role="menuitemradio" aria-checked tabIndex={-1} data-item="" title={unlisted} onPointerMove={follow} onClick={close} className={ROW}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{unlisted}</span>
+                    <span className="block text-caption leading-snug text-muted-foreground">{t("chat.model.unlisted")}</span>
+                  </span>
+                  <Check aria-hidden className="size-3.5 shrink-0 text-ring" />
+                </button>
+              )}
+              {quick.map((m, i) => {
+                const on = m.slug === shown;
+                const fixed = isFixedVersion(m, models);
+                return (
+                  <div key={m.slug} className="group/row relative">
+                    <button
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={on}
+                      aria-keyshortcuts={`${i + 1}${onToggleFavorite ? ` ${IS_MAC ? "Meta" : "Control"}+D` : ""}`}
+                      tabIndex={-1}
+                      data-item=""
+                      data-slug={m.slug}
+                      title={fixed ? t("chat.model.fixedTitle") : m.description || undefined}
+                      onPointerMove={follow}
+                      onClick={() => current && void pick({ account: current, slug: m.slug })}
+                      className={cn(ROW, "group-has-[:focus-visible]/row:pr-14 group-hover/row:pr-14")}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{nameOf(m)}</span>
+                      {/* (the star takes its place) */}
+                      {fixed && <span className="mr-5 shrink-0 text-caption text-muted-foreground group-has-[:focus-visible]/row:hidden group-hover/row:hidden">{t("chat.model.fixed")}</span>}
+                      <span className="absolute right-2.5 grid w-3.5 place-items-center text-caption tabular-nums text-muted-foreground">
+                        {on ? <Check aria-hidden className="size-3.5 text-ring" /> : <span aria-hidden>{i + 1}</span>}
+                      </span>
+                    </button>
+                    {star(provider, m.slug, nameOf(m), false, false)}
+                  </div>
+                );
+              })}
+            </>
+          )}
+          {(accountGone || models === null || unlisted || quick.length > 0) && <div role="separator" className={LINE} />}
+        </>
+      )}
+      {(ownSpec.effort || fast) &&
+        // a model without levels (Claude's Haiku): said, not left out — the row
+        // vanishing read as a broken menu
+        (effortOptions.length > 1 || fast ? (
+          subRow("effort", t("chat.effort.title"), showEffortChip && levelName)
+        ) : models?.length && !accountGone ? (
+          // the arrows reach it and it says why: a screen reader walks the items
+          <div
+            role="menuitem"
+            aria-disabled
+            tabIndex={-1}
+            data-item=""
+            aria-label={`${t("chat.effort.title")}: ${effortFixed}`}
+            className={cn(ROW, "cursor-default text-muted-foreground hover:bg-transparent")}
+            title={effortFixed}
+            data-testid="effort-fixed"
+          >
+            {place === "left" && <span className="-ml-0.5 size-3.5 shrink-0" />}
+            <span className="flex-1">{t("chat.effort.title")}</span>
+            <span>{effortOptions.length ? effortLabel(effortOptions[0], t) : t("chat.effort.fixed")}</span>
+          </div>
+        ) : null)}
+      {subRow("more", t("chat.picker.moreModels"))}
+    </div>
+  );
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(o) => {
-        if (o) {
-          setLayer("level");
-          setQuery("");
-          setPending(null);
-          openPanel();
-        } else close();
-      }}
-    >
+    <Popover open={open} onOpenChange={(o) => (o ? openMenu(null) : close())}>
       <PopoverAnchor virtualRef={anchor} />
       <PopoverTrigger asChild>
         <button
@@ -451,12 +813,11 @@ export function AccountModelPicker({
           aria-label={`${t("chat.picker.aria")}: ${[accountText, fullLabel, showEffortChip ? effortLabel(effLabel, t) : null].filter(Boolean).join(" · ")}`}
           title={[accountText, fullLabel !== modelLabel && fullLabel].filter(Boolean).join("\n") || undefined}
           data-testid="account-model-chip"
-          className="ml-auto flex h-7 min-w-0 items-center gap-1.5 rounded-full px-2 text-caption text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+          className="ml-auto flex h-7 min-w-0 items-center gap-1.5 rounded-full px-2 text-caption text-muted-foreground hover:bg-accent hover:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground"
         >
           <ProviderLogo provider={provider} />
           {modelLabel && <span className="max-w-40 truncate">{modelLabel}</span>}
           {fast?.on && <Zap aria-label={t("composer.fastOn")} className="size-3.5 text-warn" />}
-          {!ownSpec.model && showEffortChip && <Zap className={cn("size-3.5", effTop && "text-[hsl(262_83%_70%)]")} />}
           {/* the dot apart from the level: the same gap on both its sides */}
           {modelLabel && showEffortChip && <span aria-hidden className="-mx-0.5 @max-md/chat:hidden">·</span>}
           {showEffortChip && (
@@ -474,340 +835,61 @@ export function AccountModelPicker({
         </button>
       </PopoverTrigger>
       <PopoverContent
-        align="start"
+        // its right edge on the chip's: the menu stays still whatever opens beside it
+        align="end"
         side={side}
         ref={panelRef}
-        // the same while it fades out (12 when closed moved the closing panel)
+        // the same while it fades out (12 when closed moved the closing menu)
         collisionPadding={{ top: topClearance(), right: 12, bottom: 12, left: 12 }}
         data-testid="account-model-panel"
-        data-layer={shownLayer}
+        onKeyDown={onMenuKey}
         onOpenAutoFocus={(e) => {
           e.preventDefault();
-          requestAnimationFrame(() => {
-            if (shownLayer === "level") panel()?.querySelector<HTMLElement>('[role="slider"], [data-front-focus]')?.focus();
-            else if (accountRefs.current.get(currentId) && !searchInput()) focusAccount(currentId);
-            else intoModels();
-          });
+          if (sub === "more") soon(() => searchRef.current?.focus());
+          else focusCard("main");
         }}
-        // Esc steps back before it closes: the handoff question, then the models
+        // Esc steps back before it closes: the question, the search, the side menu
         onEscapeKeyDown={(e) => {
-          if (pending) {
-            e.preventDefault();
-            setPending(null);
-          } else if (shownLayer === "models" && hasFront) {
-            e.preventDefault();
-            toFront();
-          }
+          if (!pending && !sub) return;
+          e.preventDefault();
+          if (pending) cancelSwitch();
+          else if (sub === "more" && query) setQuery("");
+          else closeSub();
         }}
-        className={cn(
-          "group/panel flex max-h-[min(30rem,var(--radix-popover-content-available-height))] w-[21.5rem] max-w-[min(21.5rem,var(--radix-popover-content-available-width))] flex-col overflow-hidden rounded-3xl p-0",
-          // one height for every account's list and every search: the panel grows
-          // away from the chip, so a shorter list moved the tabs and the search
-          // box while they were being used
-          shownLayer === "models" && spec.model && "h-[26rem]"
-        )}
+        // the menus themselves are the cards: this is only where they hang
+        className="group/menu w-auto overflow-visible rounded-none border-0 bg-transparent p-0 shadow-none"
       >
-        {shownLayer === "level" ? (
-          // the front: the level, and the model it belongs to (a click goes back to the models)
-          <div key="level" className="picker-layer-in-left flex flex-col px-1 pb-1" data-testid="picker-front">
-            {/* centred over the slider (owner, 2026-12-25): the model with its
-                level under it, the reset and Fast mode in slots of one size at
-                the two ends, so what comes and goes there moves nothing */}
-            <div className="grid grid-cols-[2rem_minmax(0,1fr)_2rem] items-center gap-1 px-2 pt-3">
-              {chosen ? (
-                <button type="button" aria-label={t("chat.effort.resetAria")} title={t("chat.effort.resetTitle")} onClick={() => onEffort(null)} className={ROUND}>
-                  <RotateCcw className="size-4" />
-                </button>
-              ) : (
-                <span aria-hidden />
-              )}
-              <button
-                type="button"
-                onClick={toModels}
-                data-front-focus={!ownSpec.effort || effortOptions.length < 2 ? "" : undefined}
-                aria-label={`${t("chat.picker.toModels")}: ${[modelLabel ?? accountText, showEffortChip ? effortLabel(effLabel, t) : null].filter(Boolean).join(" · ")}`}
-                title={t("chat.picker.toModels")}
-                data-testid="picker-title"
-                className="flex min-w-0 max-w-full flex-col items-center justify-self-center rounded-2xl px-3 py-1 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-              >
-                {/* the model over its level (owner, 2026-12-24) */}
-                <span className="flex max-w-full items-center gap-1.5">
-                  <ProviderLogo provider={provider} className="size-4" />
-                  <span className="min-w-0 truncate text-body font-semibold leading-5" data-testid="picker-model">
-                    {modelLabel ?? accountText}
-                  </span>
-                  <ChevronRight className="-ml-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                </span>
-                {showEffortChip && (
-                  // the top level spends more of the plan: said beside its name
-                  <span className="flex max-w-full items-center gap-1 text-label leading-4">
-                    <span
-                      className={cn("shrink-0 font-medium", effortTextClass(effTier))}
-                      data-tier={effTier || undefined}
-                      style={effortLook(effIdx, effortOptions.length)}
-                      data-testid="effort-level"
-                    >
-                      {effortLabel(effLabel, t)}
-                    </span>
-                    {effTop && (
-                      <span className="min-w-0 truncate text-caption text-warn" data-testid="effort-top-warning">
-                        · {t("chat.effort.topWarn")}
-                      </span>
-                    )}
-                  </span>
-                )}
-              </button>
-              {fast && (
-                <button
-                  type="button"
-                  aria-pressed={fast.on}
-                  aria-label={t("composer.fast")}
-                  title={`${t("composer.fast")}: ${t("composer.fastDesc")}`}
-                  onClick={() => fast.onChange(!fast.on)}
-                  data-testid="fast-mode"
-                  className={cn(ROUND, fast.on && "bg-warn/12 text-warn hover:text-warn")}
-                >
-                  <Zap className="size-4" />
-                </button>
-              )}
-            </div>
-            {ownSpec.effort && (
-              <EffortSection
-                models={models}
-                hasModel={ownSpec.model}
-                options={effortOptions}
-                value={effLabel}
-                defaultValue={shownInfo?.default_effort ?? null}
-                onEffort={onEffort}
-              />
-            )}
-          </div>
-        ) : (
-          // the back: the accounts as a row of tabs, the browsed one's models
-          <div key="models" className={cn("flex min-h-0 flex-1 flex-col", hasFront && "picker-layer-in-right")} data-testid="picker-models">
-            <div className="flex items-center gap-1.5 px-2.5 pb-1.5 pt-2.5">
-              {hasFront && (
-                <button type="button" onClick={toFront} aria-label={t("chat.picker.back")} title={t("chat.picker.back")} className={ROUND}>
-                  <ChevronLeft className="size-4" />
-                </button>
-              )}
-              {spec.model && list !== null ? (
-                <label ref={searchBoxRef} className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full bg-secondary px-3 text-muted-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/60">
-                  <Search className="size-3.5 shrink-0" aria-hidden />
-                  <input
-                    value={query}
-                    onChange={(e) => {
-                      setQuery(e.target.value);
-                      setPending(null);
-                    }}
-                    onKeyDown={onSearchKey}
-                    role="combobox"
-                    aria-expanded
-                    aria-controls="amp-model-list"
-                    aria-activedescendant={rows[active] ? optionId(active) : undefined}
-                    placeholder={t(typedOnly ? "chat.model.customPlaceholder" : "chat.model.searchOrType")}
-                    aria-label={t(typedOnly ? "chat.model.customPlaceholder" : "chat.model.searchOrType")}
-                    className="min-w-0 flex-1 bg-transparent text-label text-foreground outline-none placeholder:text-muted-foreground"
-                  />
-                </label>
-              ) : (
-                <span id="amp-models" className="flex-1 px-1 text-label text-muted-foreground">
-                  {t("chat.picker.account")}
-                </span>
-              )}
-            </div>
-            {/* the accounts: a row of tabs, the limit as a ring, a dot on the session's own */}
-            <div role="tablist" aria-label={t("chat.accounts.heading")} className="flex shrink-0 gap-1 overflow-x-auto px-2.5 pb-2 [scrollbar-width:none]">
-              {order.map((p) => {
-                const mine = p.id === currentId;
-                const on = p.id === browsed?.id;
-                const left = leftOf(p);
-                return (
-                  <button
-                    key={p.id}
-                    ref={(el) => {
-                      if (el) accountRefs.current.set(p.id, el);
-                      else accountRefs.current.delete(p.id);
-                    }}
-                    type="button"
-                    role="tab"
-                    aria-selected={on}
-                    aria-current={mine || undefined}
-                    tabIndex={on ? 0 : -1}
-                    onClick={() => {
-                      setBrowse(p.id);
-                      setPending(null);
-                    }}
-                    onKeyDown={(e) => onAccountKey(e, p)}
-                    title={[accountLine(p, profiles), left != null ? t("chat.picker.left", { name: accountName(p), n: left }) : null, mine ? t("chat.picker.here") : null].filter(Boolean).join(" · ")}
-                    data-account={p.id}
-                    className={cn(
-                      "flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-transparent pl-1.5 pr-2.5 text-label text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60",
-                      on && "border-border bg-accent text-foreground"
-                    )}
-                  >
-                    <ProviderLogo provider={p.provider} />
-                    <span className="max-w-28 truncate">{accountName(p)}</span>
-                    <LimitRing left={left} />
-                    {mine && <span aria-hidden className="size-1.5 rounded-full bg-ring" />}
-                  </button>
-                );
-              })}
-            </div>
-            {/* what a switch to the browsed account means (no usage line here:
-                owner, 2026-11-27 — the tabs' rings say what is left) */}
-            {browsed && (browsed.auth_kind === "apikey" || !isCurrent) && (
-              <div className="shrink-0 space-y-0.5 px-4 pb-1.5 text-caption leading-snug text-muted-foreground">
-                {browsed.auth_kind === "apikey" && <div className="font-medium text-warn">{t("chat.accounts.apiKey")}</div>}
-                {afterLimit && !isCurrent && browsed.provider === current?.provider && <div className="text-warn">{t("chat.accounts.sameProviderLimit", { name: providerName(provider) })}</div>}
-                {!isCurrent && (
-                  <div className={cn("flex items-start gap-1.5", blocked && "text-warn")}>
-                    <ArrowRightLeft className="mt-px size-3 shrink-0" aria-hidden />
-                    {t(blocked ? "chat.picker.busy" : spec.model ? "chat.picker.switchHint" : "chat.picker.switchHintNoModel")}
-                  </div>
-                )}
-              </div>
-            )}
-            {/* a model of another account: asked, then switched with the handoff */}
-            {pending && browsed && (
-              <div className="mx-2.5 mb-2 shrink-0 rounded-2xl border border-border bg-secondary/60 p-3" data-testid="picker-confirm" role="alertdialog" aria-label={t("chat.picker.confirm", { to: switchTo })}>
-                <div className="text-label font-medium">{t("chat.picker.confirm", { to: switchTo })}</div>
-                <div className="mt-0.5 text-caption leading-snug text-muted-foreground">
-                  {t("chat.picker.confirmBody", { model: pendingRow?.label ?? pending })}
-                  {switchMode && <> {t("chat.picker.confirmMode", { mode: switchMode })}</>}
-                </div>
-                <div className="mt-2.5 flex justify-end gap-1.5">
-                  <button type="button" onClick={() => setPending(null)} className="h-7 rounded-full border border-border px-3 text-label hover:bg-accent">
-                    {t("chat.picker.confirmCancel")}
-                  </button>
-                  <button type="button" autoFocus onClick={() => void pick(pending, true)} disabled={blocked} className="h-7 rounded-full bg-primary px-3 text-label font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-                    {t("chat.picker.confirmGo")}
-                  </button>
-                </div>
-              </div>
-            )}
-            {spec.model ? (
-              <div
-                ref={listRef}
-                id="amp-model-list"
-                role="listbox"
-                aria-label={t("chat.model.heading")}
-                className="min-h-24 flex-1 overflow-y-auto border-t border-border/60 px-1.5 pb-2.5 pt-1.5"
-              >
-                {list === null ? (
-                  <Note text={t(isCurrent && accountGone ? "chat.model.accountGone" : "chat.model.loading")} />
-                ) : (
-                  <>
-                    {rows.map((r, i) => {
-                      const selected = isCurrent && r.slug === shown;
-                      const head =
-                        r.key.startsWith("f:") && (i === 0 || !rows[i - 1].key.startsWith("f:"))
-                          ? t("composer.favorites")
-                          : r.key.startsWith("r:") && (i === 0 || !rows[i - 1].key.startsWith("r:"))
-                            ? t("chat.model.recent")
-                            : r.key.startsWith("m:") && i > 0 && !rows[i - 1].key.startsWith("m:")
-                              ? ""
-                              : null;
-                      const starred = isFavorite(favorites, bProvider, r.slug);
-                      return (
-                        <div key={r.key}>
-                          {head !== null &&
-                            (head ? (
-                              <div className="px-2.5 pb-0.5 pt-1.5 text-caption text-muted-foreground/80">{head}</div>
-                            ) : (
-                              <div className="mx-2.5 my-1 border-t border-border/60" />
-                            ))}
-                          <div className={cn("group/fav flex items-center rounded-xl", i === active && "bg-accent", r.slug === pending && "ring-1 ring-inset ring-border")}>
-                            <button
-                              id={optionId(i)}
-                              data-row={i}
-                              role="option"
-                              aria-selected={selected}
-                              aria-disabled={blocked || undefined}
-                              tabIndex={-1}
-                              onMouseMove={() => active !== i && setActive(i)}
-                              onClick={() => void pick(r.slug)}
-                              className={cn("flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-body", blocked && "cursor-not-allowed opacity-50")}
-                            >
-                              <ProviderLogo provider={bProvider} />
-                              <span className="flex-1 truncate" title={r.title}>
-                                {r.label}
-                              </span>
-                              {isCurrent
-                                ? r.aside && <span className="shrink-0 text-caption text-muted-foreground/70">{r.aside}</span>
-                                : browsed && (
-                                    <span className="flex shrink-0 items-center gap-1 text-caption text-muted-foreground/70" title={t("chat.picker.switchHint")}>
-                                      <ArrowRightLeft className="size-3" aria-hidden />
-                                      <span className="max-w-20 truncate">{accountName(browsed)}</span>
-                                    </span>
-                                  )}
-                              {selected && <Check aria-hidden className="size-3.5 shrink-0 text-ring" />}
-                            </button>
-                            {/* the star: shown on a starred row, else while the row is
-                                hovered or highlighted (⌘D stars the highlighted one) */}
-                            {starrable(r) && (onToggleFavorite || starred) && (
-                              <button
-                                type="button"
-                                tabIndex={-1}
-                                disabled={!onToggleFavorite}
-                                aria-pressed={starred}
-                                aria-label={`${t(starred ? "composer.unfavorite" : "composer.favorite")}: ${r.label}`}
-                                title={`${t(starred ? "composer.unfavorite" : "composer.favorite")} (${modKey("D")})`}
-                                onClick={() => onToggleFavorite?.(bProvider, r.slug)}
-                                data-testid="model-star"
-                                className={cn(
-                                  "mr-1 grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground disabled:cursor-default",
-                                  starred || i === active ? "opacity-100" : "opacity-0 group-hover/fav:opacity-100"
-                                )}
-                              >
-                                <Star className={cn("size-3.5", starred && "fill-current text-foreground")} />
-                              </button>
-                            )}
-                          </div>
-                          {/* the model in use isn't in the CLI's list: it is sent as it is */}
-                          {r.key.startsWith("u:") && <div className="px-2.5 pb-1 text-caption leading-snug text-muted-foreground">{t("chat.model.unlisted")}</div>}
-                        </div>
-                      );
-                    })}
-                    {typedOnly && !typedId && <Note text={t("chat.model.customHint")} />}
-                    {!typedOnly && !rows.length && <Note text={t("chat.model.none")} />}
-                    {bProvider === "grok" && !q && list.length === 1 && <GrokPlanNote />}
-                  </>
-                )}
-              </div>
-            ) : (
-              !isCurrent && (
-                <div className="border-t border-border/60 px-3 py-3">
-                  <button
-                    type="button"
-                    disabled={running}
-                    onClick={() => void switchOnly()}
-                    className="rounded-full bg-primary px-3 py-1.5 text-label font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-                  >
-                    {t("chat.picker.switchOnly")}
-                  </button>
-                </div>
-              )
-            )}
-            {onAddAccount && (
-              <div className="shrink-0 border-t border-border/60 p-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    close();
-                    onAddAccount();
-                  }}
-                  data-testid="picker-add-account"
-                  className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-body text-muted-foreground hover:bg-accent hover:text-foreground"
-                >
-                  <Plus className="size-4" /> {t("chat.picker.addAccount")}
-                </button>
-              </div>
-            )}
-          </div>
+        {confirmCard || (
+          <>
+            {(place !== "over" || !sub) && mainCard}
+            {sub === "effort" && effortCard}
+            {sub === "more" && moreCard}
+          </>
         )}
       </PopoverContent>
     </Popover>
+  );
+}
+
+const TOP_ROW = { i: 0, key: null };
+/** one look for the menu, its side menus and the question */
+const CARD = "rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg";
+const ROW = "relative flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-body outline-hidden select-none hover:bg-accent focus:bg-accent";
+const LINE = "mx-2.5 my-1 h-px shrink-0 bg-border/60";
+
+/** "Claude · Work"; the provider alone once when the account wears its name */
+const accountTitle = (p: Profile) => [...new Set([providerName(p.provider), accountName(p)])].join(" · ");
+
+/** the level as rising bars, lit up to it (Off lights none) */
+function EffortBars({ options, idx, on }: { options: string[]; idx: number; on: boolean }) {
+  const ladder = options.filter((o) => !isThinkingOff(o));
+  const lit = ladder.indexOf(options[idx]);
+  return (
+    <span aria-hidden className={cn("relative flex h-3 w-4.5 shrink-0 items-end gap-[1.5px]", on && lit >= 0 && "effort-bars")}>
+      {ladder.map((o, i) => (
+        <i key={o} className={cn("w-[2.5px] rounded-[1.5px] bg-current", i > lit && "opacity-20")} style={{ height: `${4 + (8 * i) / Math.max(1, ladder.length - 1)}px` }} />
+      ))}
+    </span>
   );
 }
 
@@ -872,44 +954,7 @@ function GrokPlanNote() {
 }
 
 function Note({ text }: { text: string }) {
-  return <div className="px-2 py-3 text-center text-label text-muted-foreground">{text}</div>;
-}
-
-/** The effort on the picker's front (owner, 2026-11-27): the level's name
- *  and its model are the header above (AccountModelPicker); here the slider
- *  alone, a pill whose thumb stands out of it. No row of names under it any
- *  more (owner: the header names the level). */
-function EffortSection({
-  models,
-  hasModel,
-  options,
-  value,
-  defaultValue,
-  onEffort,
-}: {
-  models: ModelInfo[] | null;
-  hasModel: boolean;
-  options: string[];
-  value: string | null;
-  defaultValue: string | null;
-  onEffort: (e: string | null) => void;
-}) {
-  const t = useT();
-  // a model the CLI lists without levels (Claude's Haiku) or with one: said, not
-  // hidden — the control vanishing read as a broken picker
-  if (options.length < 2) {
-    if (!hasModel || !models?.length) return null;
-    return (
-      <div className="px-3.5 pb-3 pt-1 text-center text-label leading-snug text-muted-foreground">
-        {options.length === 1 ? t("chat.effort.one", { level: effortLabel(options[0], t) }) : t("chat.effort.none")}
-      </div>
-    );
-  }
-  return (
-    <div className="px-3.5 pb-3.5 pt-2.5">
-      <EffortSlider options={options} value={value} defaultValue={defaultValue} onChange={onEffort} />
-    </div>
-  );
+  return <div className="px-2.5 py-1.5 text-label leading-snug text-muted-foreground">{text}</div>;
 }
 
 /** Where a level sits on its model's ladder, 1 (fastest) … 4 (the top one):
@@ -974,154 +1019,9 @@ function EffortPixels() {
     []
   );
   return (
-    <div aria-hidden className="effort-pixels pointer-events-none absolute inset-0 overflow-hidden rounded-lg">
+    <div aria-hidden className="effort-pixels pointer-events-none absolute inset-0 overflow-hidden rounded-md">
       <div className="effort-pixels-grid">
         {cells.map((c, i) => (c ? <span key={i} data-spark={c.spark || undefined} style={c.style} /> : <i key={i} />))}
-      </div>
-    </div>
-  );
-}
-
-function EffortSlider({
-  options,
-  value,
-  defaultValue,
-  onChange,
-}: {
-  options: string[];
-  value: string | null;
-  /** the model's own default — a hollow dot on the track */
-  defaultValue: string | null;
-  onChange: (e: string | null) => void;
-}) {
-  const t = useT();
-  const railRef = useRef<HTMLDivElement>(null);
-  const [dragging, setDragging] = useState(false);
-  const steps = Math.max(1, options.length - 1);
-  const defIdx = defaultValue && options.includes(defaultValue) ? options.indexOf(defaultValue) : -1;
-  const idx =
-    value && options.includes(value)
-      ? options.indexOf(value)
-      : defIdx >= 0
-        ? defIdx
-        : middleEffortIndex(options);
-  const pct = (i: number) => (i / steps) * 100;
-  // the top level gets the pixel field (only where there are levels to climb)
-  const top = idx === steps && steps >= 2;
-  // thinking off: a plain thumb, no glow
-  const tier = isThinkingOff(options[idx]) ? 0 : effortTier(idx, options.length);
-
-  const stepFromX = (clientX: number, r: DOMRect | undefined) => {
-    if (!r || r.width <= 0) return idx;
-    const f = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
-    return Math.round(f * steps);
-  };
-  const set = (i: number) => onChange(options[Math.min(steps, Math.max(0, i))]);
-
-  const drag = (e: ReactPointerEvent) => {
-    e.preventDefault();
-    // the keys work after a click, without a focus ring (that is for the keyboard)
-    (e.currentTarget as HTMLElement).focus({ focusVisible: false } as FocusOptions);
-    setDragging(true);
-    // only a step that really changed is saved: each one rewrites the session
-    // file, and a drag fires dozens of moves on the same step
-    let last = idx;
-    const go = (i: number) => {
-      const step = Math.min(steps, Math.max(0, i));
-      if (step === last) return;
-      last = step;
-      set(step);
-    };
-    // the rail as it was when the drag began: nothing that moves meanwhile
-    // changes which level the pointer is on
-    const rail = railRef.current?.getBoundingClientRect();
-    go(stepFromX(e.clientX, rail));
-    const move = (ev: PointerEvent) => go(stepFromX(ev.clientX, rail));
-    const up = () => {
-      setDragging(false);
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  };
-
-  return (
-    <div
-      role="slider"
-      tabIndex={0}
-      aria-label={t("chat.effort.slider")}
-      aria-valuemin={0}
-      aria-valuemax={steps}
-      aria-valuenow={idx}
-      aria-valuetext={options[idx]}
-      onPointerDown={drag}
-      onKeyDown={(e) => {
-        const d =
-          e.key === "ArrowRight" || e.key === "ArrowUp" ? 1
-          : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1
-          : 0;
-        if (d) {
-          e.preventDefault();
-          set(idx + d);
-        } else if (e.key === "Home") {
-          e.preventDefault();
-          set(0);
-        } else if (e.key === "End") {
-          e.preventDefault();
-          set(steps);
-        }
-      }}
-      className={cn(
-        "group/slider relative mt-1.5 h-6 cursor-pointer select-none rounded-full bg-secondary outline-none ring-1 ring-inset ring-border/70 focus-visible:ring-2 focus-visible:ring-ring/60",
-        top && "effort-top"
-      )}
-      style={effortLook(idx, options.length)}
-    >
-      {/* the track up to the thumb, tinted by the level (every level has one) */}
-      <span
-        aria-hidden
-        className="effort-fill pointer-events-none absolute inset-y-0 left-0 rounded-full"
-        data-tier={tier || undefined}
-        style={{ width: `calc(16px + (100% - 32px) * ${pct(idx) / 100})` }}
-      />
-      {top && (
-        <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
-          <EffortPixels key="pixels" />
-        </span>
-      )}
-      {/* the rail the thumb's centre runs along: half a thumb in from each end */}
-      <div ref={railRef} className="absolute inset-y-0 left-4 right-4">
-        {options.map((o, i) =>
-          i === idx ? null : (
-            <span
-              key={o}
-              title={o}
-              aria-hidden
-              className={cn(
-                "absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-opacity",
-                i === defIdx
-                  ? "size-[6px] border border-foreground/50"
-                  : i === steps && steps >= 2
-                    ? "size-[4px] bg-[hsl(262_83%_66%)]"
-                    : "size-[4px] bg-foreground/30",
-                top && "opacity-0"
-              )}
-              style={{ left: `${pct(i)}%` }}
-            />
-          )
-        )}
-        <div
-          className={cn(
-            "effort-thumb absolute top-1/2 h-[34px] w-8 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/10 bg-white shadow-[0_1px_3px_rgb(0_0_0/0.25)] group-hover/slider:scale-105",
-            top && "effort-thumb-top",
-            dragging && "scale-105"
-          )}
-          data-tier={tier || undefined}
-          style={{ left: `${pct(idx)}%` }}
-        />
       </div>
     </div>
   );

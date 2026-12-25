@@ -3095,14 +3095,15 @@ export default function App() {
   // model/effort pickers — surface failures instead of rejecting silently.
   // `efforts` = the levels the newly effective model accepts: a session
   // effort outside them would still reach the CLI (applied_effort), so it is
-  // dropped in the same step — the composer and ⌘K both come through here
-  const setModel = useCallback(async (model: string | null, efforts?: string[]) => {
-    const a = activeRef.current;
-    if (!a) return;
+  // dropped in the same step — the composer and ⌘K both come through here.
+  // `sid` = the session the model was picked in: a pick that switches the
+  // account first ends later, and another session may be open by then
+  const setModel = useCallback(async (model: string | null, efforts?: string[], sid = activeRef.current?.id) => {
+    if (!sid) return;
     try {
-      let s = await api.setSessionModel(a.id, model);
+      let s = await api.setSessionModel(sid, model);
       if (efforts && s.effort && !efforts.includes(s.effort)) {
-        s = await api.setSessionEffort(a.id, null);
+        s = await api.setSessionEffort(sid, null);
       }
       // the user may have opened another session meanwhile
       showIfActive(s);

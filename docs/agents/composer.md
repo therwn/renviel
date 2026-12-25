@@ -31,66 +31,68 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   **A menu's heading** stands over a group only when the menu has another
   group; one alone repeats the button that opened it
   (`casing-and-footer.test.ts`).
-- **The picker in two layers** (owner, 2026-11-27, approved draft;
-  replaces the two-column panel below):
-  `AccountModelPicker` opens on its FRONT from the chip (the provider's mark,
-  the model's name and under it the level in its effort colour (owner,
-  2026-12-24; side by side before), centred over the slider (owner,
-  2026-12-25); one button that leads to the models; the
-  effort reset at the left end and Fast mode ⚡ at the right end, in slots of
-  one size, so what comes and goes there moves nothing;
-  the slider alone, a pill whose 32×34 thumb stands out of it; the top
-  level's warning beside its name in the header (no hint lines since 2026-11-27: owner); no row of level names, no context or
-  account rows: owner) and turns to its BACK (⌘⇧M opens there; the
-  header's click; a slide): back button + a rounded search, the accounts as
-  a row of rounded tabs (`pickerOrder`: logo, name, `LimitRing` from
-  `tightestWindow`, a blue dot on the session's own; ← → step, ↓ / Enter go
-  into the list), then only what a switch means (API key, the
-  same-provider-limit warning, the switch hint; no usage, plan or credits
-  line since 2026-11-27: owner — the rings say what is left); a model's
-  context is the one window the CLI runs it with (`windowAside`, never
-  "up to …"), and the list keeps 10px under its last row,
-  then the models (favourites, recent, the rest, a typed id, the unlisted
-  one, ⌘D stars), each ONCE and Recent only over a list of six or more
-  (`modelSections`, 2026-12-25: a one-model list showed it twice, both ticked);
-  a Grok Build account with one model says that the plan decides, and an
-  earlier copy gets "Switch to the new version" there (`GrokPlanNote`). A model of ANOTHER account is asked first
-  (`pending` → `picker-confirm`: "Switch to Claude · X?", the handoff line, the mode
-  that provider runs in since modes are per provider and aren't carried over
-  (`permModes`, left out for a read-only session), Cancel / Switch; `pick(slug, true)`), never switched by a click or an Enter alone.
-  "Add account…" at its foot closes it and opens App's Add account dialog
-  (`onAddAccount` from Chat and the start view → App's `signIn`). Esc
-  steps back: the question, then the models, then closes. A provider with
-  neither effort nor Fast opens straight on the back. Rounder: the panel
-  `rounded-3xl`, tabs / search / buttons `rounded-full`, rows `rounded-xl`.
-  `model-picker.test.ts`.
-  **It holds still while it is used** (owner, 2026-12-22): the panel hangs
-  from a virtual anchor, the chip as wide as it was when the panel opened, at
-  its right edge (the chip is `ml-auto`, so a longer level name moves its left
-  edge; anchored to it the panel slid 50px per level, the slider left the
-  pointer and the level flickered). The top level's warning stands beside its
-  name, on a line that is always there (2026-12-25; a line of its own under the
-  slider left an empty strip at every other level), the models
-  layer is one height (26rem) for
-  every account and search, and the panel opens downward where the chip sits
-  high (the start view). Measured as painted: the slider moves 0px sideways
-  and 0.3px up over a full drag there and back.
+- **The picker is one short menu** (owner, 2026-12-25, approved draft; it
+  replaces the picker in two layers with its slider, 2026-11-27, and the
+  two-column panel before that). `AccountModelPicker` opens from the chip on a
+  card with up to four models of the SESSION'S account (`quickModels`: starred
+  first, the one in use, the last used over a list of six or more, then the
+  CLI's order; drawn in the CLI's order so a pick moves no row), a tick on the
+  one in use and keys 1 to 4, a line, then two rows that open a side menu:
+  "Effort <level>" and "More models" (⌘⇧M opens there, in the search).
+  Side menus open on hover after 120 ms or on click / ← →, to the left of the
+  card; to its right, or in its place with a back row, where there is no room
+  (`sidePlace`).
+  **Effort**: one row per level with rising bars, the one in use tinted in its
+  own colour (the pixel field on the top one), "Default" on the model's own
+  level, the top level's warning on its row while it is in use or about to be
+  picked, "Use default" when the session has a level of its own, and Fast for
+  the accounts that have it. A model without levels keeps the Effort row,
+  greyed: "Not adjustable", or its one level's name (with Fast it still
+  opens).
+  **More models** (`moreModels`): a search that also takes a typed id, then
+  every account's models under "Provider · Account" and its `LimitRing`
+  (`tightestWindow`), the session's account first and without what the card
+  already shows (an API-key account keeps its heading: that is where it says
+  so); four per account, then "Show n more" (fifty in a search); what a switch
+  means stands under the account's name (API key, same-provider limit), a
+  running turn once, above the first other account; a typed id has no heading,
+  so the question says them. The highlight is kept by the row's key, so a list
+  that arrives above it moves nothing; while lists are read, a search that has
+  only the typed words highlights nothing (Enter would send them). `watchModelLists` shows the kept lists at once and then asks the CLIs
+  one at a time, so opening it never starts one per account together. Claude
+  lists "Opus" and "Opus 5.6" side by side, one name here: the one that stays
+  on its version says "Fixed version" (`isFixedVersion`). A model's context is
+  the one window the CLI runs it with (`windowAside`, never "up to …"). No
+  usage, plan or credits line: the rings say what is left. A Grok Build account
+  with one model says that the plan decides, and an earlier copy gets "Switch
+  to the new version" there (`GrokPlanNote`).
+  A model of ANOTHER account is asked first (`pending` → `picker-confirm`:
+  "Switch to Claude · X?", the handoff line, the mode that provider runs in,
+  since modes are per provider and aren't carried over (`permModes`, left out
+  for a read-only session), Cancel / Switch; `pick(row, true)`), never switched
+  by a click or an Enter alone. "Add account…" at the foot opens App's Add
+  account dialog (`onAddAccount` from Chat and the start view → App's
+  `signIn`). ⌘D stars the row in focus; the star shows on hover and keyboard
+  focus (always on a starred row in More models). Esc steps back: the question, the search, the side menu, then closes.
+  `model-picker.test.ts`, `account-model-picker.test.ts`.
+  **It holds still while it is used** (owner, 2026-12-22): the menu hangs from
+  a virtual anchor at the chip's right edge (`align="end"`; the chip is
+  `ml-auto`, so a longer level name moves its left edge only), a star given
+  while it is open moves no row (`starsAtOpen`), "More models" keeps its height
+  while it is searched (`heldHeight`), and it opens downward where the chip
+  sits high and there is more room below.
 - **No Auto, one picker for the account and the model** (owner, 2026-11-14:
   a model is always named;
   `components/AccountModelPicker.tsx`, `lib/account-model-picker.ts`,
   `src/account-model-picker.test.ts`). The composer has one chip: the
-  provider's mark, the model and the effort by name. It opens one panel: the
-  accounts grouped by provider (`pickerGroups`: signed-in ones plus the
-  session's own, in PROVIDERS order, with quota, API-key and same-provider-
-  after-limit lines) | the browsed account's models (search + typed id) and,
-  for the session's own account only, the effort; stacked under 640px.
+  provider's mark, the model and the effort by name. It opens the short
+  menu above: `pickerGroups` (signed-in accounts plus the session's own, in
+  PROVIDERS order) decides which accounts it lists.
   Picking another account's model = `onSwitch` (App.requestSwitch /
   host.switchTo now resolve to whether the session switched: mid-turn
   refusal, same-provider confirm and owed handoff note as before), then
   `setModel`, unless it is the model that account runs anyway (`pickPlan`).
-  A provider with no model flag would get 'Switch to this account'; none
-  has one now (Kiro / Amp did, removed 2026-11-26). Keys: ↑/↓/Home/End accounts, →/Enter
-  into the model combobox, ↑/↓/Enter there, ← back, Esc closes. The button's
+  The button's
   model name = `modelInUse` (owner, 2026-12-24: never a level alone, and
   with the version: Claude's bare alias "Opus" reads "Opus 5.6", from its
   description); a list that couldn't be read names the last turn's model. The shown
@@ -141,7 +143,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   (`engine::model_for_profile`), and a model picked right after a switch
   rewrites the owed divider's `to.model` (`set_session_model`). After a pick
   that switches provider the remounted chip takes focus back
-  (`refocusChipFor`); the split picker gives focus to the new pane's message
+  (`refocusChipFor`, a frame after it mounts: with a virtual anchor Radix
+  builds its trigger a second time right after the first render, and a focus
+  given before that is lost); the split picker gives focus to the new pane's message
   box, or to its button on Esc.
 
   Picking another account's model always sets the session's model after the
@@ -151,9 +155,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
 
   Settings → Models shows the CLI's model as a placeholder until one is saved.
 
-  The picker panel is capped at Radix's available height and width, with a
-  12px gutter and `--dialog-clear` at the top. Side by side its columns
-  scroll; stacked (<640px) the panel scrolls.
+  The menu's cards are capped at Radix's available height, with a 12px gutter
+  and `--dialog-clear` at the top; "More models" scrolls its list.
 - **Model/effort picker**: `src/lib/models.ts loadModels` = shared per
   provider+account cache (5-min TTL, empty/failed listings not cached) for
   composer, ⌘K and Settings; a catalog is shown only for the account it
@@ -205,20 +208,15 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   (the turn's price uses the id the CLI reports). The browser mock lists
   Claude's models (other providers: none, the typed-only state).
   `App.setModel(model, efforts)` (composer + ⌘K) drops a session effort
-  the new model doesn't accept in the same step. The effort control (2026-10-18):
-  "Effort <level>" with a help icon (the level's meaning), Faster ↔
-  Smarter, a dotted track (the model default = a hollow dot) and a white
-  square thumb that snaps with a spring (`.effort-thumb`); the TOP level of a
-  list of three or more (max / xhigh) fills the track with a twinkling violet
-  pixel field, denser toward "Smarter", wiped in from the left
+  the new model doesn't accept in the same step. The effort's
+  look: the TOP level of a list of three or more (max / xhigh) has a twinkling
+  violet pixel field on its row, denser to the right
   (`EffortPixels`, fixed pseudo-random cells, `.effort-pixels*`): pixels turn
   lilac and glow at their peak, sparks (`data-spark`, ~1 in 9 lit) flash white
-  with a halo, the control and
-  the thumb breathe a violet glow (`.effort-top`, `.effort-thumb-top`), and its
-  name shimmers violet-white with a glow in the popover and the composer chip
-  (`.effort-ultra-text`; the chip only twice, see below);
+  with a halo, and its name shimmers violet-white with a glow in the menu and
+  the composer chip (`.effort-ultra-text`; the chip only twice, see below);
   reduced motion stills all of it. One effective effort
-  drives label, heading and slider — the session's if the model offers it,
+  drives the chip, the Effort row and the tick — the session's if the model offers it,
   else Settings → provider default, else the model default. Message hover
   rows reveal on `group-hover` / `group-has-[:focus-visible]` (not `focus-within` — a mouse click left
   them stuck); the user message time sits at the far right, hover-only.
@@ -228,8 +226,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   **Every effort level has an effect** (owner, 2026-11-27; only the top one
   had): `effortLook(idx, count)` gives each step below the top its own hue
   (teal 186 → indigo 236), glow and sheen speed (`--eh`, `--eg`,
-  `--e-speed`), used by the level's name (`.effort-text`), the track tinted up
-  to the thumb (`.effort-fill`) and the thumb's glow; the top one keeps
+  `--e-speed`), used by the level's name (`.effort-text`), its bars
+  (`.effort-bars`) and its row in the menu (`.effort-row-on`); the top one keeps
   `.effort-ultra-text`, the pixel field and the violet. `effortTier` (1–4)
   says which. Reduced motion stops the sheen. **The composer chip's sheen
   plays twice, then rests** (2026-12-09): `.effort-chip` (the chip's span,
@@ -318,12 +316,12 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   button always queues. **Favourites**: `Settings.model_favorites` [{provider,
   model}] (≤ 30 `FAVORITES_MAX`, deduped by `clean_composer_prefs`, a new one
   checked like a model id in `check_choice_ids`, never on argv); the
-  picker's star (on hover, highlight or when starred; ⌘D in its search stars
-  the highlighted row, preventDefault keeps App's split key off) and a
-  Favourites section above Recent; ⇧⌘M opens the picker. The star is main
-  window only: session windows and the split pane write no settings (a test
-  greps); they show the Favourites section (`lib/chat-settings-props.ts`), a
-  starred row's star disabled.
+  picker's star (⌘D stars the row in focus, preventDefault keeps App's split
+  key off) puts a model first in the short menu, or first under its account in
+  More models, from the next time the menu opens; ⇧⌘M opens More models. The
+  star is main window only: session windows and the split pane write no
+  settings (a test greps); they show the starred models first
+  (`lib/chat-settings-props.ts`), the star disabled.
   **Fallback model**: `Settings.fallback_models[provider]`, Settings → Models
   → Claude "Use when the model is busy"; `engine::claude_fallback` adds
   `--fallback-model <id>` to Claude turns of vendor accounts only (never an
@@ -338,7 +336,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   app-server; codex 0.169.0 then sends `service_tier: "priority"`
   (fake-responses.py logs it; ignored
   `real_codex_fast_mode_reaches_the_request`). The picker's switch says it
-  uses the plan's limits faster and links the site's `faq-fast`. Fast belongs
+  uses the plan's limits faster. Fast belongs
   to the session's own turns on its account: side runs (second opinions,
   workflow review steps, the diff review, commit / PR text, side questions)
   start from `main::side_run_view` with Fast off; `switch_provider` turns it
@@ -458,9 +456,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   -terra, 272k for the rest, checked 2026-11-15; no Codex model has 1M),
   opencode `models --verbose` `limit.context` (checked on the installed
   opencode). `ModelInfo.max_context_window` (same serde rules) is codex's
-  `max_context_window` (872k), kept only when larger than `context_window`: the
-  picker's row shows "500k · up to 872k" (`windowAside`, `chat.model.upTo`),
-  never used for the ring. Claude, cursor, etc. have no catalog window: no
+  `max_context_window` (872k), kept only when larger than `context_window`; not
+  shown (the picker's row has the window the CLI runs it with, `windowAside`)
+  and never used for the ring. Claude, cursor, etc. have no catalog window: no
   table is invented. **The circle under the send button** (owner, 2026-11-15;
   `components/ContextRing.tsx`, `lib/context-ring.ts` pure + tested in
   `src/context-ring.test.ts`): always on the line under the message

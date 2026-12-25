@@ -452,16 +452,15 @@ body {
   transition: none;
 }
 
-/* the effort slider (Chat.tsx EffortSlider): the thumb snaps with a little
-   spring; the top level fills the
-   track with violet pixels that twinkle, denser toward "smarter", wiped in
-   from the left, and its name shimmers */
-.effort-thumb {
-  transition:
-    left 0.32s cubic-bezier(0.34, 1.56, 0.64, 1),
-    transform 0.15s ease-out;
-}
+/* the effort menu's top level (AccountModelPicker): while it is the one in use
+   its row fills with violet pixels that twinkle, denser toward the right, wiped
+   in from the left, and its name shimmers */
 .effort-pixels {
+  /* quiet behind the row's words: the warning stands on it (4.5:1 on a pixel
+     at its peak, both themes) */
+  opacity: 0.2;
+  -webkit-mask-image: linear-gradient(90deg, transparent 30%, #000);
+  mask-image: linear-gradient(90deg, transparent 30%, #000);
   animation: effort-wipe 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 .effort-pixels-grid {
@@ -469,7 +468,11 @@ body {
   grid-template-columns: repeat(80, 4px);
   grid-auto-rows: 4px;
   gap: 2px;
-  padding: 3px 4px;
+  padding: 4px;
+  /* the row is narrower than the field: its dense end is the one that shows */
+  position: absolute;
+  right: 0;
+  top: 0;
 }
 .effort-pixels-grid > span {
   border-radius: 1px;
@@ -511,40 +514,6 @@ body {
       0 0 6px 2px hsl(270 100% 85% / 0.95),
       0 0 14px 3px hsl(265 100% 70% / 0.6);
     transform: scale(1.35);
-  }
-}
-/* the whole control breathes violet while the top level is on */
-.effort-top {
-  --tw-ring-color: hsl(265 90% 70% / 0.55);
-  animation: effort-glow 2.4s ease-in-out infinite;
-}
-@keyframes effort-glow {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 1px hsl(265 90% 70% / 0.35),
-      0 0 10px 0 hsl(265 90% 62% / 0.25);
-  }
-  50% {
-    box-shadow:
-      0 0 0 1px hsl(270 95% 75% / 0.7),
-      0 0 18px 2px hsl(268 95% 65% / 0.45);
-  }
-}
-.effort-thumb-top {
-  animation: effort-thumb-glow 2.4s ease-in-out infinite;
-}
-@keyframes effort-thumb-glow {
-  0%,
-  100% {
-    box-shadow:
-      0 1px 3px rgb(0 0 0 / 0.25),
-      0 0 8px 1px hsl(268 95% 72% / 0.55);
-  }
-  50% {
-    box-shadow:
-      0 1px 3px rgb(0 0 0 / 0.25),
-      0 0 16px 4px hsl(270 100% 78% / 0.85);
   }
 }
 @keyframes effort-wipe {
@@ -599,16 +568,13 @@ body {
   --border: rgb(248 248 248 / 0.035);
   --color-border: var(--border);
 }
-/* the model picker's two layers (AccountModelPicker): the models slide in
-   from the right, the effort back from the left */
-.picker-layer-in-right { animation: picker-in-right 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.picker-layer-in-left { animation: picker-in-left 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
-@keyframes picker-in-right { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
-@keyframes picker-in-left { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
-:root[data-motion="reduce"] :is(.picker-layer-in-right, .picker-layer-in-left) { animation: none; }
+/* the model menu's side menus (AccountModelPicker) come out from beside it */
+.picker-side { animation: picker-side-in 0.14s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes picker-side-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+:root[data-motion="reduce"] .picker-side { animation: none; }
 /* every effort level has an effect of its own (owner, 2026-11-27: only the
-   top one shimmered): the level's name in its colour with a sheen, the track
-   tinted up to the thumb, the thumb's glow. Each step below the top one has
+   top one shimmered): the level's name in its colour with a sheen, its bars
+   and its row in the menu in the same hue. Each step below the top one has
    its own hue, glow and speed, evenly from teal to indigo
    (AccountModelPicker `effortLook`: --eh, --eg, --e-speed); the top one keeps
    its violet (.effort-ultra-text, the pixel field). */
@@ -629,19 +595,28 @@ body {
   --e2: hsl(var(--eh, 186) 80% 52%);
   filter: none;
 }
-.effort-fill {
-  --ef: hsl(var(--eh, 186) 85% 62%);
-  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--ef) 28%, transparent));
-  transition: width 0.18s ease-out;
+/* the level in use in the effort menu: its row and bars in the level's hue */
+.effort-row-on,
+.effort-row-on:is(:hover, :focus) {
+  background: hsl(var(--eh, 186) 85% 62% / 0.16);
 }
-.effort-fill[data-tier="4"] { --ef: hsl(265 90% 66%); }
-.effort-thumb[data-tier]:not([data-tier="4"]) {
-  box-shadow:
-    0 1px 3px rgb(0 0 0 / 0.25),
-    0 0 calc(6px + 6px * var(--eg, 0.2)) 1px hsl(var(--eh, 186) 90% 62% / calc(var(--eg, 0.2) + 0.2));
+/* the keyboard's place on the row that is already tinted */
+.effort-row-on:is(:hover, :focus) { box-shadow: inset 0 0 0 1px hsl(var(--eh, 186) 70% 55% / 0.55); }
+.effort-row-on[data-tier="4"]:is(:hover, :focus) { box-shadow: inset 0 0 0 1px hsl(265 85% 66% / 0.6); }
+.effort-row-on:not([data-tier]):is(:hover, :focus) { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 25%, transparent); }
+.effort-row-on[data-tier="4"],
+.effort-row-on[data-tier="4"]:is(:hover, :focus) {
+  background: hsl(265 90% 66% / 0.16);
 }
+.effort-row-on:not([data-tier]),
+.effort-row-on:not([data-tier]):is(:hover, :focus) {
+  background: var(--accent);
+}
+.effort-bars { color: hsl(var(--eh, 186) 75% 64%); }
+[data-tier="4"] > .effort-bars { color: hsl(262 83% 70%); }
+:root:not(.dark) .effort-bars { color: hsl(var(--eh, 186) 70% 34%); }
+:root:not(.dark) [data-tier="4"] > .effort-bars { color: hsl(262 70% 46%); }
 :root[data-motion="reduce"] .effort-text { animation: none; }
-:root[data-motion="reduce"] .effort-fill { transition: none; }
 /* the composer's chip (AccountModelPicker, 2026-12-09): the sheen goes over
    the level's name twice when it appears or the level changes (the chip is
    keyed on it), then rests on the level's colour; the open picker keeps it
@@ -675,13 +650,8 @@ body {
     background-position: 200% 0;
   }
 }
-:root[data-motion="reduce"] .effort-thumb {
-  transition: none;
-}
 :root[data-motion="reduce"] .effort-pixels,
 :root[data-motion="reduce"] .effort-pixels-grid > span,
-:root[data-motion="reduce"] .effort-top,
-:root[data-motion="reduce"] .effort-thumb-top,
 :root[data-motion="reduce"] .effort-ultra-text {
   animation: none;
 }
@@ -2099,8 +2069,6 @@ html:not([data-kbd]) :is(.rv-toast-action, .rv-toast-cancel):focus-visible {
 :root[data-window="back"] .custom-hero-link,
 :root[data-window="back"] .effort-text,
 :root[data-window="back"] .effort-ultra-text,
-:root[data-window="back"] .effort-top,
-:root[data-window="back"] .effort-thumb-top,
 :root[data-window="back"] .effort-pixels-grid > span,
 :root[data-window="back"] .wl .edge-light-spin,
 :root[data-window="back"] [data-update-card] .edge-light-spin {
