@@ -1093,7 +1093,7 @@ fn opencode_config_services(own: &Path, project: Option<&Path>, plan: bool) -> O
 }
 
 /// JSON with the commas before a `}` or `]` gone, which OpenCode allows.
-fn without_trailing_commas(src: &str) -> String {
+pub(crate) fn without_trailing_commas(src: &str) -> String {
     let mut out = String::with_capacity(src.len());
     let (mut in_str, mut escaped) = (false, false);
     for (i, c) in src.char_indices() {

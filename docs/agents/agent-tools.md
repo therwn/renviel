@@ -122,14 +122,21 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   pointer line can still name them there). **What counts as naming one**
   (`grok_project.rs`, measured on 1.0.116 and 2.0.25, 2026-12-25): every file
   Grok reads servers from, in the working folder and up to the repository's
-  root (all the way up outside one), along the folder's real path too, never
-  the person's own home folder: `.grok/config.toml` (`mcp_servers` at any
-  depth: a `[[version_overrides]]` brings servers too), `.cursor/mcp.json`,
-  `.mcp.json`, plugins (the folders right in `.grok/plugins` and
-  `.claude/plugins`, whatever their name, and `[plugins] paths`; Grok looks no
-  deeper), agent files. The root is where a real repository is: Grok passes
-  over an empty `.git`. Only regular files up to 4 MB are read (a link to
-  `/dev/zero` never ends). Names are compared as the rules match
+  root (the working folder alone when no `.git` is on the way up), along the
+  folder's real path too, never the person's own home folder:
+  `.grok/config.toml` (`mcp_servers` at any depth: a `[[version_overrides]]`
+  brings servers too), `.mcp.json`, plugins (the folders right in
+  `.grok/plugins`, `.claude/plugins` and in the `plugins` folder of a
+  marketplace that `.claude/settings.json` keeps in the project, whatever
+  their name, and `[plugins] paths`, also from the working folder; Grok looks
+  no deeper), agent files (their `mcpServers` list; an entry that is only a
+  name is the person's own server), and `.cursor/mcp.json` in the working
+  folder. The root is where a real repository is: Grok passes over an empty
+  `.git` and one whose files belong elsewhere (a link, `core.worktree`). Only
+  regular files up to 4 MB are read, each once, 16 MB in all; past that every
+  name counts. A trusted project runs its servers' commands anyway, so this
+  keeps the question before a call honest and is no wall against such a
+  project. Names are compared as the rules match
   them: without case, `_` for other characters, and a name that begins with
   the other's plus `__`. A file that can't be read or parsed counts as naming
   it. The ignored
@@ -150,11 +157,14 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   mode. Grok rewrites `config.toml` without comments (`grok mcp add`, its own
   screen saving a model), and Renviel's markers go with them:
   Renviel therefore remembers what it last wrote into each config
-  (`~/.renviel/grok-config.json`: a hash per server table and the approval
-  list), and `engine::mark_grok_blocks` puts exactly that back between
+  (`~/.renviel/grok-config.json`: a hash per server table, the approval list
+  and every rule it put there), and `engine::mark_grok_blocks` puts exactly that back between
   markers, else no hold could take a rule out and a server removed in Settings
   would stay. Never by likeness: the person may have the same table or list
-  themselves. Grok also puts a table it adds before the file's last comment,
+  themselves (only a config without a record, from an older build, is matched
+  with Settings once, when its whole list is Renviel's). A list the person
+  went on with is theirs, less Renviel's rules. Headers are read with
+  `toml_lines`, so a `[line]` inside a longer string is none. Grok also puts a table it adds before the file's last comment,
   so inside Renviel's last block: it is never copied with the block. A
   trusted project's own deny rule can still switch Renviel's tools
   off; **Pi**
