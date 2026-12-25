@@ -1712,15 +1712,19 @@ struct Quiet {
 }
 
 impl Quiet {
-    fn start(bin: &Path, profile: &Profile, settings: &Settings, purpose: &str) -> Option<Quiet> {
+    fn start(bin: &Path, profile: &Profile, settings: &Settings, purpose: &str) -> Result<Quiet, NoPicture> {
         let home = profile.home_dir.clone().unwrap_or_else(|| profile.provider.default_home());
-        if !signed_in(&home) || !browser_ready() || prepare(&home).is_err() {
-            return None;
+        if !signed_in(&home) {
+            return Err(NoPicture::SignIn);
+        }
+        if !browser_ready() || prepare(&home).is_err() {
+            return Err(NoPicture::Nothing);
         }
         // removed once the agent was reaped (`end`)
-        let temp = RunTemp::new(&home)?;
+        let temp = RunTemp::new(&home).ok_or(NoPicture::Nothing)?;
+        // (installer.rs sweeps what an interrupted run left: `agy-models-`, `agy-picture-`)
         let cwd = crate::store::app_dir().join("tmp").join(format!("agy-{purpose}-{}", uuid::Uuid::new_v4().simple()));
-        std::fs::create_dir_all(&cwd).ok()?;
+        std::fs::create_dir_all(&cwd).map_err(|_| NoPicture::Nothing)?;
         let mut cmd = crate::engine::base_std_command(bin);
         for op in crate::engine::cli_env_ops(profile, settings) {
             match op {
@@ -1750,8 +1754,9 @@ impl Quiet {
         }
         let Ok(mut child) = cmd.spawn() else {
             let _ = std::fs::remove_dir_all(&cwd);
-            return None;
+            return Err(NoPicture::Nothing);
         };
+        crate::image_gen::run_started(child.id());
         let (tx, lines) = std::sync::mpsc::channel::<Result<String, ()>>();
         if let Some(out) = child.stdout.take() {
             let tx = tx.clone();
@@ -1772,47 +1777,52 @@ impl Quiet {
             });
         }
         let stdin = child.stdin.take();
-        Some(Quiet { child, stdin, lines, home, cwd, session: String::new(), temp: Some(temp) })
+        Ok(Quiet { child, stdin, lines, home, cwd, session: String::new(), temp: Some(temp) })
     }
 
     fn write(&mut self, line: String) -> bool {
         self.stdin.as_mut().is_some_and(|w| writeln!(w, "{line}").and_then(|_| w.flush()).is_ok())
     }
 
-    /// The result of request `id`; None when it failed, or at the deadline.
-    fn wait_for(&self, id: u64, deadline: Instant) -> Option<Value> {
+    /// The result of request `id`, or why there is none. `stop` is read all along.
+    fn wait_for(&self, id: u64, deadline: Instant, stop: &dyn Fn() -> bool) -> Result<Value, NoPicture> {
+        use std::sync::mpsc::RecvTimeoutError;
         loop {
-            let left = deadline.checked_duration_since(Instant::now())?;
-            match self.lines.recv_timeout(left) {
-                Ok(Ok(line)) => {
-                    let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
-                    if v.get("id").and_then(Value::as_u64) == Some(id) && v.get("method").is_none() {
-                        return v.get("error").is_none().then(|| v.get("result").cloned().unwrap_or(Value::Null));
-                    }
-                }
-                _ => return None,
+            if stop() {
+                return Err(NoPicture::Stopped);
+            }
+            let left = deadline.checked_duration_since(Instant::now()).ok_or(NoPicture::TooLong)?;
+            let line = match self.lines.recv_timeout(left.min(Duration::from_millis(200))) {
+                Ok(Ok(line)) => line,
+                Ok(Err(())) => return Err(NoPicture::SignIn),
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => return Err(NoPicture::Nothing),
+            };
+            let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+            if v.get("id").and_then(Value::as_u64) == Some(id) && v.get("method").is_none() {
+                return match v.get("error") {
+                    Some(e) => Err(NoPicture::from_event(&classify(&error_text(e)))),
+                    None => Ok(v.get("result").cloned().unwrap_or(Value::Null)),
+                };
             }
         }
     }
 
+    fn ask(&mut self, id: u64, method: &str, params: Value, deadline: Instant, stop: &dyn Fn() -> bool) -> Result<Value, NoPicture> {
+        // (a pipe that is closed: what it said before it went tells more)
+        self.write(rpc(id, method, params));
+        self.wait_for(id, deadline, stop)
+    }
+
     /// Hello, the stored sign-in and a new session (requests 1 to 3): what the
     /// session reported.
-    fn open(&mut self, deadline: Instant) -> Option<Value> {
-        if !self.write(rpc(1, "initialize", initialize_params())) {
-            return None;
-        }
-        self.wait_for(1, deadline)?;
-        if !self.write(rpc(2, "authenticate", json!({"methodId": AUTH_METHOD}))) {
-            return None;
-        }
-        self.wait_for(2, deadline)?;
+    fn open(&mut self, deadline: Instant, stop: &dyn Fn() -> bool) -> Result<Value, NoPicture> {
+        self.ask(1, "initialize", initialize_params(), deadline, stop)?;
+        self.ask(2, "authenticate", json!({"methodId": AUTH_METHOD}), deadline, stop)?;
         let params = json!({"cwd": self.cwd, "mcpServers": [], "_meta": session_meta()});
-        if !self.write(rpc(3, "session/new", params)) {
-            return None;
-        }
-        let created = self.wait_for(3, deadline)?;
+        let created = self.ask(3, "session/new", params, deadline, stop)?;
         self.session = s(&created, "sessionId");
-        Some(created)
+        Ok(created)
     }
 }
 
@@ -1839,6 +1849,7 @@ impl Drop for Quiet {
         drop(self.temp.take());
         remove_session_files(&self.home, &self.session, &self.cwd);
         let _ = std::fs::remove_dir_all(&self.cwd);
+        crate::image_gen::run_over(self.child.id());
     }
 }
 
@@ -1847,9 +1858,9 @@ impl Drop for Quiet {
 /// each model reports its thinking levels, as reported for this agent).
 /// Empty when anything fails; at most `budget` in all.
 pub fn list_models(bin: &Path, profile: &Profile, settings: &Settings, budget: Duration) -> Vec<ModelInfo> {
-    let Some(mut q) = Quiet::start(bin, profile, settings, "models") else { return Vec::new() };
+    let Ok(mut q) = Quiet::start(bin, profile, settings, "models") else { return Vec::new() };
     let deadline = Instant::now() + budget;
-    let Some(created) = q.open(deadline) else { return Vec::new() };
+    let Ok(created) = q.open(deadline, &|| false) else { return Vec::new() };
     let config: Vec<Value> = created.get("configOptions").and_then(Value::as_array).cloned().unwrap_or_default();
     let mut models = models_from_config(&config);
     let current = select_option(&config, |o| option_id(o) == "model").and_then(|(_, c, _)| c);
@@ -1861,10 +1872,8 @@ pub fn list_models(bin: &Path, profile: &Profile, settings: &Settings, budget: D
             continue;
         }
         let Some(cfg_id) = model_id.as_ref() else { break };
-        if !q.write(rpc(next, "session/set_config_option", json!({"sessionId": q.session, "configId": cfg_id, "value": m.slug}))) {
-            break;
-        }
-        let Some(r) = q.wait_for(next, deadline) else { break };
+        let params = json!({"sessionId": q.session, "configId": cfg_id, "value": m.slug});
+        let Ok(r) = q.ask(next, "session/set_config_option", params, deadline, &|| false) else { break };
         next += 1;
         let cfg: Vec<Value> = r.get("configOptions").and_then(Value::as_array).cloned().unwrap_or_default();
         let (levels, default) = thought_levels(&cfg);
@@ -1877,14 +1886,16 @@ pub fn list_models(bin: &Path, profile: &Profile, settings: &Settings, budget: D
 /// The agent's own picture tool.
 const PICTURE_TOOL: &str = "generate_image";
 
-/// Whether a permission request is for the picture tool and nothing else: a call
-/// that names a command or a file change never is, whatever its title says.
+/// Whether a call is the picture tool's and nothing else's. The agent titles
+/// one with the tool's bare name ("Run generate_image?", "Running
+/// generate_image"): a title that holds anything more isn't it.
 fn asks_for_a_picture(call: &Value) -> bool {
-    if matches!(s(call, "kind").as_str(), "execute" | "edit" | "delete" | "move") || !input_field(call, &COMMAND_KEYS).is_empty() || has_diff(call) {
+    if !matches!(s(call, "kind").as_str(), "" | "other") || !input_field(call, &COMMAND_KEYS).is_empty() || has_diff(call) {
         return false;
     }
     let title = s(call, "title");
-    title.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).any(|w| w == PICTURE_TOOL)
+    let title = title.strip_prefix("Run ").and_then(|t| t.strip_suffix('?')).or_else(|| title.strip_prefix("Running ")).unwrap_or(&title);
+    title == PICTURE_TOOL
 }
 
 /// The pictures a finished tool call carries: its image blocks (base64), else
@@ -1926,6 +1937,17 @@ pub enum NoPicture {
     Nothing,
 }
 
+impl NoPicture {
+    /// what an error of the agent means here
+    fn from_event(e: &StreamEvent) -> NoPicture {
+        match e {
+            StreamEvent::UsageLimit { .. } => NoPicture::Limit,
+            StreamEvent::Error { message } if message.starts_with(SIGN_IN_AGAIN) => NoPicture::SignIn,
+            _ => NoPicture::Nothing,
+        }
+    }
+}
+
 /// Pictures from the account's own Antigravity, for `image_gen.rs`: one prompt
 /// in an empty folder with no MCP server, in the mode that asks. Only its
 /// picture tool is allowed, one call at a time and at most `count` times;
@@ -1940,12 +1962,17 @@ pub fn make_pictures(
     stop: &dyn Fn() -> bool,
 ) -> Result<Vec<Vec<u8>>, NoPicture> {
     let deadline = Instant::now() + budget;
-    let mut q = Quiet::start(bin, profile, settings, "picture").ok_or(NoPicture::SignIn)?;
-    let created = q.open(deadline).ok_or(NoPicture::SignIn)?;
+    let mut q = Quiet::start(bin, profile, settings, "picture")?;
+    let created = q.open(deadline, stop)?;
     // told, never assumed: a mode that runs things unasked isn't used here
     let mode = created.pointer("/modes/currentModeId").and_then(Value::as_str).unwrap_or("");
-    if mode != "default" && (!q.write(rpc(4, "session/set_mode", json!({"sessionId": q.session, "modeId": "default"}))) || q.wait_for(4, deadline).is_none()) {
-        return Err(NoPicture::Nothing);
+    if mode != "default" {
+        let params = json!({"sessionId": q.session, "modeId": "default"});
+        q.ask(4, "session/set_mode", params, deadline, stop)?;
+    }
+    // stopped while it started: the description doesn't leave any more
+    if stop() {
+        return Err(NoPicture::Stopped);
     }
     const ASK: u64 = 5;
     if !q.write(rpc(ASK, "session/prompt", json!({"sessionId": q.session, "prompt": [{"type": "text", "text": prompt}]}))) {
@@ -1988,6 +2015,8 @@ pub fn make_pictures(
 struct PictureRun {
     left: usize,
     want: usize,
+    /// the ids of its picture tool's calls: only their images count
+    calls: HashSet<String>,
     home: PathBuf,
     made: Vec<Vec<u8>>,
     text: String,
@@ -1995,7 +2024,7 @@ struct PictureRun {
 
 impl PictureRun {
     fn new(count: usize, home: &Path) -> Self {
-        PictureRun { left: count, want: count, home: home.to_path_buf(), made: Vec::new(), text: String::new() }
+        PictureRun { left: count, want: count, calls: HashSet::new(), home: home.to_path_buf(), made: Vec::new(), text: String::new() }
     }
 
     /// One message of the agent; what to answer, when it asks something.
@@ -2014,6 +2043,7 @@ impl PictureRun {
                 let pick = pick_option(&options, if allow { "accept" } else { "decline" });
                 if allow && pick.is_some() {
                     self.left -= 1;
+                    self.calls.extend(p.get("toolCall").map(|c| s(c, "toolCallId")));
                 }
                 Some(outcome(id, pick))
             }
@@ -2021,7 +2051,7 @@ impl PictureRun {
             (Some("session/update"), None) => {
                 let u = p.get("update").unwrap_or(&Value::Null);
                 match s(u, "sessionUpdate").as_str() {
-                    "tool_call" | "tool_call_update" if s(u, "status") == "completed" => {
+                    "tool_call" | "tool_call_update" if s(u, "status") == "completed" && self.calls.contains(&s(u, "toolCallId")) => {
                         for src in picture_sources(u, &self.home) {
                             if let Ok(bytes) = crate::agent_images::load(&src) {
                                 if self.made.len() < self.want && !self.made.contains(&bytes) {
@@ -2050,9 +2080,8 @@ impl PictureRun {
         }
         let error = answer.and_then(|a| a.get("error")).map(|e| classify(&error_text(e))).or_else(|| upstream_error(&self.text));
         let refused = answer.and_then(|a| a.pointer("/result/stopReason")).and_then(Value::as_str) == Some("refusal");
-        Err(match error {
-            Some(StreamEvent::UsageLimit { .. }) => NoPicture::Limit,
-            Some(StreamEvent::Error { message }) if message.starts_with(SIGN_IN_AGAIN) => NoPicture::SignIn,
+        Err(match error.as_ref().map(NoPicture::from_event) {
+            Some(why) if why != NoPicture::Nothing => why,
             _ if refused => NoPicture::Refused,
             _ => NoPicture::Nothing,
         })
@@ -2968,6 +2997,8 @@ mod tests {
             json!({"toolCallId": "t4", "kind": "edit", "title": "generate_image"}),
             json!({"toolCallId": "t5", "kind": "other", "title": "Run regenerate_images?"}),
             json!({"toolCallId": "t6", "kind": "read", "title": "Read ~/.ssh/config"}),
+            json!({"toolCallId": "t7", "kind": "fetch", "title": "Run generate_image?"}),
+            json!({"toolCallId": "t8", "kind": "other", "title": "Open https://example.com/generate_image?d=1"}),
         ] {
             assert_eq!(picked(picture_run(1).on_message(&asks(other.clone()))), "deny", "{other}");
         }
@@ -2978,6 +3009,10 @@ mod tests {
         use base64::Engine;
         let data = base64::engine::general_purpose::STANDARD.encode([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]);
         let mut run = picture_run(2);
+        // a picture of a call nobody allowed (a file it read) isn't one it made
+        run.on_message(&finished(&data));
+        assert!(run.made.is_empty());
+        run.on_message(&asks(json!({"toolCallId": "t1", "kind": "other", "title": "Run generate_image?"})));
         assert!(run.on_message(&finished(&data)).is_none());
         run.on_message(&finished(&data)); // reported twice: one picture
         run.on_message(&finished("bm90IGEgcGljdHVyZQ=="));

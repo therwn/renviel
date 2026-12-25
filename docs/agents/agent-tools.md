@@ -1210,8 +1210,10 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   spends twice. After a plan's limit that provider's accounts aren't offered in
   the session for an hour (never a switch to another account of the same
   provider). **+ menu → Make a picture** puts a Picture tag and the account
-  menu in the message box; sending is the yes (`image_gen_allow`), and the
-  message asks the agent for the call, so the agent knows the picture.
+  menu in the message box; the message going out (sent, queued or added to
+  the turn) is the yes (`image_gen_allow`: up to 4 pictures, for that
+  message's turn only, never for a card that is open), and it asks the agent
+  for the call, so the agent knows the picture.
   **Two makers**, each the unmodified CLI as that account
   (`engine::cli_env_ops`):
   - **Codex signed in with ChatGPT**: `codex exec --json --skip-git-repo-check

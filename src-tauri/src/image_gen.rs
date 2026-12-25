@@ -57,6 +57,9 @@ const MAX_COUNT: u64 = 4;
 const MAX_BYTES: u64 = crate::agent_images::MAX_BYTES as u64;
 /// how many pictures one "Create" covers in a session before it asks again
 const CAP: usize = 10;
+/// how many a picture the person asks for themselves (the + menu) covers: that
+/// request, never the rest of the session
+const DIRECT: usize = MAX_COUNT as usize;
 /// how long a provider whose plan ran out isn't offered in that session
 const LIMIT_REST: Duration = Duration::from_secs(60 * 60);
 /// the waiting card's ids: `img-<n>`
@@ -69,7 +72,17 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 #[derive(Clone, Debug, PartialEq)]
 struct Grant {
     profile: String,
+    provider: Provider,
+    label: String,
     left: usize,
+    /// given with a message (the + menu): gone with that message's turn
+    direct: bool,
+}
+
+impl Grant {
+    fn of(p: &Profile, left: usize, direct: bool) -> Grant {
+        Grant { profile: p.id.clone(), provider: p.provider, label: p.label.clone(), left, direct }
+    }
 }
 
 struct Job {
@@ -79,7 +92,7 @@ struct Job {
     provider: Provider,
     label: String,
     stop: Arc<AtomicBool>,
-    /// calls waiting for it now
+    /// calls waiting for it now (counted in by `admit`)
     waiting: usize,
     done: Option<Result<Made, String>>,
 }
@@ -95,6 +108,10 @@ struct State {
     /// session → its open question (one at a time: "Create" covers the session)
     asks: HashMap<String, (String, StreamEvent)>,
     grants: HashMap<String, Grant>,
+    /// session → a yes given with a message of the person's (the + menu), and
+    /// the turn it starts with: a card that is open, or a turn that runs when
+    /// the message is queued, never spends it
+    direct: HashMap<String, (u64, Grant)>,
     /// sessions whose running turn was told no: the same turn isn't asked again
     refused: HashSet<String>,
     /// session → how many of its turns ended (a call left over from one stops)
@@ -211,21 +228,22 @@ pub fn image_gen_answer(session_id: String, approval_id: String, profile_id: Str
 
 /// The answer to a card: an account (Create), or None (Don't allow).
 pub fn answer(session: &str, card: &str, account: Option<&str>) -> Result<(), String> {
-    if let Some(id) = account {
-        let s = settings().ok_or("Renviel isn't ready")?;
-        if usable(session, &s, id).is_none() {
-            return Err("this account can't make pictures right now".into());
+    let grant = match account {
+        Some(id) => {
+            let s = settings().ok_or("Renviel isn't ready")?;
+            Some(Grant::of(&usable(session, &s, id).ok_or("this account can't make pictures right now")?, CAP, false))
         }
-    }
+        None => None,
+    };
     {
         let mut st = state();
         if st.asks.get(session).map(|a| a.0.as_str()) != Some(card) {
             return Err("this request was already answered".into());
         }
         st.asks.remove(session);
-        match account {
-            Some(id) => {
-                st.grants.insert(session.into(), Grant { profile: id.into(), left: CAP });
+        match grant {
+            Some(g) => {
+                st.grants.insert(session.into(), g);
             }
             None => {
                 st.refused.insert(session.into());
@@ -245,14 +263,32 @@ pub fn image_gen_accounts(session_id: String) -> Vec<Maker> {
 
 /// The person asks for a picture themselves (the + menu): the account they
 /// picked there is their yes, so the agent's call isn't asked about again.
+/// `next` = the message waits in the queue, so the running turn doesn't get
+/// it; no account = the message didn't go out after all.
 #[tauri::command(async)]
-pub fn image_gen_allow(session_id: String, profile_id: String) -> Result<(), String> {
-    let s = settings().filter(on).ok_or("pictures are turned off")?;
-    usable(&session_id, &s, &profile_id).ok_or("this account can't make pictures right now")?;
-    let mut st = state();
-    st.refused.remove(&session_id);
-    st.grants.insert(session_id, Grant { profile: profile_id, left: CAP });
+pub fn image_gen_allow(session_id: String, profile_id: Option<String>, next: bool) -> Result<(), String> {
+    let grant = match profile_id {
+        Some(id) => {
+            let s = settings().filter(on).ok_or("pictures are turned off")?;
+            Some(Grant::of(&usable(&session_id, &s, &id).ok_or("this account can't make pictures right now")?, DIRECT, true))
+        }
+        None => None,
+    };
+    allow_direct(&mut state(), &session_id, grant, next);
+    wake();
     Ok(())
+}
+
+fn allow_direct(st: &mut State, session: &str, grant: Option<Grant>, next: bool) {
+    let Some(grant) = grant else {
+        st.direct.remove(session);
+        return;
+    };
+    if !next {
+        st.refused.remove(session);
+    }
+    let from = st.turns.get(session).copied().unwrap_or(0) + u64::from(next);
+    st.direct.insert(session.into(), (from, grant));
 }
 
 /// The picture being made in a session, for the row that shows it.
@@ -313,6 +349,9 @@ pub fn end_turn(session: &str) {
         let mut st = state();
         *st.turns.entry(session.into()).or_default() += 1;
         st.refused.remove(session);
+        if st.grants.get(session).is_some_and(|g| g.direct) {
+            st.grants.remove(session);
+        }
         stop_jobs(&mut st, Some(session));
         st.jobs.retain(|j| j.session != session || j.done.is_none());
         st.asks.remove(session).map(|a| a.0)
@@ -328,6 +367,7 @@ pub fn forget_session(session: &str) {
     {
         let mut st = state();
         st.grants.remove(session);
+        st.direct.remove(session);
         st.turns.remove(session);
         st.limited.retain(|(s, _), _| s != session);
     }
@@ -336,16 +376,35 @@ pub fn forget_session(session: &str) {
     }
 }
 
-/// Quitting: every run that makes pictures goes.
+/// Quitting: every run that makes pictures goes, its folders with it.
 pub fn stop_all() {
     stop_jobs(&mut state(), None);
-    for pid in RUNNING.lock().unwrap_or_else(|e| e.into_inner()).drain() {
-        crate::kill_tree_hard(pid);
+    let pids: Vec<u32> = running().iter().copied().collect();
+    for pid in &pids {
+        crate::kill_tree_hard(*pid);
+    }
+    // their own threads clear up after a run that is gone; a moment for that
+    let end = Instant::now() + Duration::from_millis(1500);
+    while !running().is_empty() && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(30));
     }
 }
 
-/// the pids of running Codex picture runs
+/// The CLIs that run for a picture (and Antigravity's for a model list), from
+/// their start until what they leave behind is cleared: `stop_all` ends them.
 static RUNNING: LazyLock<Mutex<HashSet<u32>>> = LazyLock::new(Default::default);
+
+fn running() -> MutexGuard<'static, HashSet<u32>> {
+    RUNNING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(crate) fn run_started(pid: u32) {
+    running().insert(pid);
+}
+
+pub(crate) fn run_over(pid: u32) {
+    running().remove(&pid);
+}
 
 // ---- the tool ----------------------------------------------------------------
 
@@ -379,7 +438,19 @@ fn call_wait(session: &str) -> Duration {
         let id = st.sessions.get(session)?.profile_id.clone();
         st.profile(&id).map(|p| p.provider)
     });
-    if matches!(provider, Some(Provider::Claude | Provider::Codex)) { LONG_CALL_WAIT } else { CALL_WAIT }
+    match provider {
+        // a shorter time the person set for Claude Code's tools stays theirs
+        Some(Provider::Claude) => long_wait(std::env::var("MCP_TOOL_TIMEOUT").ok().as_deref()),
+        Some(Provider::Codex) => LONG_CALL_WAIT,
+        _ => CALL_WAIT,
+    }
+}
+
+fn long_wait(own_ms: Option<&str>) -> Duration {
+    match own_ms.and_then(|v| v.trim().parse::<u64>().ok()) {
+        Some(ms) => Duration::from_millis(ms.saturating_sub(10_000)).clamp(Duration::from_secs(10), LONG_CALL_WAIT),
+        None => LONG_CALL_WAIT,
+    }
 }
 
 const STILL_MAKING: &str = "The picture is still being made. Call image_generate again with exactly the same arguments to wait for it; that makes no second one.";
@@ -408,17 +479,15 @@ pub fn call(session: &str, read_only: bool, args: &Value) -> Result<Vec<Value>, 
     let deadline = Instant::now() + call_wait(session);
     let turn = state().turns.get(session).copied().unwrap_or(0);
 
-    let has_job = |st: &State| st.jobs.iter().any(|j| j.session == session && j.key == key);
-    if !has_job(&state()) {
-        let account = allowed(session, turn, prompt, size, count, &s, deadline)?;
+    let run = admit(session, turn, &key, prompt, size, count, &s, deadline)?;
+    if let Some(account) = &run.account {
         // the account can have changed since the yes (signed out, its limit)
-        let Some(profile) = usable(session, &s, &account) else {
-            state().grants.remove(session);
-            return Err("the account picked for pictures can't make one right now. Call image_generate again to let the person pick another".into());
-        };
-        start(session, &key, profile, s, prompt.to_string(), size.to_string(), count);
+        match usable(session, &s, account) {
+            Some(profile) => start(session, run.stop.clone(), profile, s, prompt.to_string(), size.to_string(), count),
+            None => settle(session, &run.stop, account, Err("the account picked for pictures can't make one right now. Call image_generate again to let the person pick another".into())),
+        }
     }
-    let (made, label) = collect(session, turn, &key, deadline)?;
+    let (made, label) = collect(session, turn, &run.stop, deadline)?;
     Ok(content(session, &made, &label))
 }
 
@@ -464,24 +533,52 @@ pub fn named_in(session: &str, output: &str) -> Vec<PathBuf> {
     out
 }
 
-/// The account the person's yes covers, asking when there is none.
-fn allowed(session: &str, turn: u64, prompt: &str, size: &str, count: usize, s: &Settings, deadline: Instant) -> Result<String, String> {
+/// The run a call waits for. `stop` is its own (its identity among the jobs);
+/// `account` = this call is the one that has to start it.
+struct Run {
+    stop: Arc<AtomicBool>,
+    account: Option<String>,
+}
+
+/// The run a call belongs to, once the person's yes covers it, asking when
+/// there is none. The yes is used and the run put on the list in one step:
+/// the same call made twice (a CLI's retry, two at once) is one picture.
+#[allow(clippy::too_many_arguments)]
+fn admit(session: &str, turn: u64, key: &str, prompt: &str, size: &str, count: usize, s: &Settings, deadline: Instant) -> Result<Run, String> {
     loop {
         let mut st = state();
         if st.turns.get(session).copied().unwrap_or(0) != turn {
             return Err(ENDED.into());
         }
+        // the same picture is being made, or made and not handed over yet (one
+        // being stopped is nobody's any more)
+        if let Some(j) = st.jobs.iter_mut().find(|j| j.session == session && j.key == key && (j.done.is_some() || !j.stop.load(Ordering::Relaxed))) {
+            j.waiting += 1;
+            return Ok(Run { stop: j.stop.clone(), account: None });
+        }
         if st.refused.contains(session) {
             return Err(NOT_ALLOWED.into());
         }
-        if let Some(g) = st.grants.get_mut(session) {
-            if g.left >= count {
+        if !st.asks.contains_key(session) {
+            // no question is open: a yes given before covers it
+            if st.direct.get(session).is_some_and(|(from, _)| *from <= turn) {
+                let (_, g) = st.direct.remove(session).expect("just seen");
+                // (a bigger yes for the same account stays)
+                if !st.grants.get(session).is_some_and(|old| old.profile == g.profile && old.left >= g.left) {
+                    st.grants.insert(session.into(), g);
+                }
+            }
+            if let Some(g) = st.grants.get_mut(session).filter(|g| g.left >= count) {
                 g.left -= count;
-                return Ok(g.profile.clone());
+                let (account, provider, label) = (g.profile.clone(), g.provider, g.label.clone());
+                let stop = Arc::new(AtomicBool::new(false));
+                st.jobs.push(Job { session: session.into(), key: key.into(), provider, label, stop: stop.clone(), waiting: 1, done: None });
+                drop(st);
+                // (others waiting for the same picture join it)
+                wake();
+                return Ok(Run { stop, account: Some(account) });
             }
             st.grants.remove(session);
-        }
-        if !st.asks.contains_key(session) {
             drop(st);
             let accounts = makers(session, s);
             let id = format!("{CARD}{}", NEXT.fetch_add(1, Ordering::Relaxed));
@@ -494,8 +591,9 @@ fn allowed(session: &str, turn: u64, prompt: &str, size: &str, count: usize, s: 
                 reason: None,
             };
             let mut st = state();
-            // another call of the same turn may have asked, or the turn ended
-            if st.asks.contains_key(session) || st.turns.get(session).copied().unwrap_or(0) != turn {
+            // meanwhile another call may have asked, a yes come, or the turn ended
+            let turned = st.turns.get(session).copied().unwrap_or(0) != turn;
+            if turned || st.asks.contains_key(session) || st.grants.contains_key(session) || st.direct.get(session).is_some_and(|(from, _)| *from <= turn) {
                 continue;
             }
             st.asks.insert(session.into(), (id, card.clone()));
@@ -514,58 +612,61 @@ fn allowed(session: &str, turn: u64, prompt: &str, size: &str, count: usize, s: 
 }
 
 /// Starts the run, on a thread of its own: it outlives a call that gives up.
-fn start(session: &str, key: &str, profile: Profile, s: Settings, prompt: String, size: String, count: usize) {
-    let stop = Arc::new(AtomicBool::new(false));
-    state().jobs.push(Job {
-        session: session.into(),
-        key: key.into(),
-        provider: profile.provider,
-        label: profile.label.clone(),
-        stop: stop.clone(),
-        waiting: 0,
-        done: None,
-    });
+fn start(session: &str, stop: Arc<AtomicBool>, profile: Profile, s: Settings, prompt: String, size: String, count: usize) {
     tell_now(session);
-    let (session, key) = (session.to_string(), key.to_string());
+    let session = session.to_string();
     std::thread::spawn(move || {
         let made = make(&profile, &s, &prompt, &size, count, &stop);
-        let limit = matches!(made, Err(No::Limit));
-        let done = made.map_err(|e| e.for_agent(profile.provider)).and_then(|images| {
-            let paths = save(&session, &images)?;
-            Ok(Made { images, paths })
-        });
-        {
-            let mut st = state();
-            if limit {
-                st.limited.insert((session.clone(), profile.provider), Instant::now());
-            }
-            // whatever went wrong, the next picture is the person's choice again
-            if done.is_err() && st.grants.get(&session).is_some_and(|g| g.profile == profile.id) {
-                st.grants.remove(&session);
-            }
-            if let Some(j) = st.jobs.iter_mut().find(|j| j.session == session && j.key == key && Arc::ptr_eq(&j.stop, &stop)) {
-                j.done = Some(done);
-            }
-            // its turn is over: nobody collects it any more
-            if stop.load(Ordering::Relaxed) {
-                st.jobs.retain(|j| !(Arc::ptr_eq(&j.stop, &stop) && j.waiting == 0));
-            }
+        if matches!(made, Err(No::Limit)) {
+            state().limited.insert((session.clone(), profile.provider), Instant::now());
         }
-        wake();
-        tell_now(&session);
+        let done = made
+            .and_then(|images| if stop.load(Ordering::Relaxed) { Err(No::Stopped) } else { Ok(images) })
+            .map_err(|e| e.for_agent(profile.provider))
+            .and_then(|images| {
+                let paths = save(&session, &images)?;
+                // stopped while they were written: the session may be gone, and
+                // its folder with it
+                if stop.load(Ordering::Relaxed) {
+                    for p in &paths {
+                        let _ = std::fs::remove_file(p);
+                    }
+                    let _ = std::fs::remove_dir(folder(&session));
+                    return Err(No::Stopped.for_agent(profile.provider));
+                }
+                Ok(Made { images, paths })
+            });
+        settle(&session, &stop, &profile.id, done);
     });
 }
 
-/// Waits for a run; its result is handed over once and then forgotten, so the
-/// same description asked for later makes a new picture.
-fn collect(session: &str, turn: u64, key: &str, deadline: Instant) -> Result<(Made, String), String> {
-    let mut st = state();
-    let at = |st: &State| st.jobs.iter().position(|j| j.session == session && j.key == key);
-    if let Some(i) = at(&st) {
-        st.jobs[i].waiting += 1;
+/// A run's result, for the calls that wait for it.
+fn settle(session: &str, stop: &Arc<AtomicBool>, account: &str, done: Result<Made, String>) {
+    {
+        let mut st = state();
+        // whatever went wrong, the next picture is the person's choice again
+        if done.is_err() && st.grants.get(session).is_some_and(|g| g.profile == account) {
+            st.grants.remove(session);
+        }
+        if let Some(j) = st.jobs.iter_mut().find(|j| Arc::ptr_eq(&j.stop, stop)) {
+            j.done = Some(done);
+        }
+        // its turn is over: nobody collects it any more
+        if stop.load(Ordering::Relaxed) {
+            st.jobs.retain(|j| !(Arc::ptr_eq(&j.stop, stop) && j.waiting == 0));
+        }
     }
+    wake();
+    tell_now(session);
+}
+
+/// Waits for a run (`admit` counted this call in); its result is handed over
+/// once and then forgotten, so the same description asked for later makes a
+/// new picture.
+fn collect(session: &str, turn: u64, stop: &Arc<AtomicBool>, deadline: Instant) -> Result<(Made, String), String> {
+    let mut st = state();
     loop {
-        let Some(i) = at(&st) else { return Err(ENDED.into()) };
+        let Some(i) = st.jobs.iter().position(|j| Arc::ptr_eq(&j.stop, stop)) else { return Err(ENDED.into()) };
         if let Some(done) = st.jobs[i].done.clone() {
             st.jobs[i].waiting -= 1;
             let label = st.jobs[i].label.clone();
@@ -731,7 +832,7 @@ fn run_codex(bin: &Path, profile: &Profile, settings: &Settings, prompt: &str, s
         return Err(No::Nothing);
     };
     let pid = child.id();
-    RUNNING.lock().unwrap_or_else(|e| e.into_inner()).insert(pid);
+    run_started(pid);
     // (its thread, and whether it said the plan's limit is reached)
     let (tx, rx) = channel::<(Option<String>, bool)>();
     if let Some(stdout) = child.stdout.take() {
@@ -767,7 +868,7 @@ fn run_codex(bin: &Path, profile: &Profile, settings: &Settings, prompt: &str, s
             }
         }
     }
-    RUNNING.lock().unwrap_or_else(|e| e.into_inner()).remove(&pid);
+    run_over(pid);
     let (thread, limit) = rx.recv_timeout(Duration::from_secs(3)).unwrap_or((None, false));
     let _ = std::fs::remove_dir_all(&work);
     if why == No::Stopped {
@@ -870,8 +971,14 @@ mod tests {
         Instant::now() + Duration::from_millis(40)
     }
 
+    fn grant(profile: &str, left: usize) -> Grant {
+        Grant { profile: profile.into(), provider: Provider::Codex, label: "Work".into(), left, direct: left == DIRECT }
+    }
+
+    /// a call of its own each time: the account it may use
     fn ask(session: &str, turn: u64, count: usize) -> Result<String, String> {
-        allowed(session, turn, "a kite", "square", count, &Settings::default(), soon())
+        let key = format!("k{}", NEXT.fetch_add(1, Ordering::Relaxed));
+        admit(session, turn, &key, "a kite", "square", count, &Settings::default(), soon()).map(|r| r.account.expect("starts it"))
     }
 
     fn open_card(session: &str) -> String {
@@ -881,7 +988,7 @@ mod tests {
     #[test]
     fn a_yes_covers_the_session_and_the_account_up_to_the_cap() {
         let s = "img-t-cap";
-        state().grants.insert(s.into(), Grant { profile: "p1".into(), left: 5 });
+        state().grants.insert(s.into(), grant("p1", 5));
         assert_eq!(ask(s, 0, 4).unwrap(), "p1");
         // one is left, two are wanted: the person is asked again
         assert_eq!(ask(s, 0, 2).unwrap_err(), NOT_ANSWERED);
@@ -903,7 +1010,7 @@ mod tests {
         assert!(answer(s, "img-0", None).is_err(), "not this card");
         // answered after the call gave up (what `answer` keeps of a Create)
         state().asks.remove(s);
-        state().grants.insert(s.into(), Grant { profile: "p1".into(), left: CAP });
+        state().grants.insert(s.into(), grant("p1", CAP));
         assert_eq!(ask(s, 0, 1).unwrap(), "p1");
     }
 
@@ -926,23 +1033,84 @@ mod tests {
 
     fn job(session: &str, key: &str) -> Arc<AtomicBool> {
         let stop = Arc::new(AtomicBool::new(false));
-        state().jobs.push(Job { session: session.into(), key: key.into(), provider: Provider::Codex, label: "Work".into(), stop: stop.clone(), waiting: 0, done: None });
+        state().jobs.push(Job { session: session.into(), key: key.into(), provider: Provider::Codex, label: "Work".into(), stop: stop.clone(), waiting: 1, done: None });
         stop
     }
 
     #[test]
     fn a_call_that_gives_up_finds_its_picture_the_next_time() {
         let s = "img-t-join";
-        job(s, "k");
-        assert_eq!(collect(s, 0, "k", soon()).err().unwrap(), STILL_MAKING);
+        let stop = job(s, "k");
+        assert_eq!(collect(s, 0, &stop, soon()).err().unwrap(), STILL_MAKING);
         assert_eq!(now_of(&state(), s).label, "Work");
         let made = Made { images: vec![(b"x".to_vec(), "image/png")], paths: vec!["/g/image-1.png".into()] };
         state().jobs.iter_mut().find(|j| j.session == s).unwrap().done = Some(Ok(made));
         assert_eq!(now_of(&state(), s).provider, None, "nothing is being made any more");
-        let (got, label) = collect(s, 0, "k", soon()).unwrap();
+        let again = admit(s, 0, "k", "a kite", "square", 1, &Settings::default(), soon()).unwrap();
+        assert!(again.account.is_none() && Arc::ptr_eq(&again.stop, &stop));
+        let (got, label) = collect(s, 0, &again.stop, soon()).unwrap();
         assert_eq!((got.paths.len(), label.as_str()), (1, "Work"));
         // handed over once: the same words later make a new picture
         assert!(!state().jobs.iter().any(|j| j.session == s));
+    }
+
+    #[test]
+    fn the_same_call_twice_is_one_picture_and_one_yes() {
+        let s = "img-t-twice";
+        let call = || std::thread::spawn(|| admit("img-t-twice", 0, "k", "a kite", "square", 1, &Settings::default(), Instant::now() + Duration::from_secs(10)).unwrap());
+        let (a, b) = (call(), call());
+        while pending_cards(s).is_empty() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // both wait for the card; what `answer` keeps of a Create
+        std::thread::sleep(Duration::from_millis(50));
+        {
+            let mut st = state();
+            st.asks.remove(s);
+            st.grants.insert(s.into(), grant("p1", CAP));
+        }
+        wake();
+        let (a, b) = (a.join().unwrap(), b.join().unwrap());
+        assert!(Arc::ptr_eq(&a.stop, &b.stop));
+        assert_eq!(a.account.is_some() as u8 + b.account.is_some() as u8, 1, "one of them starts it");
+        assert_eq!(state().grants[s].left, CAP - 1);
+        assert_eq!(state().jobs.iter().filter(|j| j.session == s).count(), 1);
+        // one that is being stopped isn't joined: a new call is a new picture
+        a.stop.store(true, Ordering::Relaxed);
+        assert!(!Arc::ptr_eq(&admit(s, 0, "k", "a kite", "square", 1, &Settings::default(), soon()).unwrap().stop, &a.stop));
+        forget_session(s);
+        state().jobs.retain(|j| j.session != s);
+    }
+
+    #[test]
+    fn a_yes_from_the_menu_is_for_its_own_message() {
+        let s = "img-t-direct";
+        // a card is open, and the person asks for another picture in the queue
+        assert!(ask(s, 0, 1).is_err());
+        let card = open_card(s);
+        allow_direct(&mut state(), s, Some(grant("p2", DIRECT)), true);
+        assert_eq!(ask(s, 0, 1).unwrap_err(), NOT_ANSWERED, "the card still asks");
+        answer(s, &card, None).unwrap();
+        assert_eq!(ask(s, 0, 1).unwrap_err(), NOT_ALLOWED);
+        end_turn(s);
+        assert_eq!(ask(s, 1, 1).unwrap(), "p2", "its own turn has it");
+        end_turn(s);
+        assert_eq!(ask(s, 2, 1).unwrap_err(), NOT_ANSWERED, "that request, not the session");
+        end_turn(s);
+        // the message didn't go out after all
+        allow_direct(&mut state(), s, Some(grant("p2", DIRECT)), false);
+        allow_direct(&mut state(), s, None, false);
+        assert_eq!(ask(s, 3, 1).unwrap_err(), NOT_ANSWERED);
+        forget_session(s);
+        state().jobs.retain(|j| j.session != s);
+    }
+
+    #[test]
+    fn a_call_ends_before_the_time_the_person_gave_claudes_tools() {
+        assert_eq!(long_wait(None), LONG_CALL_WAIT);
+        assert_eq!(long_wait(Some("60000")), Duration::from_secs(50));
+        assert_eq!(long_wait(Some("900000")), LONG_CALL_WAIT);
+        assert_eq!(long_wait(Some("soon")), LONG_CALL_WAIT);
     }
 
     #[test]
@@ -956,7 +1124,7 @@ mod tests {
         let again = job(s, "k2");
         end_turn(s);
         assert!(again.load(Ordering::Relaxed));
-        assert_eq!(collect(s, 0, "k2", soon()).err().unwrap(), ENDED);
+        assert_eq!(collect(s, 0, &again, soon()).err().unwrap(), ENDED);
         state().jobs.retain(|j| j.session != s);
     }
 

@@ -81,12 +81,20 @@ export function makerNote(m: ImageMaker): "img.spends.codex" | "img.spends.antig
   return m.provider === "antigravity" ? "img.spends.antigravity" : "img.spends.codex";
 }
 
-/** a call of the tool, whatever a CLI puts before its name */
-export const isPictureCall = (name: string) => /(^|[^a-z])image_generate$/i.test(name);
+/** a call of the tool: whatever a CLI puts before its name, and the rows of
+ *  Codex and Antigravity (`mcp_tool_call`, the tool in the row's text;
+ *  lib/visuals.ts `isVisualRow`) */
+export function isPictureCall(name: string, text = ""): boolean {
+  return /(^|[^a-z])image_generate$/i.test(name) || (name === "mcp_tool_call" && /^(?:renviel[/:._ -]+)?image_generate\b/.test(text));
+}
 
 /** a call whose pictures were made for the person (Renviel's tool, or a CLI's
  *  own): shown larger than a screenshot or an image the agent only read */
-export const makesPictures = (name: string) => isPictureCall(name) || /^(run )?(image_generation|generate_image)\b/i.test(name);
+export const makesPictures = (name: string, text = "") => isPictureCall(name, text) || /^(run )?(image_generation|generate_image)\b/i.test(name);
+
+/** a call that gave up waiting (the question is still open, or the picture
+ *  still being made): the agent calls again (image_gen.rs) */
+export const stillWaiting = (output: string | null | undefined) => /The picture is still being made\.|The person hasn't answered yet whether the picture/.test(output ?? "");
 
 /** the account a finished call's answer names (image_gen.rs `content`) */
 export function madeWith(output: string | null | undefined): string | null {

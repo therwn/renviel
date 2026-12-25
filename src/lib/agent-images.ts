@@ -16,11 +16,11 @@ export function isAgentImage(path: string): boolean {
   return /[\\/]\.renviel[\\/]attachments[\\/]agent-images[\\/][^\\/]+[\\/][0-9a-f]{64}\.(png|jpg|gif|webp)$/i.test(path);
 }
 
-function collect(rows: Iterable<{ name: string; images?: ToolImage[] }>): ShownImage[] {
+function collect(rows: Iterable<{ name: string; text: string; images?: ToolImage[] }>): ShownImage[] {
   const out: ShownImage[] = [];
   const seen = new Set<string>();
-  for (const { name, images } of rows) {
-    const made = makesPictures(name);
+  for (const { name, text, images } of rows) {
+    const made = makesPictures(name, text);
     for (const img of images ?? []) {
       if (out.length >= MAX_TURN_IMAGES) return out;
       if (!isAgentImage(img.path) || seen.has(img.path)) continue;
@@ -35,16 +35,16 @@ function collect(rows: Iterable<{ name: string; images?: ToolImage[] }>): ShownI
  *  the request, in order, each copy once. */
 export function turnImages(msgs: ChatMsg[], idx: number): ShownImage[] {
   const start = turnStart(msgs, idx);
-  const rows: { name: string; images?: ToolImage[] }[] = [];
+  const rows: { name: string; text: string; images?: ToolImage[] }[] = [];
   for (let i = start; i <= idx && i < msgs.length; i++) {
-    if (msgs[i].role === "tool") rows.push({ name: msgs[i].kind, images: msgs[i].tool?.images });
+    if (msgs[i].role === "tool") rows.push({ name: msgs[i].kind, text: msgs[i].text, images: msgs[i].tool?.images });
   }
   return collect(rows);
 }
 
 /** The running turn's pictures so far (its live tool entries). */
 export function liveImages(list: StreamEvent[]): ShownImage[] {
-  return collect(list.flatMap((e) => (e.type === "tool" ? [{ name: e.name, images: e.images }] : [])));
+  return collect(list.flatMap((e) => (e.type === "tool" ? [{ name: e.name, text: e.detail, images: e.images }] : [])));
 }
 
 /** A picture's size on screen: its own size, made smaller (never larger) to

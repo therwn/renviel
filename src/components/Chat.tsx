@@ -248,7 +248,7 @@ import { SessionBranch } from "./SessionBranch";
 import { GoalBar, GoalChip, GoalMenuItem, useGoalCtl } from "./GoalLoopUi";
 import { ContextRing } from "./ContextRing";
 import { ImageAskCard, MakerMenu } from "./ImageAskCard";
-import { firstMaker, isPictureCall, madeWith, rememberMaker, type ImageMaker } from "@/lib/image-gen";
+import { firstMaker, isPictureCall, madeWith, rememberMaker, stillWaiting, type ImageMaker } from "@/lib/image-gen";
 import { TopBar } from "./TopBar";
 import { createPortal } from "react-dom";
 import { useSwitchFade } from "@/lib/use-switch-fade";
@@ -1139,9 +1139,9 @@ function toolLabel(
 ) {
   const first = detail.split("\n")[0] ?? "";
   if (running) t = runningT(t);
-  if (isPictureCall(name)) {
+  if (isPictureCall(name, detail)) {
     const by = madeWith(row.output);
-    return running ? t("chat.imageGen.making") : by ? t("chat.imageGen.madeWith", { name: showInvisible(by) }) : row.ok === false ? t("chat.imageGen.notMade") : t("chat.imageGen.made");
+    return running ? t("chat.imageGen.making") : by ? t("chat.imageGen.madeWith", { name: showInvisible(by) }) : stillWaiting(row.output) ? t("chat.imageGen.waited") : row.ok === false ? t("chat.imageGen.notMade") : t("chat.imageGen.made");
   }
   switch (name) {
     case "command":
@@ -1406,7 +1406,7 @@ function StageGroup({
         </div>
       )}
       {/* a picture being made shows its canvas even while the steps are folded */}
-      {!open && live && last.role !== "reasoning" && isPictureCall(last.kind) && <ImageGenCard detail={last.text} />}
+      {!open && live && last.role !== "reasoning" && isPictureCall(last.kind, last.text) && <ImageGenCard detail={last.text} />}
     </div>
     {visuals.map(({ key, m }) => (
       <div key={`v${key}`} className="w-full min-w-0">
@@ -1453,7 +1453,7 @@ function ToolStage({
   // a picture being made: its canvas instead of a row (the pictures land on
   // the row once it is done)
   // (while the person is still asked, the row says that instead)
-  if (running && isPictureCall(name))
+  if (running && isPictureCall(name, detail))
     return <ImageGenCard detail={detail} asking={<StageRow icon={toolIcon("image")} label={t("chat.imageGen.asking")} live>{detail}</StageRow>} />;
   // code the agent is writing (file contents, an edit, a patch) reads like
   // an editor pane — open while it's happening, a click away afterwards;
@@ -2887,20 +2887,22 @@ export default function Chat(props: Props) {
     requestAnimationFrame(() => composerRef.current?.querySelector("textarea")?.focus());
   };
 
-  const submit = (opts?: { invert?: boolean; andNew?: boolean; picture?: boolean }) => {
-    if (picture && editingIdx == null && !opts?.picture) {
-      // nothing described yet
-      if (!draft.trim()) return;
-      const sid = session.id;
-      void api.imageGenAllow(sid, picture.id).then(() => {
-        if (sessionIdRef.current !== sid) return;
-        rememberMaker(picture.id);
-        setPicture(null);
-        submit({ ...opts, picture: true });
-      }, toastError);
-      return;
-    }
-    const own = opts?.picture
+  /** the message that asks for the picture goes out now (`next`: it waits in
+   *  the queue): only then is the yes given. Whether there was one to give */
+  const givePictureYes = (next: boolean): boolean => {
+    if (!picture || editingIdx != null) return false;
+    rememberMaker(picture.id);
+    setPicture(null);
+    // refused (the account's limit, signed out since): the agent's call asks
+    void api.imageGenAllow(session.id, picture.id, next).catch(toastError);
+    return true;
+  };
+
+  const submit = (opts?: { invert?: boolean; andNew?: boolean }) => {
+    const asksPicture = !!picture && editingIdx == null;
+    // nothing described yet
+    if (asksPicture && !draft.trim()) return;
+    const own = asksPicture
       ? t("chat.imageGen.request", { text: draft.trim() })
       : draft.trim() || (attachments.length ? t("chat.seeAttached") : "");
     // a quote alone asks nothing: words of the person's go with it
@@ -2942,7 +2944,9 @@ export default function Chat(props: Props) {
         steerable: !!props.onSteerText,
         hasAttachments: attachments.length > 0,
       });
-      if (action === "steer" && props.onSteerText) props.onSteerText(text);
+      const steers = action === "steer" && !!props.onSteerText;
+      givePictureYes(!steers);
+      if (steers) props.onSteerText?.(text);
       else props.onQueue(text, attachments);
       setDraft("");
       setAttachments([]);
@@ -3002,7 +3006,7 @@ export default function Chat(props: Props) {
   };
 
   /** there is a message in the box (a quote nobody wrote about isn't one) */
-  const canSend = !!draft.trim() || attachments.length > 0 || hasNote(quotes);
+  const canSend = !!draft.trim() || (!(picture && editingIdx == null) && (attachments.length > 0 || hasNote(quotes)));
 
   // ---- the stash (lib/stash.ts): a draft set aside, restorable anywhere
   const canStash = editingIdx == null && (!!draft.trim() || attachments.length > 0 || quotes.length > 0);
@@ -3035,6 +3039,7 @@ export default function Chat(props: Props) {
     skipScrollRef.current = false;
     const sid = session.id;
     const plain = editingIdx == null;
+    const pictureYes = givePictureYes(false);
     const res = props.onSend(text, atts, editingIdx ?? undefined);
     // refused before anything was stored (the CLI or a key missing, billing
     // off…): the message comes back, unless something was typed since. An
@@ -3042,6 +3047,7 @@ export default function Chat(props: Props) {
     if (plain && res)
       void res.then((ok) => {
         if (ok) return;
+        if (pictureYes) void api.imageGenAllow(sid, null, false).catch(() => {});
         const refused = { text, attachments: atts };
         const placeholder = t("chat.seeAttached");
         const st = stashRef.current;
@@ -3186,6 +3192,7 @@ export default function Chat(props: Props) {
       // queue (a session window has none: the draft stays for the person to send)
       props.onSend("/compact", []);
       if (props.onQueue) {
+        givePictureYes(true);
         props.onQueue(o.text, o.attachments);
         setDraft("");
         setAttachments([]);

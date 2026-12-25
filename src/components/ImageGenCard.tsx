@@ -11,14 +11,10 @@ import { ProviderLogo } from "./ProviderLogo";
 /** the session the rows belong to */
 export const PictureSession = createContext<string | null>(null);
 
-/** the tool's shape (`square` | `landscape` | `portrait`) */
+/** the tool's shape, from the call's text (some CLIs put the tool's name
+ *  before the arguments) */
 export function imageGenSize(detail: string): "square" | "landscape" | "portrait" {
-  try {
-    const v = JSON.parse(detail) as { size?: unknown };
-    return v.size === "landscape" || v.size === "portrait" ? v.size : "square";
-  } catch {
-    return "square";
-  }
+  return (/"size"\s*:\s*"(landscape|portrait)"/.exec(detail)?.[1] as "landscape" | "portrait" | undefined) ?? "square";
 }
 
 const SHAPE = { square: "1 / 1", landscape: "3 / 2", portrait: "2 / 3" } as const;

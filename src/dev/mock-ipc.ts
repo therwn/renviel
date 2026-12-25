@@ -1319,7 +1319,7 @@ async function fakeTurn(sid: string, prompt: string, quick = false) {
   // (ImageGenCard) and gives back a picture. The + menu's own request
   // (`image_gen_allow`) isn't asked about
   if (/make a picture|görsel (yap|oluştur)/i.test(prompt)) {
-    const what = /tool: ([\s\S]+)$/.exec(prompt)?.[1] ?? "A bar chart of this week's temperatures, warm colours, clean labels" + (/long/.test(prompt) ? ", drawn as a quiet editorial illustration with generous margins, hand-set numerals, a thin baseline and one accent colour, in the manner of a printed almanac page from the nineteen sixties, no logo and no signature anywhere" : "");
+    const what = /Make a picture: ([^\n]+)/.exec(prompt)?.[1] ?? "A bar chart of this week's temperatures, warm colours, clean labels" + (/long/.test(prompt) ? ", drawn as a quiet editorial illustration with generous margins, hand-set numerals, a thin baseline and one accent colour, in the manner of a printed almanac page from the nineteen sixties, no logo and no signature anywhere" : "");
     await agentEvent(sid, {
       type: "tool_start",
       id: "gen1",

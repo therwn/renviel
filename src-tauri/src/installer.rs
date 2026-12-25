@@ -1403,7 +1403,7 @@ fn is_run_id(s: &str) -> bool {
 /// The names installs give their temps in `~/.renviel/tmp`; nothing else
 /// there (previews, visuals, browser-temp, login scripts) matches.
 fn is_install_temp(name: &str) -> bool {
-    if let Some(id) = name.strip_prefix("npm-cache-").or_else(|| name.strip_prefix("agy-models-")) {
+    if let Some(id) = name.strip_prefix("npm-cache-").or_else(|| name.strip_prefix("agy-models-")).or_else(|| name.strip_prefix("agy-picture-")) {
         return is_run_id(id);
     }
     // `<run>-agy-acp-server.zip`, `<run>-node-<ver>-<os>-<arch>.tar.gz|.zip`
@@ -1706,6 +1706,7 @@ mod tests {
         let left = [
             format!("npm-cache-{run}"),
             format!("agy-models-{run}"),
+            format!("agy-picture-{run}"),
             format!("node-v22.11.0-{run}"),
         ];
         for d in &left {

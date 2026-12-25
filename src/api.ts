@@ -1930,7 +1930,10 @@ export const api = {
   imageGenAnswer: (sessionId: string, approvalId: string, profileId: string) =>
     invoke<void>("image_gen_answer", { sessionId, approvalId, profileId }),
   imageGenAccounts: (sessionId: string) => invoke<ImageMaker[]>("image_gen_accounts", { sessionId }),
-  imageGenAllow: (sessionId: string, profileId: string) => invoke<void>("image_gen_allow", { sessionId, profileId }),
+  /** the person's own request (the + menu): `next` = its message waits in the
+   *  queue; no account = the message didn't go out after all */
+  imageGenAllow: (sessionId: string, profileId: string | null, next: boolean) =>
+    invoke<void>("image_gen_allow", { sessionId, profileId, next }),
   imageGenNow: (sessionId: string) => invoke<ImageGenNow | null>("image_gen_now", { sessionId }),
   imageGenStop: (sessionId: string) => invoke<void>("image_gen_stop", { sessionId }),
   /** an agent acting on a simulator or device (devices.rs) */
