@@ -150,6 +150,11 @@ pub fn method_in(p: Provider, bin: &Path, real: &Path, script: Option<&Path>, pr
             }
         }
     }
+    // Cursor's own copy, run directly because `cursor-agent` leads to Grok
+    // (`engine::resolve_binary`): `update` there is the switch's own logic
+    if p == Provider::Cursor && home.is_some_and(|h| bin.starts_with(h.join(".local/share/cursor-agent/versions"))) {
+        return Method::None;
+    }
     if let Some(m) = brew_of(real) {
         return m;
     }

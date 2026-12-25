@@ -47,7 +47,13 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   GEMINI_HOME; the sign-in also waits for the agent's `authenticate` answer); cursor file store (`profile_env` sets
   `AGENT_CLI_CREDENTIAL_STORE=file` — official, cursor CLI changelog
   2026-06 — on turns AND logins; without it the token goes to one shared
-  macOS Keychain entry): `.cursor/auth.json` on macOS, `%APPDATA%\Cursor\
+  macOS Keychain entry, and since the account's own home has no keychain,
+  macOS asks to reset it: "A keychain cannot be found to store
+  “cursor-user.”" (2026-12-25). An older build that doesn't know the switch
+  is therefore no Cursor CLI to Renviel on macOS, and neither is a
+  `cursor-agent` that is really Grok 2's `agent-host`
+  (`engine::runs_cursor_accounts`): both read as not installed, and Install
+  brings the current one): `.cursor/auth.json` on macOS, `%APPDATA%\Cursor\
   auth.json` on Windows = `<profile>/Cursor/auth.json` (every home var
   points at the profile dir), email in `$XDG_CONFIG_HOME/cursor/
   cli-config.json` = `<profile>/cursor/…`; copilot: the token is in the OS

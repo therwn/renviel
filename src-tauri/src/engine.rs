@@ -14,6 +14,11 @@ pub fn http() -> ureq::Agent {
 }
 
 pub fn which(bin: &str) -> Option<PathBuf> {
+    which_that(bin, &|_| true)
+}
+
+/// [`which`], passing over the copies `ok` refuses
+fn which_that(bin: &str, ok: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     let home = dirs::home_dir();
     // Vendor installers first, npm/Homebrew globals after: an old npm copy
@@ -28,12 +33,19 @@ pub fn which(bin: &str) -> Option<PathBuf> {
             candidates.push(h.join(format!(".local/bin/{bin}.cmd")));
             // grok (x.ai/cli/install.ps1)
             candidates.push(h.join(format!(".grok/bin/{bin}.exe")));
+            // grok 2 before anything selected it: only its own name is there
+            if bin == "grok" {
+                candidates.push(h.join(".grok/bin/agent-host.exe"));
+            }
             // amp (ampcode.com/install.ps1 → %USERPROFILE%\.amp\bin)
             candidates.push(h.join(format!(".amp/bin/{bin}.exe")));
         }
         if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
             // cursor (cursor.com/install?win32=true) — see base_command
-            candidates.push(local.join("cursor-agent").join(format!("{bin}.cmd")));
+            // (not its `grok.cmd`: Cursor's own switch to Grok writes one there)
+            if bin == "cursor-agent" {
+                candidates.push(local.join("cursor-agent").join("cursor-agent.cmd"));
+            }
             // kiro (per-user MSI from cli.kiro.dev/install.ps1)
             candidates.push(local.join("Kiro-Cli").join(format!("{bin}.exe")));
         }
@@ -66,7 +78,7 @@ pub fn which(bin: &str) -> Option<PathBuf> {
         }
     }
     for p in candidates {
-        if p.exists() {
+        if p.exists() && ok(&p) {
             return Some(p);
         }
     }
@@ -76,7 +88,7 @@ pub fn which(bin: &str) -> Option<PathBuf> {
     // spawned. Only runnable extensions — npm's extensionless sh shim isn't.
     #[cfg(target_os = "windows")]
     {
-        search_path(bin, &child_path(), &[".exe", ".cmd", ".bat", ".com"])
+        search_path(bin, &child_path(), &[".exe", ".cmd", ".bat", ".com"]).filter(|p| ok(p))
     }
     // macOS: the same walk in Rust: `/usr/bin/which`
     // was a process per miss, and a missing CLI (glab) is looked up at every
@@ -84,19 +96,19 @@ pub fn which(bin: &str) -> Option<PathBuf> {
     // we started with.
     #[cfg(not(target_os = "windows"))]
     {
-        search_path_unix(bin, &child_path())
+        search_path_unix(bin, &child_path(), ok)
     }
 }
 
 /// `which` in Rust: the first `<dir>/<bin>` in PATH order that is an
 /// executable file (a link is followed, like `which` does).
 #[cfg(not(target_os = "windows"))]
-fn search_path_unix(bin: &str, path: &std::ffi::OsStr) -> Option<PathBuf> {
+fn search_path_unix(bin: &str, path: &std::ffi::OsStr, ok: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     std::env::split_paths(path)
         .filter(|d| !d.as_os_str().is_empty())
         .map(|d| d.join(bin))
-        .find(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
+        .find(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0) && ok(p))
 }
 
 /// First `<dir>/<bin><ext>` that is a file, in PATH order and then `exts`
@@ -234,10 +246,75 @@ fn app_cli_bin(name: &str) -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.exists())
 }
 
+/// Whether what answers to the name `cursor-agent` can run a Cursor account.
+///
+/// * Not Grok: grok 2's installer links a free `cursor-agent` name to its own
+///   `agent-host`, and Cursor's CLI can be switched to Grok; every Cursor
+///   account then ran Grok (2026-12-25).
+/// * On macOS, not a build from before `AGENT_CLI_CREDENTIAL_STORE`
+///   (2026-06): it puts the sign-in in the keychain whatever it is told, and an
+///   account's own home has none, so macOS asked to reset the keychain
+///   ("A keychain cannot be found to store “cursor-user.”").
+///
+/// A refused copy counts as not installed, and the Install button brings the
+/// current one.
+fn runs_cursor_accounts(bin: &Path) -> bool {
+    !is_grok_host(bin) && !(cfg!(target_os = "macos") && keychain_only_cursor(bin))
+}
+
+/// Whether `bin` is really grok 2 (`agent-host`) under another name
+fn is_grok_host(bin: &Path) -> bool {
+    let real = std::fs::canonicalize(bin).unwrap_or_else(|_| bin.to_path_buf());
+    let name = real.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    if name.starts_with("agent-host") || name.starts_with("grok") {
+        return true;
+    }
+    // Windows: a shim that starts agent-host.exe, unless Cursor's own versions
+    // are beside it (`cursor_windows_entry` runs those, not the shim)
+    is_batch_file(&real)
+        && real.parent().is_none_or(|d| cursor_windows_entry(d).is_none())
+        && std::fs::read_to_string(&real).is_ok_and(|t| t.to_ascii_lowercase().contains("agent-host"))
+}
+
+/// Whether the Cursor CLI at `bin` doesn't know `AGENT_CLI_CREDENTIAL_STORE`,
+/// read from the program itself (`index.js` beside it), once per build. A
+/// package laid out another way is taken as it is.
+fn keychain_only_cursor(bin: &Path) -> bool {
+    static SEEN: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, bool)>>> = std::sync::Mutex::new(None);
+    let real = std::fs::canonicalize(bin).unwrap_or_else(|_| bin.to_path_buf());
+    let Some(index) = real.parent().map(|d| d.join("index.js")).filter(|p| p.is_file()) else { return false };
+    let at = std::fs::metadata(&index).and_then(|m| m.modified()).ok();
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let seen = seen.get_or_insert_with(Default::default);
+    if let Some((when, old)) = seen.get(&index) {
+        if *when == at {
+            return *old;
+        }
+    }
+    let Ok(code) = std::fs::read(&index) else { return false };
+    let old = !String::from_utf8_lossy(&code).contains("AGENT_CLI_CREDENTIAL_STORE");
+    seen.insert(index, (at, old));
+    old
+}
+
+/// The newest Cursor CLI its own installer left in `home`, for when the
+/// `cursor-agent` name leads to Grok
+#[cfg(not(target_os = "windows"))]
+fn newest_cursor_version(home: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(home.join(".local/share/cursor-agent/versions"))
+        .ok()?
+        .flatten()
+        .filter_map(|e| Some((cursor_version_key(&e.file_name().to_string_lossy())?, e.path().join("cursor-agent"))))
+        .filter(|(_, bin)| bin.is_file() && runs_cursor_accounts(bin))
+        .max_by_key(|(key, _)| *key)
+        .map(|(_, bin)| bin)
+}
+
 pub fn resolve_binary(provider: Provider, settings: &Settings) -> Option<PathBuf> {
+    let ok = |b: &Path| provider != Provider::Cursor || runs_cursor_accounts(b);
     if let Some(p) = settings.bin(provider) {
         let pb = PathBuf::from(p);
-        if pb.exists() {
+        if pb.exists() && ok(&pb) {
             return Some(pb);
         }
     }
@@ -254,9 +331,22 @@ pub fn resolve_binary(provider: Provider, settings: &Settings) -> Option<PathBuf
             provider
                 .binary_candidates()
                 .iter()
-                .find_map(|name| which(name))
+                .find_map(|name| which_that(name, &ok))
         })
+        .or_else(|| cursor_behind_grok(provider))
         .or_else(|| vscode_ext_binary(provider))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn cursor_behind_grok(provider: Provider) -> Option<PathBuf> {
+    // only when the name is there and is Grok: a removed link stays removed
+    (provider == Provider::Cursor && which("cursor-agent").is_some_and(|b| is_grok_host(&b))).then(|| newest_cursor_version(&dirs::home_dir()?))?
+}
+
+/// (there the shim's own folder holds the versions: `cursor_windows_entry`)
+#[cfg(target_os = "windows")]
+fn cursor_behind_grok(_: Provider) -> Option<PathBuf> {
+    None
 }
 
 pub fn detect_tools(settings: &Settings) -> ToolPaths {
@@ -437,7 +527,9 @@ fn resolve_std_command(bin: &Path) -> std::process::Command {
         let is_batch = is_batch_file(bin);
         if is_batch {
             let dir = bin.parent().unwrap_or(Path::new("."));
-            if let Some((node, index)) = cursor_windows_entry(dir) {
+            // by name: Cursor's switch to Grok puts a `grok.cmd` in that folder too
+            let cursor = bin.file_stem().and_then(|s| s.to_str()).is_some_and(|s| s.eq_ignore_ascii_case("cursor-agent") || s.eq_ignore_ascii_case("agent"));
+            if let Some((node, index)) = cursor_windows_entry(dir).filter(|_| cursor) {
                 let mut c = Command::new(node);
                 c.arg(index);
                 // what the .cmd/.ps1 pair would set
@@ -5752,14 +5844,14 @@ mod tests {
         std::fs::create_dir_all(&link).unwrap();
         let _ = std::os::unix::fs::symlink(c.join("tool"), link.join("tool"));
         let path = std::env::join_paths([&a, &b, &c]).unwrap();
-        assert_eq!(super::search_path_unix("tool", &path), Some(c.join("tool")));
+        assert_eq!(super::search_path_unix("tool", &path, &|_| true), Some(c.join("tool")));
         let path = std::env::join_paths([&link, &c]).unwrap();
-        assert_eq!(super::search_path_unix("tool", &path), Some(link.join("tool")));
-        assert_eq!(super::search_path_unix("nope", &path), None);
+        assert_eq!(super::search_path_unix("tool", &path, &|_| true), Some(link.join("tool")));
+        assert_eq!(super::search_path_unix("nope", &path, &|_| true), None);
         // the same answer as /usr/bin/which for a real tool
         let real = std::process::Command::new(["/usr/bin/", "which"].concat()).arg("git").output().unwrap();
         let want = String::from_utf8_lossy(&real.stdout).trim().to_string();
-        assert_eq!(super::search_path_unix("git", &std::env::var_os("PATH").unwrap()).map(|p| p.display().to_string()), Some(want));
+        assert_eq!(super::search_path_unix("git", &std::env::var_os("PATH").unwrap(), &|_| true).map(|p| p.display().to_string()), Some(want));
         let src = include_str!("engine.rs");
         assert!(!src.contains(concat!("Command::new(\"/usr/bin/", "which\")")));
         let _ = std::fs::remove_dir_all(&root);
@@ -8446,6 +8538,52 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
         // neither window: no live quota at all, so the stored snapshot stays
         let none = json!({"primary": null, "secondary": null});
         assert!(codex_usage_windows(&codex_rate_limits_to_usage(&none)).is_empty());
+    }
+
+    /// `cursor-agent` is run for a Cursor account only when it is Cursor's own
+    /// CLI, and one that keeps the sign-in in the account's folder
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_cursor_agent_that_is_grok_or_keychain_only_is_not_used() {
+        let root = std::env::temp_dir().join(format!("rv-cursor-bin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let versions = root.join(".local/share/cursor-agent/versions");
+        let cli = |v: &str, code: &str| {
+            let d = versions.join(v);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("index.js"), code).unwrap();
+            std::fs::write(d.join("cursor-agent"), "#!/bin/sh\n").unwrap();
+            d.join("cursor-agent")
+        };
+        let now = cli("2026.12.23-045d656", "x;const c=\"AGENT_CLI_CREDENTIAL_STORE\";y");
+        let mid = cli("2026.07.01-0000000", "const c=\"AGENT_CLI_CREDENTIAL_STORE\"");
+        let old = cli("2026.05.09-0afadcc", "keychain only");
+        let downloads = root.join(".grok/downloads");
+        std::fs::create_dir_all(&downloads).unwrap();
+        std::fs::create_dir_all(root.join(".local/bin")).unwrap();
+        let host = downloads.join("agent-host-2.0.25-macos-aarch64");
+        std::fs::write(&host, "").unwrap();
+        let link = root.join(".local/bin/cursor-agent");
+        for (target, grok, used) in [(&now, false, true), (&mid, false, true), (&old, false, false), (&host, true, false)] {
+            let _ = std::fs::remove_file(&link);
+            std::os::unix::fs::symlink(target, &link).unwrap();
+            assert_eq!((is_grok_host(&link), runs_cursor_accounts(&link)), (grok, used), "{target:?}");
+        }
+        // a copy laid out another way is taken as it is
+        let other = root.join("cursor-agent");
+        std::fs::write(&other, "").unwrap();
+        assert!(runs_cursor_accounts(&other));
+        // behind the Grok link: the newest that will do, and never updated by it
+        assert_eq!(newest_cursor_version(&root), Some(now.clone()));
+        assert_eq!(crate::cli_updates::method_in(Provider::Cursor, &now, &now, None, Path::new("/p"), Some(&root)), crate::cli_updates::Method::None);
+        std::fs::remove_dir_all(now.parent().unwrap()).unwrap();
+        std::fs::remove_dir_all(mid.parent().unwrap()).unwrap();
+        assert_eq!(newest_cursor_version(&root), None);
+        // an updated build at the same path is read again
+        std::fs::write(old.with_file_name("index.js"), "AGENT_CLI_CREDENTIAL_STORE").unwrap();
+        std::fs::File::options().write(true).open(old.with_file_name("index.js")).unwrap().set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5)).unwrap();
+        assert!(runs_cursor_accounts(&old));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
