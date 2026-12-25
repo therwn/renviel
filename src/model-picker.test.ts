@@ -78,7 +78,11 @@ describe("the short menu's keyboard", () => {
   it("never lets a hover take the search away while it is in use", () => {
     expect(pickerSrc).toContain("q || document.activeElement === searchRef.current) return;");
     // anywhere in the side menu, a heading and a note included, not only a row
-    expect(more).toContain('ref={moreRef} onMouseDown={(e) => !(e.target as Element).matches("input, [role=listbox]") && e.preventDefault()}');
+    expect(more).toContain("ref={moreRef} onMouseDown={onMorePress}");
+    // the list's scrollbar drags, then gives the keyboard back; no Tab stop
+    expect(pickerSrc).toContain('if (el.matches("[role=listbox]")) soon(() => searchRef.current?.focus({ preventScroll: true }));');
+    expect(pickerSrc).toContain('else if (!el.matches("input")) e.preventDefault();');
+    expect(more).toContain('role="listbox" tabIndex={-1}');
   });
 });
 

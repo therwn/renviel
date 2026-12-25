@@ -21,7 +21,7 @@ import { api, confirmDialog, OpenTarget, Session } from "../api";
 import { useT } from "../i18n";
 import { sessionTitle } from "@/lib/session-title";
 import { cn } from "@/lib/utils";
-import { baseName, inTerminal, isMod, modKey } from "@/lib/platform";
+import { baseName, inTerminal, isLetterKey, isMod, modKey } from "@/lib/platform";
 import { useBindingLabel } from "@/lib/binding-hints";
 import { openIn, useOpenTargets } from "@/lib/open-in";
 import { isDirty, isMoved } from "@/lib/editor";
@@ -178,7 +178,7 @@ export default function EditorView({
   // ⌘P quick open (⌘S / ⌘F / ⌘D… belong to the editor itself)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isMod(e) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "p" && !inTerminal(e)) {
+      if (isMod(e) && !e.altKey && !e.shiftKey && isLetterKey(e, "p") && !inTerminal(e)) {
         e.preventDefault();
         setQuickOpen(true);
       }

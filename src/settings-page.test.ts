@@ -39,7 +39,7 @@ describe("Settings as a page", () => {
     // the chat stays mounted under it; Settings is no dialog, so this is its own test
     const onKey = chatSrc.slice(chatSrc.indexOf("const onKey = (e: KeyboardEvent) => {"), chatSrc.indexOf('window.addEventListener("keydown", onKey);'));
     expect(onKey).toContain("if (pageOver()) return;");
-    expect(onKey.indexOf("if (pageOver()) return;")).toBeLessThan(onKey.indexOf('e.key.toLowerCase() === "f"'));
+    expect(onKey.indexOf("if (pageOver()) return;")).toBeLessThan(onKey.indexOf('isLetterKey(e, "f")'));
     const doc = (hit: boolean) => ({ querySelector: (q: string) => (hit && q === "[data-page-over]" ? {} : null) }) as unknown as Document;
     expect(pageOver(doc(true))).toBe(true);
     expect(pageOver(doc(false))).toBe(false);

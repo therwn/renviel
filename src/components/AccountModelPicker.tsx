@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Check, ChevronLeft, ChevronRight, Plus, RotateCcw, Search, Star, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { api, type ModelInfo, type Profile, type Provider, type Settings } from "../api";
@@ -7,7 +7,7 @@ import { accountLine, accountName } from "@/lib/account-name";
 import { defaultModelFor, effortLabel, effortModel, effortOptionsFor, favoriteModels, isFavorite, isThinkingOff, modelInUse, modelName, shownEffort, shownModel, unlistedModel, watchModelLists, type Configured } from "@/lib/models";
 import { cliUpdateRefusal } from "@/lib/cli-updates";
 import { useInstallsRunning } from "@/lib/installs";
-import { IS_MAC, isMod, modKey } from "@/lib/platform";
+import { IS_MAC, isLetterKey, isMod, modKey } from "@/lib/platform";
 import { tightestWindow } from "@/lib/quota-warn";
 import { windowLeft } from "./usage-ui";
 import { accountTitle, isFixedVersion, moreModels, pickPlan, pickerGroups, pickerOrder, quickModels, type MoreRow } from "@/lib/account-model-picker";
@@ -383,7 +383,7 @@ export function AccountModelPicker({
     } else if ((e.key === "Home" || e.key === "End") && !query) {
       e.preventDefault();
       highlight(e.key === "Home" ? 0 : last);
-    } else if (isMod(e) && e.key.toLowerCase() === "d") {
+    } else if (isMod(e) && isLetterKey(e, "d")) {
       // ⌘D / Ctrl+D: star the highlighted model (the browsers' bookmark key)
       e.preventDefault();
       const r = rows[at];
@@ -392,6 +392,13 @@ export function AccountModelPicker({
       e.preventDefault();
       if (rows[at]) choose(rows[at]);
     }
+  };
+  // a press on the list's scrollbar keeps its own action (the drag), then the
+  // keyboard goes back to the search: Chromium moves it off on such a press
+  const onMorePress = (e: MouseEvent) => {
+    const el = e.target as Element;
+    if (el.matches("[role=listbox]")) soon(() => searchRef.current?.focus({ preventScroll: true }));
+    else if (!el.matches("input")) e.preventDefault();
   };
   /** the two menus of rows: ↑ ↓ Home End move, ← → open and leave a side menu,
    *  1 to 4 pick a model, letters go into the open search */
@@ -419,7 +426,7 @@ export function AccountModelPicker({
         e.preventDefault();
         openSub(el.dataset.sub as "effort" | "more", true);
       }
-    } else if (isMod(e) && e.key.toLowerCase() === "d" && el.dataset.slug) {
+    } else if (isMod(e) && isLetterKey(e, "d") && el.dataset.slug) {
       e.preventDefault();
       onToggleFavorite?.(provider, el.dataset.slug);
     } else if (kind === "main" && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1) {
@@ -617,8 +624,7 @@ export function AccountModelPicker({
   const busyNote = <div className="px-2.5 pt-1.5 text-caption leading-snug text-warn">{t("chat.picker.busy")}</div>;
   const moreCard = (
     // a press on a row, a heading or a note leaves the keyboard in the search
-    // (the search itself and the list's scrollbar keep their own press)
-    <div key="more" ref={moreRef} onMouseDown={(e) => !(e.target as Element).matches("input, [role=listbox]") && e.preventDefault()} role="dialog" aria-label={t("chat.picker.moreModels")} data-card="more" data-testid="picker-more" style={{ minHeight: q ? heldHeight : undefined }} className={cn(sideClass, "flex w-[19rem] flex-col")}>
+    <div key="more" ref={moreRef} onMouseDown={onMorePress} role="dialog" aria-label={t("chat.picker.moreModels")} data-card="more" data-testid="picker-more" style={{ minHeight: q ? heldHeight : undefined }} className={cn(sideClass, "flex w-[19rem] flex-col")}>
       {backRow(t("chat.picker.moreModels"))}
       <label className="mb-1 flex h-8 shrink-0 items-center gap-2 rounded-lg bg-secondary px-2.5 text-muted-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/60">
         <Search className="size-3.5 shrink-0" aria-hidden />
@@ -636,7 +642,8 @@ export function AccountModelPicker({
           className="min-w-0 flex-1 bg-transparent text-label text-foreground outline-none placeholder:text-muted-foreground"
         />
       </label>
-      <div id="amp-model-list" role="listbox" aria-label={t("chat.model.heading")} className="min-h-0 max-h-[17.5rem] flex-1 overflow-y-auto">
+      {/* no Tab stop of its own (Chromium makes a scrolling box one) */}
+      <div id="amp-model-list" role="listbox" tabIndex={-1} aria-label={t("chat.model.heading")} className="min-h-0 max-h-[17.5rem] flex-1 overflow-y-auto">
         {more.groups.map((g) => {
           const own = g.account.id === currentId;
           const left = leftOf(g.account);

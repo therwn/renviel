@@ -301,6 +301,17 @@ describe("on macOS a shortcut is ⌘, never Ctrl", () => {
     expect(isMod({ metaKey: false, ctrlKey: true }, false)).toBe(true);
   });
 
+  it("isLetterKey: the letter typed, or its key on a layout without Latin letters", async () => {
+    const { isLetterKey } = await import("./lib/platform");
+    expect(isLetterKey({ key: "D", code: "KeyD" }, "d")).toBe(true);
+    expect(isLetterKey({ key: "d", code: "KeyH" }, "d")).toBe(true); // Dvorak
+    expect(isLetterKey({ key: "в", code: "KeyD" }, "d")).toBe(true); // Russian
+    expect(isLetterKey({ key: "ü", code: "KeyD" }, "d")).toBe(false); // a Latin letter is itself
+    expect(isLetterKey({ key: "e", code: "KeyD" }, "d")).toBe(false);
+    expect(isLetterKey({ key: ".", code: "KeyD" }, "d")).toBe(false);
+    expect(isLetterKey({ key: "Process", code: "KeyD" }, "d")).toBe(false);
+  });
+
   it("no keyboard handler takes metaKey || ctrlKey any more (clicks may)", () => {
     const files = import.meta.glob(["./**/*.tsx", "./**/*.ts", "!./**/*.test.ts", "!./dev/**"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     for (const [path, src] of Object.entries(files)) {

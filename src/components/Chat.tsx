@@ -99,7 +99,7 @@ import { viewOpenness, transcriptView, type ViewOpenness } from "@/lib/transcrip
 import { toggleFavorite } from "@/lib/models";
 import { isStaleContext } from "@/lib/context-window";
 import type { PendingSwitch } from "@/lib/handoff";
-import { baseName, inTerminal, IS_MAC, isMod, modKey } from "@/lib/platform";
+import { baseName, inTerminal, IS_MAC, isLetterKey, isMod, modKey } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { sessionTitle } from "@/lib/session-title";
 import { enterKey } from "@/lib/ime";
@@ -3453,19 +3453,19 @@ export default function Chat(props: Props) {
       if (!ownsWindowInput(chatRootRef.current, splitRef.current)) return;
       // Settings drawn over this chat: its keys aren't for a chat out of sight
       if (pageOver()) return;
-      if (isMod(e) && e.key.toLowerCase() === "f" && !inTerminal(e) && !dialogOpen()) {
+      if (isMod(e) && isLetterKey(e, "f") && !inTerminal(e) && !dialogOpen()) {
         e.preventDefault();
         setSearchFor(sessionIdRef.current);
         requestAnimationFrame(() => searchInputRef.current?.select());
       }
       // ⌘⇧M / Ctrl+Shift+M: the account and model picker
-      if (isMod(e) && e.shiftKey && e.key.toLowerCase() === "m" && !inTerminal(e) && !dialogOpen()) {
+      if (isMod(e) && e.shiftKey && isLetterKey(e, "m") && !inTerminal(e) && !dialogOpen()) {
         e.preventDefault();
         setPickerSignal((n) => n + 1);
       }
       // ⌘L / Ctrl+L: the part of an answer that is selected goes above the
       // message box as a quote (Quotes.tsx); nothing selected, nothing taken
-      if (isMod(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "l" && !inTerminal(e) && !dialogOpen() && quoteSelected()) e.preventDefault();
+      if (isMod(e) && !e.shiftKey && !e.altKey && isLetterKey(e, "l") && !inTerminal(e) && !dialogOpen() && quoteSelected()) e.preventDefault();
       // ⌘; / Ctrl+;: the side question panel of this session (lib/side-chat.ts),
       // about the part of an answer that is selected, if one is
       if (isMod(e) && e.key === ";" && !inTerminal(e) && !dialogOpen()) {
@@ -4979,7 +4979,7 @@ export default function Chat(props: Props) {
                 }
               }
               // ⌘⇧S / Ctrl+Shift+S: stash the draft (⌘S belongs to the editor)
-              if (isMod(e) && e.shiftKey && e.key.toLowerCase() === "s") {
+              if (isMod(e) && e.shiftKey && isLetterKey(e, "s")) {
                 e.preventDefault();
                 stashNow();
                 return;

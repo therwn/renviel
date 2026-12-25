@@ -75,6 +75,10 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   account dialog (`onAddAccount` from Chat and the start view → App's
   `signIn`). ⌘D stars the row in focus; the star shows on hover and keyboard
   focus (always on a starred row in More models). Esc steps back: the question, the search, the side menu, then closes.
+  A press on the list's scrollbar keeps the drag and gives the keyboard back to
+  the search (`onMorePress`: Chromium moves the focus off on such a press), and
+  the list is no Tab stop. ⌘D and ⌘⇧M read the key by its place on a layout
+  without Latin letters (`isLetterKey`), as the app's shortcuts do.
   `model-picker.test.ts`, `account-model-picker.test.ts`.
   **It holds still while it is used** (owner, 2026-12-22): the menu hangs from
   a virtual anchor at the chip's right edge (`align="end"`; the chip is
@@ -106,7 +110,10 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   option. **What runs = what is shown**: `engine::model_for_profile` falls
   back to `catalog::listed_default` (the `cli_default` row of the account's
   saved list for the installed build) and `applied_effort_for` checks levels
-  against that model. Only a CLI-marked row is sent: an unmarked first row
+  against that model, as this account lists it (`remember_account_efforts`,
+  `known_account_efforts`: the same id can take other levels on another plan,
+  and More models lists several accounts of one provider in a row; an account
+  never listed takes the provider's last list). Only a CLI-marked row is sent: an unmarked first row
   (OpenCode, Copilot) is shown but the CLI picks, because sending it could
   choose another provider's or a free, data-training model. `runModel` is
   what the context ring's stale rule compares against. Marks: Claude

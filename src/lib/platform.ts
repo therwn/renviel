@@ -14,6 +14,14 @@ export function isMod(e: Pick<KeyboardEvent, "metaKey" | "ctrlKey">, mac: boolea
   return mac ? e.metaKey && !e.ctrlKey : e.ctrlKey || e.metaKey;
 }
 
+/** The key of a letter shortcut: the letter it types, and on a layout without
+ *  Latin letters (Russian, Greek…, where Ctrl+D types "в" on Windows) the key
+ *  in that letter's place, as lib/keybindings.ts reads its own. */
+export function isLetterKey(e: Pick<KeyboardEvent, "key" | "code">, letter: string): boolean {
+  if (e.key.toLowerCase() === letter) return true;
+  return e.key.length === 1 && /\p{L}/u.test(e.key) && !/\p{Script=Latin}/u.test(e.key) && e.code === `Key${letter.toUpperCase()}`;
+}
+
 /** Visible label for a Cmd/Ctrl shortcut: "⌘K" on macOS, "Ctrl+K" on Windows —
  *  the label matches what `isMod` accepts. */
 export function modKey(key: string, mac: boolean = IS_MAC): string {

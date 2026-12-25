@@ -180,7 +180,7 @@ describe("the wiring", () => {
   });
   it("⌘L is the chat's: no other shortcut can take it", () => {
     expect([...RESERVED]).toContain("Mod+L");
-    expect(chatSrc).toContain('e.key.toLowerCase() === "l"');
+    expect(chatSrc).toContain('isLetterKey(e, "l")');
   });
   it("a stored draft of another shape is left out", () => {
     expect(cleanQuotes(null)).toEqual([]);
