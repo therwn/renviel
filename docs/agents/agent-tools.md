@@ -149,8 +149,13 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   by it, and one that begins during it has those calls refused in its default
   mode. Grok rewrites `config.toml` without comments (`grok mcp add`, its own
   screen saving a model), and Renviel's markers go with them:
-  `engine::mark_grok_blocks` finds Renviel's tables again by what they say and
-  puts them back between markers, else no hold could take a rule out. A
+  Renviel therefore remembers what it last wrote into each config
+  (`~/.renviel/grok-config.json`: a hash per server table and the approval
+  list), and `engine::mark_grok_blocks` puts exactly that back between
+  markers, else no hold could take a rule out and a server removed in Settings
+  would stay. Never by likeness: the person may have the same table or list
+  themselves. Grok also puts a table it adds before the file's last comment,
+  so inside Renviel's last block: it is never copied with the block. A
   trusted project's own deny rule can still switch Renviel's tools
   off; **Pi**
   `<home>/mcp.json` `{url, headers.Authorization: "Bearer
@@ -662,8 +667,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   Chat after the recap card): under the latest turn when the setting and the
   agent tools are on, the tools reach the account's turn (`reach`: Chat's
   `toolsReach`, the same test as "Show as a visual": `agentToolsReach`, and
-  not a Grok project whose `.grok/config.toml` names a `renviel` server,
-  `grok_project_holds_tools`; it was Claude or Codex only until
+  not a Grok project that names a server like `renviel` in any file Grok
+  reads, `grok_project_holds_tools`; it was Claude or Codex only until
   2026-12-07, after the tools reached every CLI), no turn runs, the turn
   ended well (`readTurn`: `ok`) and changed files (a checkpoint says so; not
   undone), and its request wasn't the card's own prompt (either language).

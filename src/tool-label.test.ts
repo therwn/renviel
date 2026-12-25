@@ -180,5 +180,8 @@ describe("the device tools in words", () => {
     expect(row("/w/src/**/*.txt")).toBe(row("/w/src"));
     expect(row("/w/src")).toContain("src");
     expect(row("*.txt")).toBe(row("."));
+    expect(row("/w/app/[id]")).toContain("[id]");
+    expect(row("/w/app/[id]/edit")).toContain("edit");
+    expect(row("/w/app/[id]/**/*.ts")).toBe(row("/w/app/[id]"));
   });
 });

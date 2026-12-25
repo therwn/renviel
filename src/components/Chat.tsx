@@ -3266,8 +3266,8 @@ export default function Chat(props: Props) {
     }
   };
   // Renviel's tools reach this account's turn in this mode
-  // (`agentToolsReach`). A Grok project whose own `.grok/config.toml` names a
-  // `renviel` server gets none of them (renviel_tools::attach_for): asked
+  // (`agentToolsReach`). A Grok project that names a server like
+  // `renviel` in a file Grok reads gets none of them (renviel_tools::attach_for): asked
   // again whenever no turn runs
   const [grokHeld, setGrokHeld] = useState<string | null>(null);
   useEffect(() => {
@@ -3688,8 +3688,8 @@ export default function Chat(props: Props) {
   // asked for an interactive chart, the agent wrote text, and nobody would know
   // to ask for show_visual): only where the tool is offered — Renviel's tools
   // on and reaching this account's turn in this mode (`agentToolsReach`) — and
-  // out in the open when the request asked for one. A Grok project whose own
-  // `.grok/config.toml` names a `renviel` server gets none of them
+  // out in the open when the request asked for one. A Grok project that
+  // names a server like `renviel` in a file Grok reads gets none of them
   // (`toolsReach`, above the commands)
   const visualOffer = useMemo((): false | "action" | "suggest" => {
     if (running || lastAgentIdx < 0 || props.agentTools === false) return false;
