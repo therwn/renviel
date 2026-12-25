@@ -8023,6 +8023,8 @@ async fn run_attempt(
     // Grok turned a step down that needs the person's approval
     let mut grok_refused = false;
     let grok_yolo = provider == Provider::Grok && cmd.as_std().get_args().any(|a| a == "--yolo");
+    let mut opencode_refused = engine::OpencodeRefusal::default();
+    let opencode_reads = cmd.as_std().get_args().collect::<Vec<_>>().windows(2).any(|w| w[0] == "--agent" && w[1] == "plan");
     // latest main-thread context fill (claude-shaped streams)
     let mut fill: Option<u64> = None;
     let mut produced_output = false;
@@ -8206,6 +8208,9 @@ async fn run_attempt(
                         *seen = (*seen).max(n);
                     }
                     _ => {}
+                }
+                if provider == Provider::OpenCode {
+                    opencode_refused.see(&ev);
                 }
                 match ev {
                     StreamEvent::Usage { id, input, output, cached, turn } => {
@@ -8678,6 +8683,12 @@ async fn run_attempt(
         }
         saw_error = true;
         last_error = Some((msg, false));
+    }
+    // OpenCode ends such a turn as if all went well: say why nothing followed
+    if let Some(message) = opencode_refused.message(opencode_reads).filter(|_| !saw_error && !cancelled) {
+        saw_error = true;
+        last_error = Some((message.clone(), false));
+        emit_event(app, session_id, StreamEvent::Error { message });
     }
     if let Some(st) = status {
         if !st.success() && !saw_error && !turn_cancelled(running, session_id) && !rpc_failed {

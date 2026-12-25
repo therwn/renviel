@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { t } from "./i18n";
+import engine from "../src-tauri/src/engine.rs?raw";
 import grokStream from "../src-tauri/src/grok_stream.rs?raw";
 import { turnErrorPage, turnErrorText } from "./lib/turn-error";
 
@@ -42,6 +43,21 @@ describe("a turn's error", () => {
     expect(tr).toContain("hook");
     expect(tr).not.toContain("YOLO");
     expect(turnErrorText(said, (k, v) => t("en", k, v))).toBe(said);
+  });
+
+  it("at a step OpenCode can't ask about names the mode and the step", () => {
+    // engine.rs OpencodeRefusal::message
+    const lead = /format!\("(OpenCode stopped at a step[^{]+)\{what\}\\n\{step\}"\)/.exec(engine)?.[1] ?? "";
+    const whats = /let what = if read_only \{ "([^"]+)" \} else \{ "([^"]+)" \}/.exec(engine);
+    expect(lead).not.toBe("");
+    for (const lang of ["en", "tr"] as const) {
+      const say = (what?: string) => turnErrorText(`${lead}${what}\n$ touch /tmp/x`, (k, v) => t(lang, k, v)).split("\n");
+      const auto = t(lang, "provider.perm.autoApprove");
+      expect(say(whats?.[2])[0]).toContain(auto);
+      expect(say(whats?.[2])[1]).toBe("$ touch /tmp/x");
+      expect(say(whats?.[1])[0]).not.toContain(auto);
+      expect(say(whats?.[1])[0]).toContain(t(lang, "provider.perm.plan"));
+    }
   });
 
   it("from a CLI stays as it was printed", () => {

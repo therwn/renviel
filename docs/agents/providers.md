@@ -180,6 +180,18 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   must stop the whole tree from both places that do it (`child.kill()` alone
   ended the npm shim first and the CLI under it went on), and a CLI may take
   over a minute to say its first word (`START`).
+- **OpenCode can't ask** (measured offline on 1.19.6, 2026-12-25): without
+  `--auto`, `opencode run` answers its own permission question with no and ends
+  the turn there, exit code 0 and not a word from the model (a file outside the
+  folder, a `.env`, an "ask" rule of the person's). The call comes as a
+  `tool_use` with `status: "error"`; `engine::opencode_tool_call` makes a failed
+  row of every such call, and `engine::OpencodeRefusal` has the runner end the
+  turn with an error naming the step and Auto-approve (in Plan mode only that it
+  reads). `src/lib/turn-error.ts` words it in the UI's language. An ordinary
+  tool error, a step a rule forbids, or an answer after the refusal gets no such
+  error. Copilot has no such gap (1.0.129): "Allow tools" approves files outside
+  the folder, commands and web addresses too, and after a denied call the model
+  goes on.
 - **OpenCode on a ChatGPT sign-in** (found with a real account, 2026-12-24,
   1.19.6): with no model chosen it picks `openai/…-flex` itself, which a
   ChatGPT plan refuses ("Unsupported service_tier: flex"), so the first

@@ -3830,7 +3830,7 @@ fn parse_value(provider: Provider, v: &Value) -> Vec<StreamEvent> {
                 });
             }
             let own = match provider {
-                Provider::OpenCode => opencode_own_tool(v),
+                Provider::OpenCode => opencode_tool_call(v),
                 Provider::Copilot => copilot_tool_call(v),
                 _ => None,
             };
@@ -3853,23 +3853,75 @@ fn mcp_row_name(server: &str, tool: &str) -> String {
     format!("mcp__{}__{}", mcp_tool_name(server), tool)
 }
 
-/// OpenCode's call of one of Renviel's own tools (`renviel_<tool>`, its
-/// `<server>_<tool>` naming): the row with its id and the tool's answer, which
-/// the chat reads a visual from. `tool_use` comes once, when the call is over
-/// (opencode 1.18.31). None for anything else (the generic row).
-fn opencode_own_tool(v: &Value) -> Option<Vec<StreamEvent>> {
+/// The step an OpenCode turn ended at because nobody could approve it: `run`
+/// has no way to ask, answers its own question with no and stops there, without
+/// a word from the model and with exit code 0 (1.19.6, 2026-12-25). A step a
+/// rule forbids says "The user has specified a rule…" instead, and the model
+/// goes on.
+#[derive(Default)]
+pub struct OpencodeRefusal {
+    /// the failed call's row, between its two events
+    call: Option<(String, String)>,
+    step: Option<String>,
+}
+
+impl OpencodeRefusal {
+    /// every event of the turn, in order
+    pub fn see(&mut self, ev: &StreamEvent) {
+        match ev {
+            StreamEvent::ToolStart { id, name, detail, .. } => {
+                // the row holds the call's whole input: the line says the one part that matters
+                let input: Value = serde_json::from_str(detail).unwrap_or_default();
+                let what = ["command", "filePath", "path", "url", "pattern", "query"].iter().find_map(|k| input.get(k)?.as_str());
+                let line = match one_line(what.unwrap_or_default(), 240) {
+                    what if what.is_empty() => name.clone(),
+                    what if name == "bash" => format!("$ {what}"),
+                    what => format!("{name} · {what}"),
+                };
+                self.call = Some((id.clone(), line));
+            }
+            StreamEvent::ToolEnd { id, ok: false, output: Some(o), .. }
+                if self.step.is_none() && o.starts_with("The user rejected permission to use this specific tool call") =>
+            {
+                self.step = self.call.take().filter(|(call, _)| call == id).map(|(_, line)| line);
+            }
+            // it went on after all (its `continue_loop_on_deny`)
+            StreamEvent::Text { .. } => self.step = None,
+            _ => {}
+        }
+    }
+
+    /// What the chat says when the turn is over, the step on a line of its own;
+    /// `src/lib/turn-error.ts` shows it in the UI's language.
+    pub fn message(self, read_only: bool) -> Option<String> {
+        let what = if read_only { "Plan mode only reads." } else { "Choose Auto-approve as its mode to allow such steps." };
+        self.step.map(|step| format!("OpenCode stopped at a step that needs approval. It can't ask in Renviel. {what}\n{step}"))
+    }
+}
+
+/// OpenCode's calls that need more than the generic row: one of Renviel's own
+/// tools (`renviel_<tool>`, its `<server>_<tool>` naming), whose answer the
+/// chat reads a visual from, and any call that failed, with what it said.
+/// `tool_use` comes once, when the call is over (opencode 1.18.31). None for
+/// anything else.
+fn opencode_tool_call(v: &Value) -> Option<Vec<StreamEvent>> {
     if v.get("type").and_then(|t| t.as_str()) != Some("tool_use") {
         return None;
     }
     let part = v.get("part")?;
-    let tool = part.get("tool")?.as_str()?.strip_prefix(&format!("{}_", crate::renviel_tools::SERVER))?;
-    let id = part.get("callID").and_then(|i| i.as_str()).filter(|i| !i.is_empty())?;
     let state = part.get("state")?;
     let status = state.get("status").and_then(|s| s.as_str()).unwrap_or("");
+    let tool = part.get("tool")?.as_str()?;
+    let name = match tool.strip_prefix(&format!("{}_", crate::renviel_tools::SERVER)) {
+        Some(own) => mcp_row_name(crate::renviel_tools::SERVER, own),
+        None if status == "error" => tool.to_string(),
+        None => return None,
+    };
+    let id = part.get("callID").and_then(|i| i.as_str()).filter(|i| !i.is_empty())?;
     let input = state.get("input").cloned().unwrap_or(Value::Null);
     let mut out = vec![StreamEvent::ToolStart {
         id: id.into(),
-        name: mcp_row_name(crate::renviel_tools::SERVER, tool),
+        name,
         detail: tool_detail(&input),
         body: tool_code_body(&input),
     }];
@@ -10039,6 +10091,43 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
         }
     }
 
+    /// (each line as OpenCode 1.19.6 printed it)
+    #[test]
+    fn a_step_opencode_could_not_ask_about_ends_the_turn_with_a_reason() {
+        let call = |state: &str| format!(r#"{{"type":"tool_use","sessionID":"ses_1","part":{{"type":"tool","tool":"bash","callID":"call_1","state":{state}}}}}"#);
+        let refused = call(r#"{"status":"error","input":{"command":"touch /tmp/x","description":"run it"},"error":"The user rejected permission to use this specific tool call."}"#);
+        let missing = call(r#"{"status":"error","input":{"command":"x"},"error":"File not found: /tmp/none.txt"}"#);
+        let forbidden = call(r#"{"status":"error","input":{"command":"x"},"error":"The user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules []"}"#);
+        let fine = call(r#"{"status":"completed","input":{"command":"cat a"},"output":"The user rejected permission to use this specific tool call."}"#);
+        let said = r#"{"type":"text","sessionID":"ses_1","part":{"type":"text","text":"done"}}"#;
+        let end = r#"{"type":"step_finish","sessionID":"ses_1","part":{"type":"step-finish","reason":"tool-calls"}}"#;
+        let message = |lines: &[&str], read_only: bool| {
+            let mut r = OpencodeRefusal::default();
+            lines.iter().flat_map(|l| ev(Provider::OpenCode, l)).for_each(|e| r.see(&e));
+            r.message(read_only)
+        };
+        // the row is a failed one, with what the CLI said
+        assert!(ev(Provider::OpenCode, &refused).iter().any(|e| matches!(e, StreamEvent::ToolStart { name, detail, .. } if name == "bash" && detail.contains("touch /tmp/x"))));
+        for line in [&refused, &missing, &forbidden] {
+            assert!(ev(Provider::OpenCode, line).iter().any(|e| matches!(e, StreamEvent::ToolEnd { ok: false, output: Some(_), .. })), "{line}");
+        }
+        // one that worked keeps its plain row
+        assert!(ev(Provider::OpenCode, &fine).iter().any(|e| matches!(e, StreamEvent::Tool { name, .. } if name == "bash")));
+
+        let m = message(&[&refused, end], false).unwrap();
+        assert!(m.contains("Auto-approve") && m.ends_with("\n$ touch /tmp/x"), "{m}");
+        let read = r#"{"type":"tool_use","sessionID":"ses_1","part":{"type":"tool","tool":"read","callID":"call_2","state":{"status":"error","input":{"filePath":"/etc/hosts"},"error":"The user rejected permission to use this specific tool call."}}}"#;
+        assert!(message(&[read, end], false).unwrap().ends_with("\nread · /etc/hosts"));
+        // the first of several
+        assert!(message(&[&refused, read, end], false).unwrap().ends_with("\n$ touch /tmp/x"));
+        let m = message(&[said, &refused, end], true).unwrap();
+        assert!(m.contains("Plan mode") && !m.contains("Auto-approve"), "{m}");
+        // it went on, an ordinary error, a rule of the person's, a step that worked
+        for lines in [vec![refused.as_str(), end, said], vec![&missing, end], vec![&forbidden, end], vec![&fine, end]] {
+            assert_eq!(message(&lines, false), None, "{lines:?}");
+        }
+    }
+
     /// OpenCode on the REAL binary, with a fake model and no account (checked
     /// 2026-10-01 on opencode 1.18.31):
     ///   python3 src-tauri/scripts/fake-chat.py 18901 /tmp/fake-chat.log &
@@ -10102,6 +10191,14 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
             // the next turn resumes the same session
             let again = run("default", "again RUN:[echo more]", Some(&id));
             assert!(again.iter().any(|e| matches!(e, StreamEvent::SessionStarted { cli_session_id } if *cli_session_id == id)), "{name}: resumed: {again:?}");
+            // Ask: a step outside the folder is refused, and the turn says why
+            let outside = root.join("OUTSIDE.txt");
+            let ask = run("default", &format!("go RUN:[touch {}]", outside.display()), None);
+            let mut refusal = OpencodeRefusal::default();
+            ask.iter().for_each(|e| refusal.see(e));
+            let why = refusal.message(false);
+            println!("{name}: {why:?}");
+            assert!(why.is_some_and(|w| w.contains("OUTSIDE.txt")) && !outside.exists(), "{name}: the refused step is named: {ask:?}");
             // plan: the shell is off, so the same request cannot write
             let plan = run("plan", "go RUN:[touch PLAN.txt]", None);
             assert!(plan.iter().any(|e| matches!(e, StreamEvent::Text { .. })), "{name}: a plan run still answers: {plan:?}");
