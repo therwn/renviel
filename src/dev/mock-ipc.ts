@@ -323,7 +323,7 @@ if (new URLSearchParams(location.search).has("usage")) {
     profiles.push({ id, provider, label, home_dir: `/tmp/${id}`, account_hint: hint, auth_kind: "oauth", plan_type: null, quota: null, credits_balance: null, created_at: 0 } as (typeof profiles)[number]);
   extra("p6", "cursor", "Cursor", "me@cursor.dev");
   extra("p7", "opencode", "Zen", "opencode");
-  extra("p8", "grok", "Grok", "me@x.dev");
+  extra("p8", "grok", "SpaceXSI", "me@x.dev");
   extra("p9", "copilot", "Copilot", "octocat");
   extra("p10", "antigravity", "Google", "Google account");
   demoLimits.p6 = { plan: "pro", live: false, quota: [{ window_minutes: 43200, used_percent: 54, resets_at: limitsAt(12 * 1440) }] };

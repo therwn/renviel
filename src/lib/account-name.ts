@@ -48,11 +48,12 @@ const HINT_NAMES: Record<string, string> = {
 
 /** the label Renviel gave the account itself, not one the person typed:
  *  the provider's group ("Anthropic", "Anthropic 2", `autoProfileLabel`) or,
- *  from older builds, its name ("Claude") */
+ *  from older builds, its name ("Claude") or a name the provider had then
+ *  ("xAI") */
 export function isAutoLabel(p: Pick<Named, "provider" | "label">): boolean {
   const spec = PROVIDERS.find((x) => x.id === p.provider);
   if (!spec) return false;
-  return [spec.group, spec.name].some(
+  return [spec.group, spec.name, ...(spec.formerly ?? [])].some(
     (base) => !!base && (p.label === base || (p.label.startsWith(`${base} `) && /^\d+$/.test(p.label.slice(base.length + 1))))
   );
 }

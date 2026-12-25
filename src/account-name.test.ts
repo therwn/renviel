@@ -35,6 +35,9 @@ describe("an account's name", () => {
   it("knows the labels Renviel gives by itself", () => {
     expect(isAutoLabel({ provider: "claude", label: autoProfileLabel("claude", []) })).toBe(true);
     expect(isAutoLabel({ provider: "claude", label: autoProfileLabel("claude", [{ provider: "claude" }]) })).toBe(true);
+    // the name and the company Grok Build had until 2026-11-30
+    for (const label of ["xAI", "xAI 2", "Grok", "SpaceXSI", "Grok Build"]) expect(isAutoLabel({ provider: "grok", label }), label).toBe(true);
+    expect(isAutoLabel({ provider: "codex", label: "xAI" })).toBe(false);
     // an older build named accounts after the provider
     expect(isAutoLabel({ provider: "grok", label: "Grok" })).toBe(true);
     expect(isAutoLabel({ provider: "codex", label: "Codex 3" })).toBe(true);

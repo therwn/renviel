@@ -37,6 +37,9 @@ export interface ProviderSpec {
   bin: string;
   /** sidebar group heading (company/org) */
   group: string;
+  /** names and groups it had before: accounts named after them by an older
+   *  build still count as auto-named (`isAutoLabel`) */
+  formerly?: string[];
   /** permission modes the CLI supports headless; empty = no perm chip */
   perm: PermOption[];
   /** applied when settings has no entry — mirrors backend default_perm() */
@@ -440,8 +443,9 @@ export const PROVIDERS: ProviderSpec[] = [
   {
     id: "grok",
     bin: "grok",
-    name: "Grok",
-    group: "xAI",
+    name: "Grok Build",
+    group: "SpaceXSI",
+    formerly: ["xAI", "Grok"],
     defaultPerm: "default",
     effort: true,
     effortFallback: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],

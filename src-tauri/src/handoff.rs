@@ -34,7 +34,7 @@ pub fn provider_name(p: Provider) -> &'static str {
         Provider::OpenCode => "OpenCode",
         Provider::Copilot => "Copilot",
         Provider::Cursor => "Cursor",
-        Provider::Grok => "Grok",
+        Provider::Grok => "Grok Build",
         Provider::Pi => "Pi",
         Provider::Antigravity => "Antigravity",
     }

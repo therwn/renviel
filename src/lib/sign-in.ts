@@ -14,7 +14,7 @@ export const TILES: { provider: Provider; name: string; desc: I18nKey }[] = [
   { provider: "copilot", name: "GitHub Copilot", desc: "signIn.tile.copilot" },
   { provider: "antigravity", name: "Google", desc: "signIn.tile.antigravity" },
   { provider: "cursor", name: "Cursor", desc: "signIn.tile.cursor" },
-  { provider: "grok", name: "Grok", desc: "signIn.tile.grok" },
+  { provider: "grok", name: "Grok Build", desc: "signIn.tile.grok" },
   { provider: "opencode", name: "OpenCode", desc: "signIn.tile.host" },
   { provider: "pi", name: "Pi", desc: "signIn.tile.host" },
 ];
@@ -27,7 +27,7 @@ export const PAGE_OF: Record<Provider, string> = {
   copilot: "GitHub",
   antigravity: "Google",
   cursor: "Cursor",
-  grok: "xAI",
+  grok: "SpaceXSI",
   opencode: "OpenCode",
   pi: "Pi",
 };
@@ -90,7 +90,7 @@ const WEB_DESC: Record<string, I18nKey> = {
   xai: "signIn.svc.grok",
 };
 /** whose page a service's sign-in is on, where the name doesn't say it */
-const WEB_PAGES: Record<string, string> = { "github-copilot": "GitHub", xai: "xAI" };
+const WEB_PAGES: Record<string, string> = { "github-copilot": "GitHub", xai: "SpaceXSI" };
 export const pageOf = (id: string, name: string) => WEB_PAGES[id] ?? name;
 /** the services that give a short code first (service_login.rs) */
 const WITH_CODE: Record<string, string[]> = { opencode: ["github-copilot", "xai"], pi: ["github-copilot", "xai", "kimi-coding", "meta"] };

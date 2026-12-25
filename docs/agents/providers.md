@@ -117,6 +117,15 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   never turns a signed-out account with chats into an endpoint's. A sign-in
   that ends well makes the pickers read the account's models again
   (`lib/models.ts forgetModels`).
+- **Grok's names** (checked 2026-12-25 on docs.grok.com, the sign-in page and
+  the maker's announcement of 2026-11-30): the CLI is Grok Build (command
+  `grok`), the company SpaceXSI, once xAI. The old names stay in
+  `ProviderSpec.formerly`, so accounts an older build called "xAI" still
+  count as auto-named. The Cursor app took the name Grok Build too, but its
+  own CLI is still installed as "Cursor CLI", so that account stays "Cursor":
+  two entries with one name couldn't be told apart. "xAI" stays where OpenCode
+  and Pi list the service under that name. The maker's merged CLI is grok 2.x,
+  behind `grok update --channel unified`.
 - **OpenCode and Pi without a terminal** (`service_login.rs`): they hold other
   services' accounts, so a searchable list comes first (`service_login_list`),
   web sign-ins above, API keys below. OpenCode = its own `opencode serve` on
