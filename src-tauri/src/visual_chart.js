@@ -127,6 +127,15 @@ var offY=function(h,svg){return svg.getBoundingClientRect().top-h.getBoundingCli
 var mounted=[];
 var mount=function(t,o,fn){
   var h=host(t);h.classList.add("rv-chart");var last=-1,opts=o||{},queued=false,first=true;
+  // a height the page gave the box itself (inline, or by a rule: the empty box
+  // measured, not one its grid or flex row stretched) is the drawing's; the box
+  // then grows with it (a legend, a headline), or its lower part would be cut
+  // off. Kept on the box, for a second chart drawn in it
+  if(h.style&&h._own===undefined){
+    var own=/^(\d+(?:\.\d+)?)px$/.exec(h.style.height||""),px=own?+own[1]:0;
+    if(!own){var as=h.style.alignSelf;h.textContent="";h.style.alignSelf="start";var cs=getComputedStyle(h);px=h.clientHeight-(parseFloat(cs.paddingTop)||0)-(parseFloat(cs.paddingBottom)||0);h.style.alignSelf=as}
+    h._own=own||px>60?Math.min(480,Math.max(120,px)):0;if(h._own)h.style.height="auto"}
+  if(h._own&&!opts.height)opts=Object.assign({},opts,{height:h._own});
   var draw=function(mode){queued=false;var w=Math.max(120,Math.floor(h.clientWidth||600));if(w===last&&!mode)return;last=w;
     // new data: what is on screen now is where each part starts from
     var prev=mode==="upd"&&!still()?h.querySelector(":scope>svg"):null,old=prev?snap(prev):null;opts._prev=old;clearTimeout(h._lt);h.textContent="";

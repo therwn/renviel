@@ -332,9 +332,11 @@ export function OverviewPanel({
   const perm = spec?.perm.find((o) => o.id === permId);
   const permLabel = perm ? ((perm as { labelKey?: Parameters<typeof t>[0] }).labelKey ? t((perm as { labelKey: Parameters<typeof t>[0] }).labelKey) : perm.label) : null;
 
-  const used = session.context_used ?? 0;
+  // a CLI may give the window and not how full it is (Grok Build after a turn
+  // of several requests): that isn't 0 %
+  const used = session.context_used || null;
   const window = session.context_window ?? 0;
-  const pct = window > 0 ? Math.min(100, Math.round((used / window) * 100)) : null;
+  const pct = window > 0 && used !== null ? Math.min(100, Math.round((used / window) * 100)) : null;
 
   const nodes: Record<(typeof BLOCK_IDS)[number], ReactNode> = {
     env: (
@@ -440,7 +442,11 @@ export function OverviewPanel({
         }
       >
         <div className="px-1.5 py-1 text-label text-muted-foreground">
-          {pct != null ? t("ov.contextUsed", { used: fmtTokens(used), window: fmtTokens(window) }) : t("ov.contextNone")}
+          {pct != null && used !== null
+            ? t("ov.contextUsed", { used: fmtTokens(used), window: fmtTokens(window) })
+            : window > 0
+              ? t("ov.contextWindow", { window: fmtTokens(window) })
+              : t("ov.contextNone")}
         </div>
       </Block>
     ),

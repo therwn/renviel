@@ -1501,7 +1501,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   `visual_chart.js` (hand-written, no network) is loaded with every visual:
   `rv.bar / line / area / scatter / pie / heatmap / sparkline`, `rv.fmt`
   (num, pct, dur, bytes in the UI language), `rv.scale`, `rv.color` (ten
-  series `--rv-s1..10`), tooltips (`.rv-tip`), legends (`.rv-legend`), width
+  series `--rv-s1..10`), tooltips (`.rv-tip`), legends (`.rv-legend`), a
+  height the box has of its own (inline or by a rule, `h._own`) taken as the
+  drawing's (a lower box cut the chart off, 2026-12-25), width
   redraws on the next frame (a redraw inside the ResizeObserver callback threw
   "ResizeObserver loop"; BOOT also ignores that message now, and since
   2026-12-09 every `ResizeObserver` in the page calls back on the next frame
