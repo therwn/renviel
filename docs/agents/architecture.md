@@ -92,6 +92,13 @@ Moved verbatim from `AGENTS.md` (Architecture) on 2026-11-26; the index is in `A
   compares the table with the installed CLI), an unknown id low / medium / high
   (a level the model doesn't list fails the turn). Grok 2's `default` is its
   Auto: alone it means the list couldn't be read, and is no list.
+  Names and levels then come from the CLI's own copy of the account's list
+  (`catalog::grok_details`, 2026-12-25: `$GROK_HOME/agent-host/models_cache.json`
+  in 2.x, `models_cache.json` in 1.x; undocumented, another shape changes
+  nothing), because they depend on the plan: a free account's 2.0.25 lists only
+  Grok 4.7, with one level, and ignores `--effort`, so it gets no slider. 2.x
+  lists other makers' models on plans that include them; not checked with such
+  an account, nor its `[fast=true]` ids (a typed id is sent as it is).
   **No effort that does nothing** (2026-10-21, probed against the fake APIs):
   Claude Code 2.1.289 lists Haiku with no levels, and its `--effort` leaves
   Haiku's request byte-for-byte the same (a fixed thinking budget), so the

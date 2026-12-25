@@ -3041,6 +3041,8 @@ export function installDevMocks() {
               { ...row("gpt-6-sol", "GPT-6 Sol", cx, "Previous frontier model", "medium"), context_window: 272000 },
             ];
           }
+          // a free account's list (catalog.rs `grok_details`): one model, no levels
+          if (a.provider === "grok") return [{ ...row("grok-4.7", "Grok 4.7", []), cli_default: true }];
           if (a.provider !== "claude") return [];
           const lv = ["low", "medium", "high", "xhigh", "max"];
           return [

@@ -192,11 +192,14 @@ export function effortLabel(level: string | null | undefined, t: (key: I18nKey) 
 
 /** The model that answered, as people say it, from its id alone (a turn keeps
  *  the id; the account's list may have changed since): "claude-opus-5-6" →
- *  "Opus 5.6", "gpt-6.3-astra" → "GPT-6.3-Astra". Another vendor's id stays. */
+ *  "Opus 5.6", "gpt-6.3-astra" → "GPT-6.3-Astra", "grok-4.7" → "Grok 4.7".
+ *  Another vendor's id stays. */
 export function modelName(id: string): string {
   const claude = /^claude-([a-z]+)-(\d+)(?:[-.](\d{1,2}))?(?:-\d{6,})?(?:\[[^\]]*\])?$/i.exec(id.trim());
   if (claude) return `${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}${claude[3] ? `.${claude[3]}` : ""}`;
   if (/^gpt-[\w.-]+$/i.test(id)) return id.replace(/^gpt/i, "GPT").replace(/-([a-z])/g, (_, c: string) => `-${c.toUpperCase()}`);
+  const grok = /^grok-(\d+(?:\.\d+)*)$/i.exec(id.trim());
+  if (grok) return `Grok ${grok[1]}`;
   return id;
 }
 

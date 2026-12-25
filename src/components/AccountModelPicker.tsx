@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowRightLeft, Check, ChevronLeft, ChevronRight, Plus, RotateCcw, Search, Star, Zap } from "lucide-react";
-import type { ModelInfo, Profile, Provider, Settings } from "../api";
+import { toast } from "sonner";
+import { api, type ModelInfo, type Profile, type Provider, type Settings } from "../api";
 import { providerName, providerSpec } from "../providers";
 import { accountLine, accountName } from "@/lib/account-name";
 import { defaultModelFor, effortLabel, effortModel, effortOptionsFor, favoriteModels, isFavorite, isThinkingOff, middleEffortIndex, modelInUse, modelName, shownEffort, shownModel, typedModelId, unlistedModel, watchModels, type Configured } from "@/lib/models";
+import { cliUpdateRefusal } from "@/lib/cli-updates";
+import { useInstallsRunning } from "@/lib/installs";
 import { isMod, modKey } from "@/lib/platform";
 import { tightestWindow } from "@/lib/quota-warn";
 import { windowLeft } from "./usage-ui";
-import { pickPlan, pickerGroups, pickerOrder, stepAccount } from "@/lib/account-model-picker";
+import { modelSections, pickPlan, pickerGroups, pickerOrder, stepAccount } from "@/lib/account-model-picker";
 import { windowAside } from "@/lib/context-window";
 import { cn } from "@/lib/utils";
 import { useT } from "../i18n";
@@ -250,12 +253,7 @@ export function AccountModelPicker({
   const recent = useMemo(() => (open ? readRecentModels(bProvider) : []), [open, bProvider]);
   // the starred ones first, then the recent ones that aren't starred
   const favRows = q ? [] : favoriteModels(favorites, bProvider, list);
-  const recentRows = q
-    ? []
-    : recent
-        .map((s) => list?.find((m) => m.slug === s))
-        .filter((m): m is ModelInfo => !!m && !favRows.includes(m))
-        .slice(0, 3);
+  const { recent: recentRows, rest } = q ? { recent: [], rest: filtered } : modelSections(filtered, favRows, recent);
   const asRow = (m: ModelInfo, prefix: string): Row => ({
     key: `${prefix}${m.slug}`,
     slug: m.slug,
@@ -267,7 +265,7 @@ export function AccountModelPicker({
     ...(unlisted && !q ? [{ key: `u:${unlisted}`, slug: unlisted, label: unlisted }] : []),
     ...favRows.map((m) => asRow(m, "f:")),
     ...recentRows.map((m) => asRow(m, "r:")),
-    ...filtered.map((m) => asRow(m, "m:")),
+    ...rest.map((m) => asRow(m, "m:")),
     ...(typedId ? [{ key: `t:${typedId}`, slug: typedId, label: t("chat.model.custom", { id: typedId }) }] : []),
   ];
   const blocked = !isCurrent && running;
@@ -773,6 +771,7 @@ export function AccountModelPicker({
                     })}
                     {typedOnly && !typedId && <Note text={t("chat.model.customHint")} />}
                     {!typedOnly && !rows.length && <Note text={t("chat.model.none")} />}
+                    {bProvider === "grok" && !q && list.length === 1 && <GrokPlanNote />}
                   </>
                 )}
               </div>
@@ -833,6 +832,42 @@ function LimitRing({ left }: { left: number | null }) {
         />
       )}
     </svg>
+  );
+}
+
+/** One model under a Grok Build account looks like a broken list: what it
+ *  offers comes from the account's plan, and only the new version lists other
+ *  makers' models (2.0.5's own notes, "depending on your plan"). An earlier
+ *  copy gets the button Settings → Models has. */
+function GrokPlanNote() {
+  const t = useT();
+  const running = useInstallsRunning().has("grok");
+  const [older, setOlder] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api
+      .cliUpdates()
+      .then((r) => live && setOlder(r.some((c) => c.provider === "grok" && !!c.new_line)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [running]);
+  const name = providerName("grok");
+  const move = () =>
+    void api.updateCli("grok", true).catch((e) => {
+      const why = cliUpdateRefusal(String(e));
+      toast.error(why ? t(why, { name }) : t("cliup.toast.failed", { name }), { description: why ? undefined : String(e).slice(-300) || undefined });
+    });
+  return (
+    <div className="mx-2.5 mt-1.5 text-caption leading-snug text-muted-foreground" data-testid="grok-plan-note">
+      {t(older ? "chat.model.grokOlder" : "chat.model.grokPlan")}
+      {older && (
+        <button type="button" disabled={running} onClick={move} className="mt-2 block h-7 rounded-full border border-border px-3 text-label text-foreground hover:bg-accent disabled:opacity-50">
+          {t(running ? "cliup.updating" : "cliup.newLine")}
+        </button>
+      )}
+    </div>
   );
 }
 

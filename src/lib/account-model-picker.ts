@@ -75,3 +75,19 @@ export function pickPlan(
   if (target.id === currentId) return { switchTo: null, model: slug };
   return { switchTo: target.id, model: runModel(targetDefault, targetModels) === slug ? null : slug };
 }
+
+/** a list shorter than this is seen whole: "Recent" over it would only repeat it */
+export const RECENT_FROM = 6;
+
+/** The model list without a search, each model once: the starred rows are
+ *  drawn first, then the last few used, then the rest in the CLI's order. */
+export function modelSections<M extends { slug: string }>(list: M[], starred: M[], recent: string[]): { recent: M[]; rest: M[] } {
+  const last =
+    list.length < RECENT_FROM
+      ? []
+      : recent
+          .map((s) => list.find((m) => m.slug === s))
+          .filter((m): m is M => !!m && !starred.includes(m))
+          .slice(0, 3);
+  return { recent: last, rest: list.filter((m) => !starred.includes(m) && !last.includes(m)) };
+}

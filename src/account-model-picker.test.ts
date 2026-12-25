@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelInfo, Profile } from "./api";
-import { pickPlan, pickerGroups, pickerOrder, stepAccount } from "./lib/account-model-picker";
+import { modelSections, RECENT_FROM, pickPlan, pickerGroups, pickerOrder, stepAccount } from "./lib/account-model-picker";
 import { modelInUse, runModel, shownEffort, shownModel } from "./lib/models";
 
 const m = (slug: string, extra: Partial<ModelInfo> = {}): ModelInfo => ({
@@ -30,7 +30,7 @@ describe("the model's name on the composer's button", () => {
   it("reads a row that only repeats its id the same way, and an older CLI's long names", () => {
     expect(modelInUse(info("claude-opus-4-8", ""), "claude-opus-4-8")).toBe("Opus 4.8");
     expect(modelInUse(info("claude-opus-5.5", ""), "claude-opus-5.5")).toBe("Opus 5.5");
-    expect(modelInUse(info("grok-4.7", ""), "grok-4.7")).toBe("grok-4.7");
+    expect(modelInUse(info("grok-4.7", ""), "grok-4.7")).toBe("Grok 4.7");
     expect(modelInUse(info("Opus (1M context)", "Opus 5 with 1M context · Most capable"), "opus[1m]")).toBe("Opus 5 (1M context)");
     expect(modelInUse(info("Sonnet 5 (1M context)", "Sonnet 5 with 1M context"), "x")).toBe("Sonnet 5 (1M context)");
   });
@@ -106,6 +106,17 @@ describe("the account and model picker", () => {
     expect(groups[1].accounts.map((a) => a.id)).toEqual(["c2", "c1"]);
     // a signed-out account other than the session's is left out
     expect(pickerOrder(groups).map((a) => a.id)).toEqual(["x1", "c2", "c1", "cur"]);
+  });
+
+  it("shows every model once: starred, recent, then the rest", () => {
+    const list = ["a", "b", "c", "d", "e", "f"].map((x) => ({ slug: x }));
+    const slugs = (r: { slug: string }[]) => r.map((m) => m.slug);
+    const got = modelSections(list, [list[2]], ["c", "gone", "b", "f"]);
+    expect([slugs(got.recent), slugs(got.rest)]).toEqual([["b", "f"], ["a", "d", "e"]]);
+    // a short list is seen whole: no Recent over it
+    const one = modelSections(list.slice(0, 1), [], ["a"]);
+    expect([slugs(one.recent), slugs(one.rest)]).toEqual([[], ["a"]]);
+    expect(modelSections(list.slice(0, RECENT_FROM - 1), [], ["a"]).recent).toEqual([]);
   });
 
   it("walks the accounts with the arrow keys, wrapping", () => {

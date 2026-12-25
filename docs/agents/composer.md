@@ -50,8 +50,11 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   line since 2026-11-27: owner — the rings say what is left); a model's
   context is the one window the CLI runs it with (`windowAside`, never
   "up to …"), and the list keeps 10px under its last row,
-  then the models as before (favourites, recent, a typed id, the unlisted
-  one, ⌘D stars). A model of ANOTHER account is asked first
+  then the models (favourites, recent, the rest, a typed id, the unlisted
+  one, ⌘D stars), each ONCE and Recent only over a list of six or more
+  (`modelSections`, 2026-12-25: a one-model list showed it twice, both ticked);
+  a Grok Build account with one model says that the plan decides, and an
+  earlier copy gets "Switch to the new version" there (`GrokPlanNote`). A model of ANOTHER account is asked first
   (`pending` → `picker-confirm`: "Switch to Claude · X?", the handoff line, the mode
   that provider runs in since modes are per provider and aren't carried over
   (`permModes`, left out for a read-only session), Cancel / Switch; `pick(slug, true)`), never switched by a click or an Enter alone.

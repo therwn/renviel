@@ -383,7 +383,8 @@ fn static_models(provider: Provider, current: Option<String>) -> Vec<ModelInfo> 
     slugs
         .iter()
         .map(|s| {
-            let mut i = info(s, claude_name(provider, s).as_deref(), efforts.clone());
+            let name = if provider == Provider::Grok { grok_name(s) } else { claude_name(provider, s) };
+            let mut i = info(s, name.as_deref(), efforts.clone());
             match provider {
                 // the levels the CLIs' own lists give, so the fallback offers
                 // nothing a model ignores: Claude Code lists Haiku without any
@@ -718,7 +719,71 @@ fn grok_models(profile: Option<&Profile>, settings: &Settings) -> Vec<ModelInfo>
     };
     let mut cmd = listing_command(&bin, Provider::Grok, profile, settings);
     cmd.arg("models");
-    run_listing(cmd).map(|out| parse_grok_models(&out)).unwrap_or_default()
+    let mut models = run_listing(cmd).map(|out| parse_grok_models(&out)).unwrap_or_default();
+    let home = profile.map(profile_home).unwrap_or_else(|| Provider::Grok.default_home());
+    // the list the CLI just fetched for this account, as it keeps it
+    let kept = if engine::is_grok_2(&bin) == Some(true) { home.join("agent-host/models_cache.json") } else { home.join("models_cache.json") };
+    if let Some(v) = std::fs::read_to_string(kept).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
+        grok_details(&mut models, &v);
+    }
+    models
+}
+
+/// The name and the levels of the listed models, from the CLI's own copy of
+/// the account's list (`models_cache.json`; undocumented, so a file of another
+/// shape changes nothing). `grok models` prints ids only, and what a model
+/// takes depends on the account: on a free plan 2.0.25 lists Grok 4.7 with one
+/// level and ignores `--effort` ("Grok 4.7 has no effort levels", 2026-12-25),
+/// while 1.0.116 gives the same account low…xhigh. Rows are never added: which
+/// models there are is what `grok models` prints.
+fn grok_details(models: &mut [ModelInfo], cache: &serde_json::Value) {
+    const LADDER: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+    let text = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
+    let Some(entries) = cache.get("models").and_then(|m| m.as_object()) else { return };
+    for m in models.iter_mut().filter(|m| m.slug != "default") {
+        // 2.x: rows by number, the id in `name`; 1.x: rows by id, all in `info`
+        let two = entries.values().find(|e| text(e, "name").as_deref() == Some(m.slug.as_str()));
+        let one = entries.get(&m.slug).and_then(|e| e.get("info"));
+        let (name, levels, default): (_, Option<Vec<String>>, _) = if let Some(e) = two {
+            let levels = e.get("parameterDefinitions").and_then(|d| d.as_array()).map(|defs| {
+                defs.iter()
+                    .filter(|d| matches!(text(d, "id").as_deref(), Some("reasoning_effort" | "effort")))
+                    .filter_map(|d| d.pointer("/parameterType/enumParameter/values")?.as_array())
+                    .flatten()
+                    .filter_map(|v| text(v, "value"))
+                    .collect()
+            });
+            (text(e, "clientDisplayName"), levels, None)
+        } else if let Some(i) = one {
+            let levels = i.get("reasoning_efforts").and_then(|l| l.as_array());
+            let on = i.get("supports_reasoning_effort").and_then(|b| b.as_bool()) != Some(false);
+            (
+                text(i, "name"),
+                levels.map(|l| l.iter().filter(|_| on).filter_map(|v| text(v, "value")).collect()),
+                text(i, "reasoning_effort"),
+            )
+        } else {
+            continue;
+        };
+        if let Some(n) = name.filter(|n| !n.trim().is_empty()) {
+            m.display_name = n;
+        }
+        if let Some(levels) = levels {
+            m.efforts = LADDER.iter().filter(|l| levels.iter().any(|x| x == *l)).map(|l| l.to_string()).collect();
+            // one level is no choice, and the CLI calls it none
+            if m.efforts.len() < 2 {
+                m.efforts.clear();
+            }
+            let default = default.or_else(|| m.default_effort.take());
+            m.default_effort = default.filter(|d| m.efforts.contains(d));
+        }
+    }
+}
+
+/// "grok-4.7" → "Grok 4.7", until the CLI's own name is read
+fn grok_name(slug: &str) -> Option<String> {
+    let v = slug.strip_prefix("grok-")?;
+    (v.starts_with(|c: char| c.is_ascii_digit()) && v.chars().all(|c| c.is_ascii_digit() || c == '.')).then(|| format!("Grok {v}"))
 }
 
 /// The levels each Grok model takes, as grok 1.0.41's own catalog has them
@@ -770,7 +835,7 @@ fn parse_grok_models(out: &str) -> Vec<ModelInfo> {
             continue;
         }
         let (efforts, default) = grok_efforts(slug);
-        let mut i = info(slug, None, efforts);
+        let mut i = info(slug, grok_name(slug).as_deref(), efforts);
         i.default_effort = default;
         i.cli_default = rest.contains("(default)") && !models.iter().any(|m| m.cli_default);
         models.push(i);
@@ -1688,6 +1753,40 @@ mod tests {
             ("gpt-6", None),
         ] {
             assert_eq!(claude_id_name(id).as_deref(), name, "{id}");
+        }
+    }
+
+    /// The shapes 1.0.116 and 2.0.25 keep for a free account (2026-12-25), and
+    /// 2.x's with several levels.
+    #[test]
+    fn grok_models_take_name_and_levels_from_the_accounts_own_list() {
+        use serde_json::json;
+        let listed = || parse_grok_models("Available models:\n  * grok-4.7 (default)\n");
+        assert_eq!(listed()[0].display_name, "Grok 4.7");
+        let two = |values: &[&str]| {
+            let values: Vec<_> = values.iter().map(|v| json!({"value": v})).collect();
+            json!({"models": {"0000": {"name": "grok-4.7", "clientDisplayName": "Grok 4.7 X", "parameterDefinitions": [
+                {"id": "context", "parameterType": {"enumParameter": {"values": [{"value": "256k"}]}}},
+                {"id": "reasoning_effort", "parameterType": {"enumParameter": {"values": values}}},
+                {"id": "fast", "parameterType": {"booleanParameter": {"values": [{"value": "false"}]}}}]},
+                "0001": {"name": "another-model", "clientDisplayName": "Not printed"}}})
+        };
+        let mut m = listed();
+        grok_details(&mut m, &two(&["medium"]));
+        assert_eq!((m.len(), m[0].display_name.as_str(), m[0].efforts.len(), &m[0].default_effort), (1, "Grok 4.7 X", 0, &None));
+        let mut m = listed();
+        grok_details(&mut m, &two(&["high", "low", "xhigh", "medium"]));
+        assert_eq!(m[0].efforts, ["low", "medium", "high", "xhigh"]);
+        let one = json!({"models": {"grok-4.7": {"info": {"name": "Grok 4.7", "reasoning_effort": "high", "supports_reasoning_effort": true,
+            "reasoning_efforts": [{"value": "xhigh"}, {"value": "high"}, {"value": "medium"}, {"value": "low"}]}}}});
+        let mut m = listed();
+        grok_details(&mut m, &one);
+        assert_eq!((m[0].efforts.len(), m[0].default_effort.as_deref()), (4, Some("high")));
+        // another shape changes nothing
+        for other in [json!({}), json!({"models": []}), json!({"models": {"grok-4.7": 1}}), json!(null)] {
+            let mut m = listed();
+            grok_details(&mut m, &other);
+            assert_eq!(m[0].efforts, ["low", "medium", "high"]);
         }
     }
 
