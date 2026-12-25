@@ -411,6 +411,8 @@ pub struct TurnSpec {
     /// the agent can be given a browser that opens nothing (`browser_ready`);
     /// without one the turn doesn't start
     pub browser: bool,
+    /// the account's home: a picture its tool names is read from there only
+    pub home: PathBuf,
 }
 
 impl TurnSpec {
@@ -1084,6 +1086,12 @@ impl Driver {
                 .iter()
                 .find_map(|k| u.get("rawOutput").and_then(|o| o.get(*k)).and_then(Value::as_i64))
                 ;
+            // a picture the agent made or read: a block of the result, shown on its row
+            if status == "completed" {
+                for source in picture_sources(u, &self.spec.home) {
+                    out.push(StreamEvent::RawImage { tool_id: Some(id.clone()), source, alt: String::new() });
+                }
+            }
             out.push(StreamEvent::ToolEnd { id, ok: status == "completed", output, exit_code, duration_ms: None });
         }
         out
@@ -1688,79 +1696,94 @@ pub fn remove_session_files(home: &Path, session_id: &str, cwd: &Path) {
     }
 }
 
-/// The models the account can use, read live from the agent as the account
-/// (`session/new` in a folder made for it reports the model option; setting
-/// each model reports its thinking levels, as reported for this agent). The
-/// account must be signed in already: no sign-in is ever started here.
-/// Empty when anything fails; at most `budget` in all.
-pub fn list_models(bin: &Path, profile: &Profile, settings: &Settings, budget: Duration) -> Vec<ModelInfo> {
-    let home = profile.home_dir.clone().unwrap_or_else(|| profile.provider.default_home());
-    if !signed_in(&home) || !browser_ready() || prepare(&home).is_err() {
-        return Vec::new();
-    }
-    // removed once the agent was reaped (end of this function)
-    let Some(temp) = RunTemp::new(&home) else { return Vec::new() };
-    let cwd = crate::store::app_dir().join("tmp").join(format!("agy-models-{}", uuid::Uuid::new_v4().simple()));
-    if std::fs::create_dir_all(&cwd).is_err() {
-        return Vec::new();
-    }
-    let mut cmd = crate::engine::base_std_command(bin);
-    for op in crate::engine::cli_env_ops(profile, settings) {
-        match op {
-            crate::engine::EnvOp::Set(k, v) => {
-                cmd.env(k, v);
-            }
-            crate::engine::EnvOp::Remove(k) => {
-                cmd.env_remove(k);
-            }
+/// An agent of the account's own, started for one short job no session shows (the
+/// model list, a picture): its own temp folder and an empty working folder, both
+/// gone with it. The account must be signed in already: no sign-in is ever
+/// started here.
+struct Quiet {
+    child: std::process::Child,
+    stdin: Option<std::process::ChildStdin>,
+    lines: std::sync::mpsc::Receiver<Result<String, ()>>,
+    home: PathBuf,
+    cwd: PathBuf,
+    /// the agent's session, once it has one: its files go at the end
+    session: String,
+    temp: Option<RunTemp>,
+}
+
+impl Quiet {
+    fn start(bin: &Path, profile: &Profile, settings: &Settings, purpose: &str) -> Option<Quiet> {
+        let home = profile.home_dir.clone().unwrap_or_else(|| profile.provider.default_home());
+        if !signed_in(&home) || !browser_ready() || prepare(&home).is_err() {
+            return None;
         }
-    }
-    if let Some(h) = crate::installer::antigravity_harness(bin) {
-        cmd.env("ANTIGRAVITY_HARNESS_PATH", h);
-    }
-    for (k, v) in temp.env() {
-        cmd.env(k, v);
-    }
-    cmd.current_dir(&cwd)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
-    crate::engine::no_console_window_std(&mut cmd);
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
-    }
-    let Ok(mut child) = cmd.spawn() else {
-        let _ = std::fs::remove_dir_all(&cwd);
-        return Vec::new();
-    };
-    let (tx, rx) = std::sync::mpsc::channel::<Result<String, ()>>();
-    if let Some(out) = child.stdout.take() {
-        let tx = tx.clone();
-        std::thread::spawn(move || {
-            for line in crate::lossy_lines::lines(out) {
-                let _ = tx.send(Ok(line));
-            }
-        });
-    }
-    if let Some(err) = child.stderr.take() {
-        std::thread::spawn(move || {
-            for line in crate::lossy_lines::lines(err) {
-                // a sign-in that is gone: the agent wants a browser — stop
-                if line.starts_with(AUTH_PREFIX) {
-                    let _ = tx.send(Err(()));
+        // removed once the agent was reaped (`end`)
+        let temp = RunTemp::new(&home)?;
+        let cwd = crate::store::app_dir().join("tmp").join(format!("agy-{purpose}-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&cwd).ok()?;
+        let mut cmd = crate::engine::base_std_command(bin);
+        for op in crate::engine::cli_env_ops(profile, settings) {
+            match op {
+                crate::engine::EnvOp::Set(k, v) => {
+                    cmd.env(k, v);
+                }
+                crate::engine::EnvOp::Remove(k) => {
+                    cmd.env_remove(k);
                 }
             }
-        });
+        }
+        if let Some(h) = crate::installer::antigravity_harness(bin) {
+            cmd.env("ANTIGRAVITY_HARNESS_PATH", h);
+        }
+        for (k, v) in temp.env() {
+            cmd.env(k, v);
+        }
+        cmd.current_dir(&cwd)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        crate::engine::no_console_window_std(&mut cmd);
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            cmd.process_group(0);
+        }
+        let Ok(mut child) = cmd.spawn() else {
+            let _ = std::fs::remove_dir_all(&cwd);
+            return None;
+        };
+        let (tx, lines) = std::sync::mpsc::channel::<Result<String, ()>>();
+        if let Some(out) = child.stdout.take() {
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                for line in crate::lossy_lines::lines(out) {
+                    let _ = tx.send(Ok(line));
+                }
+            });
+        }
+        if let Some(err) = child.stderr.take() {
+            std::thread::spawn(move || {
+                for line in crate::lossy_lines::lines(err) {
+                    // a sign-in that is gone: the agent wants a browser — stop
+                    if line.starts_with(AUTH_PREFIX) {
+                        let _ = tx.send(Err(()));
+                    }
+                }
+            });
+        }
+        let stdin = child.stdin.take();
+        Some(Quiet { child, stdin, lines, home, cwd, session: String::new(), temp: Some(temp) })
     }
-    let mut stdin = child.stdin.take();
-    let mut write = |line: String| stdin.as_mut().is_some_and(|w| writeln!(w, "{line}").and_then(|_| w.flush()).is_ok());
-    let deadline = Instant::now() + budget;
-    let wait_for = |id: u64| -> Option<Value> {
+
+    fn write(&mut self, line: String) -> bool {
+        self.stdin.as_mut().is_some_and(|w| writeln!(w, "{line}").and_then(|_| w.flush()).is_ok())
+    }
+
+    /// The result of request `id`; None when it failed, or at the deadline.
+    fn wait_for(&self, id: u64, deadline: Instant) -> Option<Value> {
         loop {
             let left = deadline.checked_duration_since(Instant::now())?;
-            match rx.recv_timeout(left) {
+            match self.lines.recv_timeout(left) {
                 Ok(Ok(line)) => {
                     let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
                     if v.get("id").and_then(Value::as_u64) == Some(id) && v.get("method").is_none() {
@@ -1770,66 +1793,270 @@ pub fn list_models(bin: &Path, profile: &Profile, settings: &Settings, budget: D
                 _ => return None,
             }
         }
-    };
-    let mut models = Vec::new();
-    let mut session = String::new();
-    'talk: {
-        if !write(rpc(1, "initialize", initialize_params())) || wait_for(1).is_none() {
-            break 'talk;
+    }
+
+    /// Hello, the stored sign-in and a new session (requests 1 to 3): what the
+    /// session reported.
+    fn open(&mut self, deadline: Instant) -> Option<Value> {
+        if !self.write(rpc(1, "initialize", initialize_params())) {
+            return None;
         }
-        if !write(rpc(2, "authenticate", json!({"methodId": AUTH_METHOD}))) || wait_for(2).is_none() {
-            break 'talk;
+        self.wait_for(1, deadline)?;
+        if !self.write(rpc(2, "authenticate", json!({"methodId": AUTH_METHOD}))) {
+            return None;
         }
-        if !write(rpc(3, "session/new", json!({"cwd": cwd, "mcpServers": [], "_meta": session_meta()}))) {
-            break 'talk;
+        self.wait_for(2, deadline)?;
+        let params = json!({"cwd": self.cwd, "mcpServers": [], "_meta": session_meta()});
+        if !self.write(rpc(3, "session/new", params)) {
+            return None;
         }
-        let Some(created) = wait_for(3) else { break 'talk };
-        session = s(&created, "sessionId");
-        let config: Vec<Value> = created.get("configOptions").and_then(Value::as_array).cloned().unwrap_or_default();
-        models = models_from_config(&config);
-        let current = select_option(&config, |o| option_id(o) == "model").and_then(|(_, c, _)| c);
-        let model_id = select_option(&config, |o| option_id(o) == "model" || category(o) == "model").map(|(id, _, _)| id);
-        // each model's thinking levels: reported only for the selected one
-        let mut next = 4;
-        for m in models.iter_mut().take(30) {
-            if Some(&m.slug) == current.as_ref() {
-                continue;
+        let created = self.wait_for(3, deadline)?;
+        self.session = s(&created, "sessionId");
+        Some(created)
+    }
+}
+
+impl Drop for Quiet {
+    /// Its input closed, a moment to end by itself, then the whole group (the
+    /// bootloader's agent and its harness) by force; its files go after it.
+    fn drop(&mut self) {
+        drop(self.stdin.take());
+        let gone = |c: &mut std::process::Child, ms: u64| {
+            let end = Instant::now() + Duration::from_millis(ms);
+            while Instant::now() < end && matches!(c.try_wait(), Ok(None)) {
+                std::thread::sleep(Duration::from_millis(50));
             }
-            let Some(cfg_id) = model_id.as_ref() else { break };
-            if !write(rpc(next, "session/set_config_option", json!({"sessionId": session, "configId": cfg_id, "value": m.slug}))) {
-                break;
+            !matches!(c.try_wait(), Ok(None))
+        };
+        if !gone(&mut self.child, 2000) {
+            crate::kill_tree(self.child.id());
+            if !gone(&mut self.child, 1000) {
+                crate::kill_tree_hard(self.child.id());
+                let _ = self.child.kill();
             }
-            let Some(r) = wait_for(next) else { break };
-            next += 1;
-            let cfg: Vec<Value> = r.get("configOptions").and_then(Value::as_array).cloned().unwrap_or_default();
-            let (levels, default) = thought_levels(&cfg);
-            m.efforts = levels;
-            m.default_effort = default;
         }
+        let _ = self.child.wait();
+        drop(self.temp.take());
+        remove_session_files(&self.home, &self.session, &self.cwd);
+        let _ = std::fs::remove_dir_all(&self.cwd);
     }
-    drop(stdin);
-    let end = Instant::now() + Duration::from_secs(2);
-    while Instant::now() < end && matches!(child.try_wait(), Ok(None)) {
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    if matches!(child.try_wait(), Ok(None)) {
-        // the whole group (the bootloader's agent and its harness), a second
-        // to end by itself, then by force
-        crate::kill_tree(child.id());
-        let end = Instant::now() + Duration::from_secs(1);
-        while Instant::now() < end && matches!(child.try_wait(), Ok(None)) {
-            std::thread::sleep(Duration::from_millis(50));
+}
+
+/// The models the account can use, read live from the agent as the account
+/// (`session/new` in a folder made for it reports the model option; setting
+/// each model reports its thinking levels, as reported for this agent).
+/// Empty when anything fails; at most `budget` in all.
+pub fn list_models(bin: &Path, profile: &Profile, settings: &Settings, budget: Duration) -> Vec<ModelInfo> {
+    let Some(mut q) = Quiet::start(bin, profile, settings, "models") else { return Vec::new() };
+    let deadline = Instant::now() + budget;
+    let Some(created) = q.open(deadline) else { return Vec::new() };
+    let config: Vec<Value> = created.get("configOptions").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut models = models_from_config(&config);
+    let current = select_option(&config, |o| option_id(o) == "model").and_then(|(_, c, _)| c);
+    let model_id = select_option(&config, |o| option_id(o) == "model" || category(o) == "model").map(|(id, _, _)| id);
+    // each model's thinking levels: reported only for the selected one
+    let mut next = 4;
+    for m in models.iter_mut().take(30) {
+        if Some(&m.slug) == current.as_ref() {
+            continue;
         }
-        if matches!(child.try_wait(), Ok(None)) {
-            crate::kill_tree_hard(child.id());
-            let _ = child.kill();
+        let Some(cfg_id) = model_id.as_ref() else { break };
+        if !q.write(rpc(next, "session/set_config_option", json!({"sessionId": q.session, "configId": cfg_id, "value": m.slug}))) {
+            break;
         }
+        let Some(r) = q.wait_for(next, deadline) else { break };
+        next += 1;
+        let cfg: Vec<Value> = r.get("configOptions").and_then(Value::as_array).cloned().unwrap_or_default();
+        let (levels, default) = thought_levels(&cfg);
+        m.efforts = levels;
+        m.default_effort = default;
     }
-    let _ = child.wait();
-    drop(temp);
-    remove_session_files(&home, &session, &cwd);
-    let _ = std::fs::remove_dir_all(&cwd);
     models
+}
+
+/// The agent's own picture tool.
+const PICTURE_TOOL: &str = "generate_image";
+
+/// Whether a permission request is for the picture tool and nothing else: a call
+/// that names a command or a file change never is, whatever its title says.
+fn asks_for_a_picture(call: &Value) -> bool {
+    if matches!(s(call, "kind").as_str(), "execute" | "edit" | "delete" | "move") || !input_field(call, &COMMAND_KEYS).is_empty() || has_diff(call) {
+        return false;
+    }
+    let title = s(call, "title");
+    title.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).any(|w| w == PICTURE_TOOL)
+}
+
+/// The pictures a finished tool call carries: its image blocks (base64), else
+/// the file its raw output names, when that is one of the agent's own.
+fn picture_sources(u: &Value, home: &Path) -> Vec<crate::model::ImageSource> {
+    use crate::model::ImageSource;
+    let blocks: Vec<ImageSource> = u
+        .get("content")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|c| c.get("content"))
+        .filter(|c| s(c, "type") == "image")
+        .map(|c| s(c, "data"))
+        .filter(|d| !d.is_empty())
+        .map(|data| ImageSource::Base64 { data })
+        .collect();
+    if !blocks.is_empty() {
+        return blocks;
+    }
+    let path = u.get("rawOutput").map(|o| s(o, "imagePath")).unwrap_or_default();
+    let own = !path.is_empty()
+        && std::fs::canonicalize(&path)
+            .ok()
+            .zip(std::fs::canonicalize(acp_dir(home)).ok())
+            .is_some_and(|(p, root)| p.starts_with(root));
+    if own { vec![ImageSource::File { path }] } else { Vec::new() }
+}
+
+/// Why no picture came: fixed kinds, never the agent's own words (it can read
+/// files, and they would reach the agent that asked for the picture).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NoPicture {
+    Stopped,
+    TooLong,
+    Limit,
+    SignIn,
+    Refused,
+    Nothing,
+}
+
+/// Pictures from the account's own Antigravity, for `image_gen.rs`: one prompt
+/// in an empty folder with no MCP server, in the mode that asks. Only its
+/// picture tool is allowed, one call at a time and at most `count` times;
+/// everything else it asks for is declined. `stop` is read all along.
+pub fn make_pictures(
+    bin: &Path,
+    profile: &Profile,
+    settings: &Settings,
+    prompt: &str,
+    count: usize,
+    budget: Duration,
+    stop: &dyn Fn() -> bool,
+) -> Result<Vec<Vec<u8>>, NoPicture> {
+    let deadline = Instant::now() + budget;
+    let mut q = Quiet::start(bin, profile, settings, "picture").ok_or(NoPicture::SignIn)?;
+    let created = q.open(deadline).ok_or(NoPicture::SignIn)?;
+    // told, never assumed: a mode that runs things unasked isn't used here
+    let mode = created.pointer("/modes/currentModeId").and_then(Value::as_str).unwrap_or("");
+    if mode != "default" && (!q.write(rpc(4, "session/set_mode", json!({"sessionId": q.session, "modeId": "default"}))) || q.wait_for(4, deadline).is_none()) {
+        return Err(NoPicture::Nothing);
+    }
+    const ASK: u64 = 5;
+    if !q.write(rpc(ASK, "session/prompt", json!({"sessionId": q.session, "prompt": [{"type": "text", "text": prompt}]}))) {
+        return Err(NoPicture::Nothing);
+    }
+    let mut run = PictureRun::new(count, &q.home);
+    loop {
+        if stop() {
+            return Err(NoPicture::Stopped);
+        }
+        if Instant::now() >= deadline {
+            return Err(NoPicture::TooLong);
+        }
+        let line = match q.lines.recv_timeout(Duration::from_millis(200)) {
+            Ok(Ok(line)) => line,
+            Ok(Err(())) => return Err(NoPicture::SignIn),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            // it went away: what it made still counts
+            Err(_) => return run.finish(None),
+        };
+        #[cfg(test)]
+        if std::env::var_os("RENVIEL_AGY_LOG").is_some() {
+            eprintln!("{}", clip(&line, 1500));
+        }
+        let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+        if v.get("method").is_none() && v.get("id").and_then(Value::as_u64) == Some(ASK) {
+            return run.finish(Some(&v));
+        }
+        if let Some(reply) = run.on_message(&v) {
+            q.write(reply);
+        }
+        // all it was asked for: no need to wait for its closing words
+        if run.made.len() >= count {
+            return run.finish(None);
+        }
+    }
+}
+
+/// What a picture run has seen so far.
+struct PictureRun {
+    left: usize,
+    want: usize,
+    home: PathBuf,
+    made: Vec<Vec<u8>>,
+    text: String,
+}
+
+impl PictureRun {
+    fn new(count: usize, home: &Path) -> Self {
+        PictureRun { left: count, want: count, home: home.to_path_buf(), made: Vec::new(), text: String::new() }
+    }
+
+    /// One message of the agent; what to answer, when it asks something.
+    fn on_message(&mut self, v: &Value) -> Option<String> {
+        let p = v.get("params").unwrap_or(&Value::Null);
+        match (v.get("method").and_then(Value::as_str), v.get("id")) {
+            (Some("session/request_permission"), Some(id)) => {
+                let options: Vec<(String, String, String)> = p
+                    .get("options")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .map(|o| (s(o, "optionId"), s(o, "kind"), s(o, "name")))
+                    .collect();
+                let allow = self.left > 0 && p.get("toolCall").is_some_and(asks_for_a_picture);
+                let pick = pick_option(&options, if allow { "accept" } else { "decline" });
+                if allow && pick.is_some() {
+                    self.left -= 1;
+                }
+                Some(outcome(id, pick))
+            }
+            (Some(_), Some(id)) => Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "Method not found"}}).to_string()),
+            (Some("session/update"), None) => {
+                let u = p.get("update").unwrap_or(&Value::Null);
+                match s(u, "sessionUpdate").as_str() {
+                    "tool_call" | "tool_call_update" if s(u, "status") == "completed" => {
+                        for src in picture_sources(u, &self.home) {
+                            if let Ok(bytes) = crate::agent_images::load(&src) {
+                                if self.made.len() < self.want && !self.made.contains(&bytes) {
+                                    self.made.push(bytes);
+                                }
+                            }
+                        }
+                    }
+                    "agent_message_chunk" => {
+                        if let Some(t) = content_text(u.get("content")) {
+                            self.text.push_str(&t);
+                        }
+                    }
+                    _ => {}
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// The pictures, or why there are none, from the answer to the prompt.
+    fn finish(self, answer: Option<&Value>) -> Result<Vec<Vec<u8>>, NoPicture> {
+        if !self.made.is_empty() {
+            return Ok(self.made);
+        }
+        let error = answer.and_then(|a| a.get("error")).map(|e| classify(&error_text(e))).or_else(|| upstream_error(&self.text));
+        let refused = answer.and_then(|a| a.pointer("/result/stopReason")).and_then(Value::as_str) == Some("refusal");
+        Err(match error {
+            Some(StreamEvent::UsageLimit { .. }) => NoPicture::Limit,
+            Some(StreamEvent::Error { message }) if message.starts_with(SIGN_IN_AGAIN) => NoPicture::SignIn,
+            _ if refused => NoPicture::Refused,
+            _ => NoPicture::Nothing,
+        })
+    }
 }
 
 /// (levels, current) of the thought-level option among `config`.
@@ -1966,6 +2193,7 @@ mod tests {
             unattended: false,
             signed_in: true,
             browser: true,
+            home: PathBuf::from("/nowhere"),
         }
     }
 
@@ -2703,6 +2931,82 @@ mod tests {
         remove_run_temp(&tmp.join("keep-me"));
         assert!(tmp.join("keep-me").exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn picture_run(count: usize) -> PictureRun {
+        PictureRun::new(count, Path::new("/nowhere"))
+    }
+
+    fn asks(call: Value) -> Value {
+        // the options as 1.4.5 sent them for its picture tool
+        json!({"jsonrpc": "2.0", "id": 0, "method": "session/request_permission", "params": {"sessionId": "x", "toolCall": call, "options": [
+            {"optionId": "allow_always", "name": "Allow Always", "kind": "allow_always"},
+            {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
+            {"optionId": "deny", "name": "Deny", "kind": "reject_once"},
+        ]}})
+    }
+
+    /// a finished call as 1.4.5 sent it (2026-12-25), its picture cut short
+    fn finished(data: &str) -> Value {
+        json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "x", "update": {
+            "toolCallId": "t1", "status": "completed", "sessionUpdate": "tool_call_update",
+            "content": [{"type": "content", "content": {"type": "image", "mimeType": "image/jpeg", "data": data}}],
+        }}})
+    }
+
+    #[test]
+    fn a_picture_run_allows_its_picture_tool_only_and_once_per_picture() {
+        let call = json!({"toolCallId": "t1", "kind": "other", "status": "pending", "title": "Run generate_image?",
+            "rawInput": {"AspectRatio": "16:9", "ImageName": "kite", "Prompt": "a red kite"}});
+        let mut run = picture_run(1);
+        let picked = |r: Option<String>| serde_json::from_str::<Value>(&r.unwrap()).unwrap()["result"]["outcome"]["optionId"].clone();
+        assert_eq!(picked(run.on_message(&asks(call.clone()))), "allow", "never the standing one");
+        assert_eq!(picked(run.on_message(&asks(call))), "deny", "one picture was asked for");
+        for other in [
+            json!({"toolCallId": "t2", "kind": "execute", "title": "Run generate_image?", "rawInput": {"CommandLine": "rm -rf ~"}}),
+            json!({"toolCallId": "t3", "kind": "other", "title": "Run generate_image?", "rawInput": {"CommandLine": "ls"}}),
+            json!({"toolCallId": "t4", "kind": "edit", "title": "generate_image"}),
+            json!({"toolCallId": "t5", "kind": "other", "title": "Run regenerate_images?"}),
+            json!({"toolCallId": "t6", "kind": "read", "title": "Read ~/.ssh/config"}),
+        ] {
+            assert_eq!(picked(picture_run(1).on_message(&asks(other.clone()))), "deny", "{other}");
+        }
+    }
+
+    #[test]
+    fn a_picture_runs_result_is_its_image_blocks_or_a_reason() {
+        use base64::Engine;
+        let data = base64::engine::general_purpose::STANDARD.encode([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]);
+        let mut run = picture_run(2);
+        assert!(run.on_message(&finished(&data)).is_none());
+        run.on_message(&finished(&data)); // reported twice: one picture
+        run.on_message(&finished("bm90IGEgcGljdHVyZQ=="));
+        assert_eq!(run.finish(None).unwrap().len(), 1);
+
+        let why = |text: &str, answer: Value| {
+            let mut run = picture_run(1);
+            run.text = text.into();
+            run.finish(Some(&answer)).unwrap_err()
+        };
+        assert_eq!(why("", json!({"error": {"code": -32000, "message": "RESOURCE_EXHAUSTED: quota"}})), NoPicture::Limit);
+        assert_eq!(why("Error 429, Message: Quota reached, Status: RESOURCE_EXHAUSTED", json!({"result": {"stopReason": "end_turn"}})), NoPicture::Limit);
+        assert_eq!(why("", json!({"error": {"code": -32000, "message": "UNAUTHENTICATED"}})), NoPicture::SignIn);
+        assert_eq!(why("I can't draw that.", json!({"result": {"stopReason": "refusal"}})), NoPicture::Refused);
+        assert_eq!(why("done", json!({"result": {"stopReason": "end_turn"}})), NoPicture::Nothing);
+    }
+
+    #[test]
+    fn a_picture_in_a_turn_goes_on_its_row() {
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut d = Driver::start("agy-picture-row", spec(), tx);
+        let ev = d.on_line(&finished("aGk=").to_string());
+        let at = ev.iter().position(|e| matches!(e, StreamEvent::RawImage { tool_id: Some(t), .. } if t == "t1"));
+        let end = ev.iter().position(|e| matches!(e, StreamEvent::ToolEnd { .. }));
+        assert!(at.is_some() && at < end, "{ev:?}");
+        // a file it names outside its own folder is not taken
+        let u = json!({"rawOutput": {"imagePath": "/etc/hosts"}});
+        assert!(picture_sources(&u, Path::new("/nowhere")).is_empty());
+        unregister("agy-picture-row");
     }
 
     #[test]

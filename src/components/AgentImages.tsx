@@ -4,7 +4,7 @@ import { ImageOff } from "lucide-react";
 import type { ChatMsg, ToolImage } from "../api";
 import { useT } from "../i18n";
 import { cn } from "@/lib/utils";
-import { fitSize, isAgentImage, turnImages } from "@/lib/agent-images";
+import { fitSize, isAgentImage, turnImages, type ShownImage } from "@/lib/agent-images";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 /** The asset-protocol URL of one of Renviel's copies (null: not one, or no
@@ -24,15 +24,16 @@ function fileName(path: string): string {
 
 /** Thumbnails of the pictures a tool call gave back (a screenshot, an image
  *  it read or made), each in a fixed box so the row doesn't jump while it
- *  loads; a click opens it large. */
-export function ImageStrip({ images, className }: { images: ToolImage[]; className?: string }) {
+ *  loads; a click opens it large. One made for the person is larger, in its
+ *  own shape. */
+export function ImageStrip({ images, className }: { images: ShownImage[]; className?: string }) {
   const t = useT();
   const [open, setOpen] = useState<ToolImage | null>(null);
   const shown = images.filter((i) => isAgentImage(i.path));
   if (!shown.length) return null;
   return (
     <>
-      <div className={cn("flex flex-wrap gap-1.5", className)} aria-label={t("chat.images.aria", { n: shown.length })}>
+      <div className={cn("flex flex-wrap items-start gap-1.5", className)} aria-label={t("chat.images.aria", { n: shown.length })}>
         {shown.map((img) => (
           <Thumb key={img.path} img={img} onOpen={() => setOpen(img)} />
         ))}
@@ -51,7 +52,7 @@ export function ImageStrip({ images, className }: { images: ToolImage[]; classNa
   );
 }
 
-function Thumb({ img, onOpen }: { img: ToolImage; onOpen: () => void }) {
+function Thumb({ img, onOpen }: { img: ShownImage; onOpen: () => void }) {
   const t = useT();
   const [broken, setBroken] = useState(false);
   const src = srcOf(img.path);
@@ -66,10 +67,13 @@ function Thumb({ img, onOpen }: { img: ToolImage; onOpen: () => void }) {
       disabled={!src || broken}
       title={img.alt || fileName(img.path)}
       aria-label={label}
-      className="flex h-24 w-32 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-secondary/40 hover:border-foreground/30 disabled:cursor-default"
+      className={cn(
+        "flex shrink-0 items-center justify-center overflow-hidden border border-border bg-secondary/40 hover:border-foreground/30 disabled:cursor-default",
+        img.made ? "min-h-24 min-w-32 max-w-full rounded-xl" : "h-24 w-32 rounded-lg"
+      )}
     >
       {src && !broken ? (
-        <img src={src} alt={img.alt ?? ""} loading="lazy" onError={() => setBroken(true)} className="size-full object-contain" />
+        <img src={src} alt={img.alt ?? ""} loading="lazy" onError={() => setBroken(true)} className={img.made ? "block h-auto max-h-64 w-auto max-w-64" : "size-full object-contain"} />
       ) : (
         <ImageOff className="size-4 text-muted-foreground" aria-hidden />
       )}

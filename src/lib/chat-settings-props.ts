@@ -19,6 +19,8 @@ export function chatSettingsProps(settings: Settings | null, profile: Profile | 
     settingsEffort: settings?.efforts?.[provider] ?? null,
     autoCompact: settings?.auto_compact,
     agentTools: settings?.agent_tools !== false,
+    // "Make a picture" in the + menu (image_gen.rs is on unless switched off)
+    pictures: settings != null && settings.agent_tools !== false && settings.image_gen?.source !== "off",
     verifyAfterChanges: !!settings?.verify_after_changes,
     memoryOn: settings?.memory_enabled !== false,
     // "Suggest notes" waits while this would keep its notes unseen

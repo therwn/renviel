@@ -5770,6 +5770,29 @@ fn resync_payload(running: &HashMap<String, RunEntry>, cards: impl Fn(&str) -> V
     })
 }
 
+/// The pictures Renviel's own tool made, on the row of the call that asked for
+/// them, for every agent: only some of the CLIs' streams carry a tool's
+/// pictures, so the ones its text names are read from this session's folder.
+/// The same picture arriving both ways is kept once (its copy is named by its
+/// content).
+fn with_made_pictures(session_id: &str, evs: Vec<StreamEvent>) -> Vec<StreamEvent> {
+    let owner = session_id.split("::").next().unwrap_or(session_id);
+    let mut out = Vec::with_capacity(evs.len());
+    for ev in evs {
+        if let StreamEvent::ToolEnd { id, ok: true, output: Some(text), .. } = &ev {
+            for path in image_gen::named_in(owner, text) {
+                out.push(StreamEvent::RawImage {
+                    tool_id: Some(id.clone()),
+                    source: model::ImageSource::File { path: path.to_string_lossy().into_owned() },
+                    alt: String::new(),
+                });
+            }
+        }
+        out.push(ev);
+    }
+    out
+}
+
 /// Every card this session's turn waits on, whichever CLI asked: the restarted
 /// main window (`resync_turns`) and a session's own window (`turn_snapshot`)
 /// show the same ones.
@@ -5777,6 +5800,7 @@ pub(crate) fn waiting_cards(session_id: &str) -> Vec<StreamEvent> {
     let mut cards = codex_rpc::pending_cards(session_id);
     cards.extend(claude_approvals::pending_cards(session_id));
     cards.extend(antigravity::pending_cards(session_id));
+    cards.extend(image_gen::pending_cards(session_id));
     cards
 }
 
@@ -6888,6 +6912,7 @@ fn acp_spec(profile: &Profile, session: &Session, settings: &Settings, prompt: &
         unattended,
         signed_in: antigravity::signed_in(&home),
         browser: antigravity::browser_ready(),
+        home,
     }
 }
 
@@ -8116,7 +8141,7 @@ async fn run_attempt(
                 };
                 let evs = if provider == Provider::Claude { claude_tools.on_line(&line, evs) } else { evs };
                 let evs = claude_steer::with_steering(steering.as_ref(), &line, evs);
-                for ev in evs {
+                for ev in with_made_pictures(session_id, evs) {
                 note_subagent(&mut sub_refs, &ev, profile_id);
                 // the CLI's own phase and notes are Claude's alone; the model
                 // taking the turn up again ends "waiting for background tasks"
@@ -8963,6 +8988,11 @@ fn steer_turn(session_id: String, text: String, state: State<AppState>) -> Resul
 fn answer_approval(app: AppHandle, session_id: String, approval_id: String, decision: String) -> Result<(), String> {
     if !matches!(decision.as_str(), "accept" | "acceptForSession" | "decline") {
         return Err(format!("unknown decision {decision}"));
+    }
+    // Renviel's own question about a picture, whoever the agent is; an allow
+    // names the account, so it comes through `image_gen_answer`
+    if image_gen::is_card(&approval_id) {
+        return if decision == "decline" { image_gen::answer(&session_id, &approval_id, None) } else { Err("pick an account for the picture".into()) };
     }
     // a Claude "Ask" turn clears its own card and step once its request wakes up
     if claude_approvals::has(&session_id) {
@@ -12541,6 +12571,10 @@ fn main() {
             window_capture::capture_permission,
             computer_use::computer_use_answer,
             image_gen::image_gen_answer,
+            image_gen::image_gen_accounts,
+            image_gen::image_gen_allow,
+            image_gen::image_gen_now,
+            image_gen::image_gen_stop,
             devices::device_agent_answer,
             computer_use::computer_use_forget_app,
             computer_use::computer_use_access,
@@ -15396,6 +15430,7 @@ mod tests {
             unattended: false,
             signed_in: true,
             browser: true,
+            home: "/nowhere".into(),
         }));
         let mcp_of = |s: &Option<Rpc>| match s {
             Some(Rpc::Acp(t)) => t.mcp.clone(),

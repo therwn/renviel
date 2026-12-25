@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EARLY_KEY_MS, swallowEarlyKey } from "./lib/early-keys";
 import cuSrc from "./components/ComputerUseAsk.tsx?raw";
-import imgSrc from "./components/ImageGenAsk.tsx?raw";
 import devSrc from "./components/DeviceAsk.tsx?raw";
 import confirmSrc from "./components/ConfirmHost.tsx?raw";
 import appSrc from "./App.tsx?raw";
@@ -22,7 +21,6 @@ describe("questions an agent raises", () => {
   it("start with the refusing button focused, never the allowing one", () => {
     for (const [src, no, yes] of [
       [cuSrc, 'onAnswer("no")} autoFocus', 'onAnswer("once")} autoFocus'],
-      [imgSrc, 'onAnswer("no")} autoFocus', 'onAnswer("once")} autoFocus'],
       [devSrc, 'onAnswer("no")} autoFocus', 'onAnswer("once")} autoFocus'],
     ] as const) {
       expect(src).toContain(no);

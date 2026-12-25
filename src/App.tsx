@@ -38,8 +38,6 @@ import {
   onAgentBrowser,
   onComputerUse,
   ComputerUseRequest,
-  onImageGen,
-  ImageGenRequest,
   onAgentDevice,
   DeviceAgentRequest,
   confirmDialog,
@@ -181,7 +179,6 @@ import { besideCandidates, besideFull, sameGeometry, SPLIT_MAX_BESIDE, splitGeom
 import { SplitPanes, type PaneHost } from "./lib/split-panes";
 import { bindingFor, bindingLabel, type BindingId } from "./lib/keybindings";
 import { ComputerUseAsk } from "./components/ComputerUseAsk";
-import { ImageGenAsk } from "./components/ImageGenAsk";
 import { DeviceAsk } from "./components/DeviceAsk";
 import { captureErrorText, captureText, toastCaptureError } from "./lib/window-capture";
 import { defaultModelFor, forgetModels } from "./lib/models";
@@ -714,20 +711,6 @@ export default function App() {
       void un.then((f) => f());
     };
   }, []);
-  // pictures (image_gen.rs): the question before a session's first one
-  const [imgAsks, setImgAsks] = useState<ImageGenRequest[]>([]);
-  useEffect(() => {
-    const un = onImageGen((r) => setImgAsks((q) => [...q, r]));
-    return () => {
-      void un.then((f) => f());
-    };
-  }, []);
-  const answerImg = (answer: "once" | "session" | "no") => {
-    const head = imgAsks[0];
-    if (!head) return;
-    setImgAsks((q) => q.slice(1));
-    void api.imageGenAnswer(head.req, answer).catch(() => {});
-  };
   // devices (devices.rs): an agent's first tap / text / install / app / link
   // on a device in a session waits for the person, one dialog per question
   // (a call asking what is already on screen waits on it: devices.rs `join`);
@@ -4128,6 +4111,7 @@ export default function App() {
                 if (cur) saveSettings({ ...cur, transcript_view: v }).catch((e) => toastError(e));
               }}
               agentTools={settings?.agent_tools !== false}
+              pictures={settings != null && settings.agent_tools !== false && settings.image_gen?.source !== "off"}
               verifyAfterChanges={!!settings?.verify_after_changes}
               memoryOn={settings?.memory_enabled !== false}
               memoryAutoKeep={!!settings?.memory_auto_accept}
@@ -4500,11 +4484,6 @@ export default function App() {
         language={settings?.language}
         onImported={(s) => void refreshSessions().then(() => showSession(s))}
         onOpenSession={(id) => selectSession(id)}
-      />
-      <ImageGenAsk
-        request={imgAsks[0] ?? null}
-        sessionTitle={sessionTitle(sessions.find((x) => x.id === imgAsks[0]?.session_id)?.title)}
-        onAnswer={answerImg}
       />
       <DeviceAsk
         request={devAsks[0] ?? null}

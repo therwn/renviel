@@ -1097,6 +1097,17 @@ const resyncEvent = () =>
       .map((sid) => ({ session_id: sid, approvals: [...cards.values()].filter((c) => c.sid === sid).map((c) => c.card) })),
   });
 
+/** Who can make a picture (image_gen.rs `makers`), the yes a session has, the
+ *  picture being made and the ones stopped. */
+const pictureMakers = [
+  { id: "pic-codex", provider: "codex", label: "Work", account_hint: "me@work.dev" },
+  { id: "pic-agy", provider: "antigravity", label: "Personal", account_hint: "me@home.dev" },
+  { id: "pic-key", provider: "codex", label: "API", account_hint: "sk", why: "apikey" },
+];
+const pictureYes = new Map<string, string>();
+const pictureNow = new Map<string, unknown>();
+const pictureStop = new Set<string>();
+
 /** A supervised turn's request: shown in the chat until answered. */
 async function askApproval(sid: string, e: Record<string, unknown>): Promise<string> {
   const id = String(++approvalSeq);
@@ -1303,20 +1314,48 @@ async function fakeTurn(sid: string, prompt: string, quick = false) {
     }
     await agentEvent(sid, { type: "tool_end", id: "img1", ok: true });
   }
-  // "make a picture": the renviel image tool runs for 6 s (ImageGenCard), then
-  // gives back a picture
-  if (/make a picture|görsel yap/i.test(prompt)) {
+  // "make a picture": the renviel image tool asks which account makes it
+  // (ImageAskCard; "nobody" in the message: no account can), runs for 6 s
+  // (ImageGenCard) and gives back a picture. The + menu's own request
+  // (`image_gen_allow`) isn't asked about
+  if (/make a picture|görsel (yap|oluştur)/i.test(prompt)) {
+    const what = /tool: ([\s\S]+)$/.exec(prompt)?.[1] ?? "A bar chart of this week's temperatures, warm colours, clean labels" + (/long/.test(prompt) ? ", drawn as a quiet editorial illustration with generous margins, hand-set numerals, a thin baseline and one accent colour, in the manner of a printed almanac page from the nineteen sixties, no logo and no signature anywhere" : "");
     await agentEvent(sid, {
       type: "tool_start",
       id: "gen1",
       name: "mcp__renviel__image_generate",
-      detail: '{"prompt":"A bar chart of this week\'s temperatures, warm colours, clean labels","size":"landscape"}',
+      detail: JSON.stringify({ prompt: what, size: "landscape" }),
     });
-    await sleep(6000);
-    for (const [i, path] of mockImagePaths(sid).slice(0, 1).entries()) {
-      await agentEvent(sid, { type: "image", id: `g${i}`, tool_id: "gen1", path, mime: "image/png", alt: "" });
+    let maker = pictureYes.get(sid);
+    if (!maker) {
+      const decision = await askApproval(sid, {
+        kind: "image",
+        title: what,
+        body: JSON.stringify({ size: "landscape", count: 1, cap: 10, last: null, accounts: /nobody/.test(prompt) ? [] : pictureMakers }),
+      });
+      maker = decision === "decline" ? undefined : decision;
     }
-    await agentEvent(sid, { type: "tool_end", id: "gen1", ok: true });
+    const by = pictureMakers.find((m) => m.id === maker);
+    if (by) {
+      pictureYes.set(sid, by.id);
+      pictureStop.delete(sid);
+      pictureNow.set(sid, { session_id: sid, provider: by.provider, label: by.label });
+      void emit("image-gen", pictureNow.get(sid));
+      for (let i = 0; i < 60 && !pictureStop.has(sid); i++) await sleep(100);
+      pictureNow.delete(sid);
+      void emit("image-gen", { session_id: sid, provider: null, label: "" });
+    }
+    const made = !!by && !pictureStop.has(sid);
+    if (made)
+      for (const [i, path] of mockImagePaths(sid).slice(0, 1).entries()) {
+        await agentEvent(sid, { type: "image", id: `g${i}`, tool_id: "gen1", path, mime: "image/png", alt: "" });
+      }
+    await agentEvent(sid, {
+      type: "tool_end",
+      id: "gen1",
+      ok: made,
+      output: made ? `Made 1 picture with "${by!.label}". The person already sees it in the chat.` : by ? "The person stopped the picture." : "The person didn't allow making the picture.",
+    });
   }
   await agentEvent(sid, { type: "turn_usage", input: 16_900, output: 310, estimated: false });
   await sleep(700);
@@ -2237,7 +2276,25 @@ export function installDevMocks() {
           return a.buttons?.OkCancelCustom?.[0] ?? (a.buttons === "OkCancel" ? "Ok" : "Yes");
         case "list_dir":
           return listDir(a.path, !!a.hidden);
-        case "image_gen_answer":
+        case "image_gen_answer": {
+          const go = approvals.get(a.approvalId);
+          if (!go) throw "this request was already answered";
+          approvals.delete(a.approvalId);
+          cards.delete(a.approvalId);
+          void agentEvent(a.sessionId, { type: "approval_done", id: a.approvalId });
+          go(a.profileId);
+          return null;
+        }
+        case "image_gen_accounts":
+          return pictureMakers;
+        case "image_gen_allow":
+          pictureYes.set(a.sessionId, a.profileId);
+          return null;
+        case "image_gen_now":
+          return pictureNow.get(a.sessionId) ?? null;
+        case "image_gen_stop":
+          pictureStop.add(a.sessionId);
+          return null;
         case "device_agent_answer":
           return null;
         case "computer_use_access":
@@ -3193,10 +3250,6 @@ export function installDevMocks() {
     { shouldMockEvents: true },
   );
   installMockImages();
-  // `?image`: an agent asks to make a picture with a Codex account
-  if (new URLSearchParams(location.search).has("image")) {
-    setTimeout(() => void emit("image-gen", { req: 3, kind: "ask", session_id: "s1", source: "codex", account: "Work" }), 1500);
-  }
   // `?device`: an agent asks to act on a simulator (devices.rs's question)
   if (new URLSearchParams(location.search).has("device")) {
     setTimeout(() => void emit("agent-device", { req: 5, kind: "ask", session_id: "s1", platform: "ios", device: "iPhone 17 Pro", action: "open", target: "https://example.com/docs?q=device", site: "https://example.com" }), 1500);

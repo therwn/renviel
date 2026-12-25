@@ -622,7 +622,7 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   session reported no config; refused = the turn fails), then its
   `thought_level` option (the effort; with no config at all under
   `thinking_level`, a refusal only an Info row) → `session/prompt` (text + PNG / JPEG /
-  WebP / BMP image blocks ≤ 10 MiB, the formats reported for this agent). `session/update` → text / thinking deltas,
+  WebP / BMP image blocks ≤ 25 MiB, the formats reported for this agent). `session/update` → text / thinking deltas,
   tool rows by `toolCallId` (execute = command, edit = file_change with a
   diff, read, search, fetch, MCP), plan, `usage_update` = the context ring;
   the prompt's `usage` = tokens; `session/request_permission` = an approval

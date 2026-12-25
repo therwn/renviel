@@ -75,7 +75,7 @@ import { toast } from "sonner";
 import { toastError } from "@/lib/error-text";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { api, ChatMsg, ClaudeCommand, ModelInfo, pickDir, pickFiles, pickSavePath, PlanItem, Profile, Provider, Session, SessionMessage, Settings, Shortcut, TaskProposal, Source, StreamEvent, TranscriptView } from "../api";
-import { READ_ONLY_PROVIDERS, agentToolsReach, interactiveOnly, providerCaps, providerName, providerSpec } from "../providers";
+import { READ_ONLY_PROVIDERS, agentToolsReach, interactiveOnly, isReadOnlyPerm, providerCaps, providerName, providerSpec } from "../providers";
 import { accountDetail, stampedAccountName, uniqueAccountName } from "@/lib/account-name";
 import { AccountsContext } from "@/lib/accounts-context";
 import { SideChat } from "./SideChat";
@@ -85,7 +85,7 @@ import { commandLabel } from "@/lib/command-label";
 import { runningT, stepLabel, toolPhrase, type ToolRowContext } from "@/lib/tool-label";
 import { parseClaudeUsage } from "@/lib/claude-usage";
 import { UsageMeters } from "./UsageReply";
-import { ImageGenCard } from "./ImageGenCard";
+import { ImageGenCard, PictureSession } from "./ImageGenCard";
 import { VisualCard, VisualPending } from "./VisualCard";
 import { VisualCodeContext } from "@/lib/visual-code";
 import { SHOW_VISUAL_EVENT, asksForVisual, isVisualRow, visualRef, visualTitle, type ShowVisual } from "@/lib/visuals";
@@ -247,6 +247,8 @@ import { DockToggles, ViewSwitch, type MainView } from "./ViewSwitch";
 import { SessionBranch } from "./SessionBranch";
 import { GoalBar, GoalChip, GoalMenuItem, useGoalCtl } from "./GoalLoopUi";
 import { ContextRing } from "./ContextRing";
+import { ImageAskCard, MakerMenu } from "./ImageAskCard";
+import { firstMaker, isPictureCall, madeWith, rememberMaker, type ImageMaker } from "@/lib/image-gen";
 import { TopBar } from "./TopBar";
 import { createPortal } from "react-dom";
 import { useSwitchFade } from "@/lib/use-switch-fade";
@@ -297,6 +299,9 @@ interface Props {
   permModes?: Record<string, string>;
   /** Settings → Advanced "Renviel tools for agents" (show_visual among them); default on */
   agentTools?: boolean;
+  /** agents may ask for pictures (Settings → Advanced → Images): "Make a
+   *  picture" in the + menu */
+  pictures?: boolean;
   /** Settings → Advanced "Verify after changes": the card that offers a turn
    *  checking the latest change in the in-app browser (lib/browser-verify.ts) */
   verifyAfterChanges?: boolean;
@@ -1134,6 +1139,10 @@ function toolLabel(
 ) {
   const first = detail.split("\n")[0] ?? "";
   if (running) t = runningT(t);
+  if (isPictureCall(name)) {
+    const by = madeWith(row.output);
+    return running ? t("chat.imageGen.making") : by ? t("chat.imageGen.madeWith", { name: showInvisible(by) }) : row.ok === false ? t("chat.imageGen.notMade") : t("chat.imageGen.made");
+  }
   switch (name) {
     case "command":
     case "Bash":
@@ -1154,8 +1163,6 @@ function toolLabel(
       return running ? t("visual.making") : t("visual.shown");
     case "mcp__renviel__update_visual":
       return running ? t("visual.updating") : t("visual.updated");
-    case "mcp__renviel__image_generate":
-      return t(running ? "chat.imageGen.making" : "chat.imageGen.made");
     // the project's check, running after the turn (check.rs)
     case "check":
       return t("check.running", { cmd: first });
@@ -1399,7 +1406,7 @@ function StageGroup({
         </div>
       )}
       {/* a picture being made shows its canvas even while the steps are folded */}
-      {!open && live && last.role !== "reasoning" && /image_generate$/.test(last.kind) && <ImageGenCard detail={last.text} />}
+      {!open && live && last.role !== "reasoning" && isPictureCall(last.kind) && <ImageGenCard detail={last.text} />}
     </div>
     {visuals.map(({ key, m }) => (
       <div key={`v${key}`} className="w-full min-w-0">
@@ -1445,7 +1452,9 @@ function ToolStage({
   const label = toolLabel(name, detail, t, running, { output: view?.output, ok: view?.status === "ok" });
   // a picture being made: its canvas instead of a row (the pictures land on
   // the row once it is done)
-  if (running && /image_generate$/.test(name)) return <ImageGenCard detail={detail} />;
+  // (while the person is still asked, the row says that instead)
+  if (running && isPictureCall(name))
+    return <ImageGenCard detail={detail} asking={<StageRow icon={toolIcon("image")} label={t("chat.imageGen.asking")} live>{detail}</StageRow>} />;
   // code the agent is writing (file contents, an edit, a patch) reads like
   // an editor pane — open while it's happening, a click away afterwards;
   // what a command prints, likewise
@@ -2859,8 +2868,41 @@ export default function Chat(props: Props) {
       action: { label: t(w.split ? "split.openHere" : "sw.menu.showMain"), onClick: w.showMain },
     });
   };
-  const submit = (opts?: { invert?: boolean; andNew?: boolean }) => {
-    const own = draft.trim() || (attachments.length ? t("chat.seeAttached") : "");
+  // "Make a picture" (+ menu): the next message asks for one. The agent makes
+  // the call, so it knows the picture and can use it; the account picked here
+  // is the person's yes, so no card asks again (image_gen.rs `image_gen_allow`)
+  const [picture, setPicture] = useState<{ accounts: ImageMaker[]; id: string } | null>(null);
+  useEffect(() => setPicture(null), [session.id]);
+  const startPicture = async () => {
+    const sid = session.id;
+    const accounts = await api.imageGenAccounts(sid).catch(() => []);
+    if (sessionIdRef.current !== sid) return;
+    const id = firstMaker(accounts);
+    if (!id)
+      return void toast.info(t("img.ask.none"), {
+        description: t("img.ask.noneDesc"),
+        action: props.onAddAccount && { label: t("img.ask.add"), onClick: props.onAddAccount },
+      });
+    setPicture({ accounts, id });
+    requestAnimationFrame(() => composerRef.current?.querySelector("textarea")?.focus());
+  };
+
+  const submit = (opts?: { invert?: boolean; andNew?: boolean; picture?: boolean }) => {
+    if (picture && editingIdx == null && !opts?.picture) {
+      // nothing described yet
+      if (!draft.trim()) return;
+      const sid = session.id;
+      void api.imageGenAllow(sid, picture.id).then(() => {
+        if (sessionIdRef.current !== sid) return;
+        rememberMaker(picture.id);
+        setPicture(null);
+        submit({ ...opts, picture: true });
+      }, toastError);
+      return;
+    }
+    const own = opts?.picture
+      ? t("chat.imageGen.request", { text: draft.trim() })
+      : draft.trim() || (attachments.length ? t("chat.seeAttached") : "");
     // a quote alone asks nothing: words of the person's go with it
     if (!own && !hasNote(quotes)) return;
     const text = withQuotes(quotes, own);
@@ -3944,6 +3986,7 @@ export default function Chat(props: Props) {
 
   return (
     <SubagentSession.Provider value={session.id}>
+    <PictureSession.Provider value={session.id}>
     <OpenLinkContext.Provider value={props.onOpenLink}>
     <TableChartContext.Provider value={showTableChart}>
     <AccountsContext.Provider value={profiles}>
@@ -4511,6 +4554,15 @@ export default function Chat(props: Props) {
                   onAnswer={(a) => api.answerQuestion(session.id, e.id, a)}
                   onSkip={() => api.answerApproval(session.id, e.id, "decline")}
                 />
+              ) : e.kind === "image" ? (
+                <ImageAskCard
+                  key={`a${e.id}`}
+                  e={e}
+                  escRef={cardEsc}
+                  onCreate={(p) => api.imageGenAnswer(session.id, e.id, p)}
+                  onDecline={() => api.answerApproval(session.id, e.id, "decline")}
+                  onAddAccount={props.onAddAccount}
+                />
               ) : (
                 <ApprovalCard
                   key={`a${e.id}`}
@@ -4873,11 +4925,32 @@ export default function Chat(props: Props) {
               />
             </InputGroupAddon>
           )}
-          {(attachments.length > 0 || editingIdx != null) && (
+          {(attachments.length > 0 || editingIdx != null || picture) && (
             <InputGroupAddon
               align="block-start"
               className="flex flex-wrap items-center gap-2 px-3.5 pt-3.5"
             >
+              {picture && editingIdx == null && (
+                <>
+                  <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-secondary pl-3 pr-1.5 text-label" data-testid="picture-tag">
+                    <ImageIcon className="size-3.5 text-muted-foreground" aria-hidden />
+                    {t("chat.imageGen.tag")}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPicture(null);
+                        focusComposer();
+                      }}
+                      aria-label={t("img.direct.remove")}
+                      title={t("img.direct.remove")}
+                      className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </span>
+                  <MakerMenu side="top" accounts={picture.accounts} value={picture.id} onChange={(id) => setPicture({ ...picture, id })} />
+                </>
+              )}
               {editingIdx != null && (
                 <Badge
                   variant="secondary"
@@ -5015,6 +5088,11 @@ export default function Chat(props: Props) {
                 <DropdownMenuItem onClick={() => setCaptureOpen(true)}>
                   <AppWindow /> {t("capture.menu")}
                 </DropdownMenuItem>
+                {props.pictures && toolsReach && !isReadOnlyPerm(provider, props.permMode) && editingIdx == null && (
+                  <DropdownMenuItem onClick={() => void startPicture()} data-testid="plus-picture">
+                    <ImageIcon /> {t("chat.menu.picture")}
+                  </DropdownMenuItem>
+                )}
                 {caps.addDir && (
                   <DropdownMenuItem
                     onClick={async () => {
@@ -5305,6 +5383,7 @@ export default function Chat(props: Props) {
     </AccountsContext.Provider>
     </TableChartContext.Provider>
     </OpenLinkContext.Provider>
+    </PictureSession.Provider>
     </SubagentSession.Provider>
   );
 }

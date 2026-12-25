@@ -1394,8 +1394,9 @@ pub struct BrowserProfile {
     pub name: String,
 }
 
-/// How agents make pictures (image_gen.rs): `source` = "" / "off" or "codex"
-/// (the Codex account `profile_id`, signed in with ChatGPT).
+/// Pictures for agents (image_gen.rs): off when `source` is "off", else on.
+/// Versions up to 0.0.72 wrote "codex" with the account in `profile_id`: it
+/// comes picked on the first card.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct ImageGen {
     #[serde(default)]
@@ -2141,6 +2142,9 @@ pub enum StreamEvent {
         #[serde(default)]
         duration_ms: Option<u64>,
     },
+    /// (`kind` "image" is Renviel's own question about a picture,
+    /// image_gen.rs, whoever the agent is: answered with `image_gen_answer`)
+    ///
     /// supervised Codex (codex_rpc.rs): the agent waits for the person's
     /// go-ahead — a command to run (`kind` "command", or "stdin" for input
     /// to a running one) or files to change ("file": `title` = the paths,

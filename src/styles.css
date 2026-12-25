@@ -1166,19 +1166,23 @@ html.tray-window #root {
 .live-ring { animation: ring-spin 1.1s linear infinite; transform-origin: 50% 50%; }
 /* an image being made: a soft glow that drifts and changes shape inside the
    canvas, under a shimmering label */
-@keyframes imggen-morph {
-  0% { transform: translate(-18%, -12%) scale(1); border-radius: 42% 58% 60% 40% / 45% 40% 60% 55%; }
-  50% { transform: translate(14%, 10%) scale(1.15); border-radius: 60% 40% 38% 62% / 55% 60% 40% 45%; }
-  100% { transform: translate(-18%, -12%) scale(1); border-radius: 42% 58% 60% 40% / 45% 40% 60% 55%; }
+.imggen-sweep::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, var(--accent) 50%, transparent 70%);
+  animation: imggen-sweep 1.8s linear infinite;
 }
-.imggen-glow { animation: imggen-morph 6s ease-in-out infinite; filter: blur(28px); }
-.imggen-glow-b { animation-duration: 7.5s; animation-direction: reverse; }
+@keyframes imggen-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
 :root[data-motion="reduce"] .check-draw path,
 :root[data-motion="reduce"] .check-draw polyline { animation: none; stroke-dashoffset: 0; }
 :root[data-motion="reduce"] .stagger-in,
 :root[data-motion="reduce"] .roll-in,
 :root[data-motion="reduce"] .live-ring,
-:root[data-motion="reduce"] .imggen-glow { animation: none; }
+:root[data-motion="reduce"] .imggen-sweep::before { animation: none; opacity: 0; }
 
 /* Settings → Usage provider filter (ProviderMultiSelect): a chip pops in,
    the panel unfolds from the field */

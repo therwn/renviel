@@ -2540,7 +2540,6 @@ export default function SettingsModal({
                   <ImageGenSettings
                     value={s.image_gen}
                     onChange={(v) => set("image_gen", v)}
-                    profiles={profiles}
                     onBrowseMcp={() => void leave(onOpenMcpDirectory)}
                   />
 

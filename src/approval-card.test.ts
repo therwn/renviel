@@ -49,7 +49,8 @@ describe("the approval card's exact command line", () => {
 describe("Esc in the message box while a card waits", () => {
   it("answers the card, and only then stops the turn; a held key does neither twice", () => {
     expect(chat).toMatch(/if \(cardEsc\.current\) \{\s*if \(!e\.repeat\) cardEsc\.current\(\);\s*\} else if \(!e\.repeat\) stopTurn\(\);/);
-    expect(chat.match(/escRef=\{cardEsc\}/g)).toHaveLength(2);
+    // the question, the picture and the plain approval card
+    expect(chat.match(/escRef=\{cardEsc\}/g)).toHaveLength(3);
     expect(extras).toMatch(/useCardEsc\(escRef, \(\) => \{\s*if \(!busy\) void answer\("decline"\);/);
     expect(question).toMatch(/useCardEsc\(escRef, \(\) => \{\s*if \(!busy\) void run\(onSkip\);/);
   });

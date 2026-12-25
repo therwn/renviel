@@ -1190,56 +1190,61 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   clicked). The waiting list is read until a read succeeds (`fetched`), so a
   card that mounts before the backend answers asks again. Not verified: the
   buttons in the real window, Codex calling it.
-- **Pictures for agents** (2026-10-26, owner's call; `image_gen.rs`,
-  `components/ImageGenSettings.tsx` + `ImageGenAsk.tsx`, `lib/image-gen.ts`,
-  `locales/imagegen.ts`, `src/image-gen.test.ts`). The `renviel` tool
-  `image_generate {prompt, size: square|landscape|portrait, count 1–4}`,
-  offered only when Settings → Advanced → Images picks a way
-  (`Settings.image_gen {source, profile_id}`, never imported) and only
-  to turns a person watches, never read-only ones. **The way: a Codex
-  account signed in with ChatGPT** (`codex exec` delegation): the unmodified Codex CLI as that account
-  (`engine::cli_env_ops`), `exec --json --skip-git-repo-check --sandbox
-  read-only --cd <empty tmp>` with every MCP server of the profile's config
-  switched off by name (`engine::codex_mcp_off_args`:
-  `mcp_servers.<name>.enabled=false`; `-c mcp_servers={}` was merged with the
-  file's tables and left them running, codex 0.172.0) and low effort, asked
-  to use its own image tool on the description marked as another agent's
-  text (`codex_prompt`); Codex's built-in tool (`image_gen.imagegen`, gpt-image
-  under the hood) counts toward the plan's Codex limits, nothing is billed per
-  picture. The exec stream only says it made one; the file is at
-  `$CODEX_HOME/generated_images/<thread id>/exec-*.png` (`thread_images`:
-  that thread's folder only, PNG / JPEG / WebP by magic bytes, ≤ 25 MB).
-  An API-key Codex login is refused (Codex offers no image tool there), and
-  the settings list only ChatGPT-signed Codex accounts.
-  ~35 s a picture, 5 min cap; the run's pid is killed when the turn ends
-  (`end_turn`) or the app quits (`stop_all` in `kill_all_children`). **No
-  API-key way** (owner, 2026-10-26: an OpenAI key way existed for a day and was
-  removed): a person without a ChatGPT-signed Codex account adds an image MCP
-  server instead — the directory lists Higgsfield's official remote
-  (`https://mcp.higgsfield.ai/mcp`, OAuth through `mcp-remote`: 401 +
-  `WWW-Authenticate`, Clerk with dynamic client registration, checked
-  2026-10-26; generations spend the Higgsfield account's credits), and the
-  Images section says so. **Consent**: the first picture of a
-  session asks the main window (`image-gen` → `ImageGenAsk`: which account and
-  what it spends — the Codex plan's limits — This time /
-  This session / Don't allow; 50 s, a late "this session" still counts).
-  Pictures go to `~/.renviel/attachments/generated/<session>/` (0600) and back
-  to the agent as MCP images with their paths (the chat shows them on the tool
-  row like any MCP image). The `renviel` server now gets 300 s per call
-  (`TOOL_TIMEOUT_MS`): Claude Code's `MCP_TOOL_TIMEOUT` when the person set
-  none, Codex's `tool_timeout_sec` — a question plus a picture outlast the
-  default 60 s. Verified: Rust tests (prompt, thread folder, picture kinds),
-  4 vitest, the dialog and the settings in the browser mock, the
-  ignored `image_gen::tests::real_codex_makes_a_picture` with a real
-  ChatGPT-signed Codex (`RENVIEL_IMAGE_CODEX_HOME=$HOME/.codex`, codex-cli
-  0.155.1: one 1254×1254 PNG in 34 s), and the real Tauri window with the
-  owner's consent: claude 2.1.278 (fake-anthropic) called `image_generate`,
-  the question showed and was answered 30 s late, Codex made the picture, the
-  call outlasted 60 s, the picture showed under the turn (1 min 4 s in all);
-  nothing was written to the account's `config.toml`. **Not verified**: a
-  Higgsfield sign-in and generation (no account), Codex as the CALLING
-  agent (its own image tool is offered to it directly anyway), other codex
-  versions' folder layout, Windows at runtime.
+- **Pictures for agents** (2026-10-26, redone 2026-12-25; `image_gen.rs`,
+  `components/ImageAskCard.tsx` + `ImageGenCard.tsx` + `ImageGenSettings.tsx`,
+  `lib/image-gen.ts`, `locales/imagegen.ts`, `src/image-gen.test.ts`). The
+  `renviel` tool `image_generate {prompt, size: square|landscape|portrait,
+  count 1–4}`, on unless Settings → Advanced → Images is off
+  (`Settings.image_gen.source == "off"`; "" and the earlier "codex" are on;
+  never imported), offered only to turns a person watches, never read-only
+  ones. **The person picks the account on a card in the chat**, whoever the
+  calling agent is: `StreamEvent::Approval` of kind `"image"` (`title` = the
+  description, `body` = JSON with the accounts that can make it and why one
+  can't: API key, limit, not installed), so the attention layer, the message
+  box's Esc and every window treat it like any approval. One row: the
+  description (two lines, "Show all"), the account as a dropdown over the page
+  (the card never grows), Create, Don't allow, and below it what the account
+  spends. Create = that account for the session, up to `CAP` (10) pictures,
+  then it asks again; a no holds for the rest of the turn. The same call made
+  again joins the open question or the running picture, so a CLI's retry never
+  spends twice. After a plan's limit that provider's accounts aren't offered in
+  the session for an hour (never a switch to another account of the same
+  provider). **+ menu → Make a picture** puts a Picture tag and the account
+  menu in the message box; sending is the yes (`image_gen_allow`), and the
+  message asks the agent for the call, so the agent knows the picture.
+  **Two makers**, each the unmodified CLI as that account
+  (`engine::cli_env_ops`):
+  - **Codex signed in with ChatGPT**: `codex exec --json --skip-git-repo-check
+    --sandbox read-only --cd <empty tmp>`, every MCP server of the profile
+    switched off by name (`engine::codex_mcp_off_args`; `-c mcp_servers={}`
+    merged with the file's tables and left them running), low effort, asked to
+    use its own image tool on a description marked as another agent's text
+    (`maker_prompt`). The files are at `$CODEX_HOME/generated_images/<thread
+    id>/exec-*.png` (`thread_images`: that thread's folder only). An API-key
+    Codex login is refused: Codex offers no image tool there.
+  - **Antigravity** (`antigravity::make_pictures`): its own ACP agent in an
+    empty folder, no MCP servers, its session files removed after. It asks
+    before each tool: `generate_image` is allowed once per picture (never the
+    standing option), everything else is declined. The picture is the image
+    block of the finished call. An Antigravity turn's own pictures show in the
+    chat the same way (`RawImage`).
+  Kinds by magic bytes (PNG / JPEG / WebP), ≤ 25 MB, 5 min cap; the run is
+  stopped with the turn (`end_turn`), by the picture's Stop button
+  (`image_gen_stop`) or when the app quits (`stop_all`). **No API-key way of
+  Renviel's own**: a person with neither account adds an image MCP server
+  (the directory lists one; the Images section says so).
+  Pictures go to `~/.renviel/attachments/generated/<session>/` (0600, removed
+  with the session) and back to the agent as MCP images with their paths; for
+  CLIs that drop a tool's images the chat takes them from the tool's own answer
+  (`renviel-image:<session>/<file>`, `main::with_made_pictures`). The
+  `renviel` server gets 300 s per call where a CLI lets us say so
+  (`TOOL_TIMEOUT_MS`: Claude Code's `MCP_TOOL_TIMEOUT` when the person set
+  none, Codex's `tool_timeout_sec`); the others get an answer after 50 s that
+  says to call again, which joins the same question or picture. Verified
+  2026-12-25: Rust tests and vitest, and the ignored
+  `real_account_makes_a_picture` with a real Antigravity account (agent 1.4.5:
+  one 1376×768 JPEG in 41 s). **Not verified**: a plan's limit answered by
+  either service.
 - **Computer use (experimental, OFF by default)** (2026-10-26, owner's call:
   the earlier "not built" on computer use is reversed; `computer_use.rs`,
   `computer_mac.rs`, `computer_win.rs`, `computer_cursor.rs`,

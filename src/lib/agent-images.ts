@@ -1,5 +1,11 @@
 import type { ChatMsg, StreamEvent, ToolImage } from "../api";
+import { makesPictures } from "./image-gen";
 import { turnStart } from "./requests";
+
+/** `made` = made for the person, not a screenshot or a file it read */
+export interface ShownImage extends ToolImage {
+  made?: boolean;
+}
 
 /** At most this many pictures under an answer. */
 export const MAX_TURN_IMAGES = 12;
@@ -10,15 +16,16 @@ export function isAgentImage(path: string): boolean {
   return /[\\/]\.renviel[\\/]attachments[\\/]agent-images[\\/][^\\/]+[\\/][0-9a-f]{64}\.(png|jpg|gif|webp)$/i.test(path);
 }
 
-function collect(lists: Iterable<ToolImage[] | undefined>): ToolImage[] {
-  const out: ToolImage[] = [];
+function collect(rows: Iterable<{ name: string; images?: ToolImage[] }>): ShownImage[] {
+  const out: ShownImage[] = [];
   const seen = new Set<string>();
-  for (const list of lists) {
-    for (const img of list ?? []) {
+  for (const { name, images } of rows) {
+    const made = makesPictures(name);
+    for (const img of images ?? []) {
       if (out.length >= MAX_TURN_IMAGES) return out;
       if (!isAgentImage(img.path) || seen.has(img.path)) continue;
       seen.add(img.path);
-      out.push(img);
+      out.push(made ? { ...img, made } : img);
     }
   }
   return out;
@@ -26,18 +33,18 @@ function collect(lists: Iterable<ToolImage[] | undefined>): ToolImage[] {
 
 /** The pictures a turn's tool calls gave back: its rows before `idx` back to
  *  the request, in order, each copy once. */
-export function turnImages(msgs: ChatMsg[], idx: number): ToolImage[] {
+export function turnImages(msgs: ChatMsg[], idx: number): ShownImage[] {
   const start = turnStart(msgs, idx);
-  const rows: (ToolImage[] | undefined)[] = [];
+  const rows: { name: string; images?: ToolImage[] }[] = [];
   for (let i = start; i <= idx && i < msgs.length; i++) {
-    if (msgs[i].role === "tool") rows.push(msgs[i].tool?.images);
+    if (msgs[i].role === "tool") rows.push({ name: msgs[i].kind, images: msgs[i].tool?.images });
   }
   return collect(rows);
 }
 
 /** The running turn's pictures so far (its live tool entries). */
-export function liveImages(list: StreamEvent[]): ToolImage[] {
-  return collect(list.map((e) => (e.type === "tool" ? e.images : undefined)));
+export function liveImages(list: StreamEvent[]): ShownImage[] {
+  return collect(list.flatMap((e) => (e.type === "tool" ? [{ name: e.name, images: e.images }] : [])));
 }
 
 /** A picture's size on screen: its own size, made smaller (never larger) to

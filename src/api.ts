@@ -11,6 +11,7 @@ import type { SideNoteWhy } from "./lib/side-chat";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { providerName, SIGN_IN_UNAVAILABLE } from "./providers";
+import type { ImageMaker } from "./lib/image-gen";
 import { tt } from "./i18n";
 import { customCliErrorKey } from "./lib/custom-cli";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
@@ -1008,7 +1009,8 @@ export interface Settings {
   computer_use?: boolean;
   /** apps the person allowed "always"; changed only by `computerUseForgetApp` and the ask's answers */
   computer_use_apps?: { bundle: string; name: string }[];
-  /** how agents make pictures (image_gen.rs): off or a ChatGPT-signed Codex account */
+  /** pictures for agents (image_gen.rs): "off", else on ("codex" from an
+   *  earlier version, with the account it was set to) */
   image_gen?: { source: "" | "off" | "codex"; profile_id?: string | null };
   /** the in-app browser's named profiles (browser_profiles.rs); changed only
    *  by `browserProfileAdd` / `browserProfileRemove` */
@@ -1222,7 +1224,9 @@ export type StreamEvent =
   | {
       type: "approval";
       id: string;
-      /** "question": the agent asks the person — `body` = the questions as
+      /** "image": the agent wants a picture made — `title` = its description,
+       *  `body` = who can make it (lib/image-gen.ts), answered with
+       *  `imageGenAnswer`; "question": the agent asks the person — `body` = the questions as
        *  JSON (lib/questions.ts), answered with `answerQuestion` */
       kind: "command" | "stdin" | "file" | "question" | string;
       title: string;
@@ -1923,7 +1927,12 @@ export const api = {
   prInboxFetch: (sessionId: string, repo: string, number: number, allow?: string) =>
     invoke<PrHead>("pr_inbox_fetch", { sessionId, repo, number, allow: allow ?? null }),
   /** pictures for agents (image_gen.rs) */
-  imageGenAnswer: (req: number, answer: "once" | "session" | "no") => invoke<void>("image_gen_answer", { req, answer }),
+  imageGenAnswer: (sessionId: string, approvalId: string, profileId: string) =>
+    invoke<void>("image_gen_answer", { sessionId, approvalId, profileId }),
+  imageGenAccounts: (sessionId: string) => invoke<ImageMaker[]>("image_gen_accounts", { sessionId }),
+  imageGenAllow: (sessionId: string, profileId: string) => invoke<void>("image_gen_allow", { sessionId, profileId }),
+  imageGenNow: (sessionId: string) => invoke<ImageGenNow | null>("image_gen_now", { sessionId }),
+  imageGenStop: (sessionId: string) => invoke<void>("image_gen_stop", { sessionId }),
   /** an agent acting on a simulator or device (devices.rs) */
   deviceAgentAnswer: (req: number, answer: "once" | "session" | "no") => invoke<void>("device_agent_answer", { req, answer }),
   /** computer use (computer_use.rs) */
@@ -2283,17 +2292,16 @@ export interface ComputerUseRequest {
   reqs?: number[];
 }
 
-/** image_gen.rs asking the person before an agent's first picture of a session */
-export interface ImageGenRequest {
-  req: number;
-  kind: "ask";
+/** the picture being made in a session (image_gen.rs `Now`); no provider =
+ *  none is */
+export interface ImageGenNow {
   session_id: string;
-  source: "codex";
-  account: string;
+  provider: Provider | null;
+  label: string;
 }
 
-export function onImageGen(cb: (r: ImageGenRequest) => void) {
-  return listen<ImageGenRequest>("image-gen", (e) => cb(e.payload));
+export function onImageGen(cb: (r: ImageGenNow) => void) {
+  return listen<ImageGenNow>("image-gen", (e) => cb(e.payload));
 }
 
 /** devices.rs asking the person before an agent acts on a device: "use" =

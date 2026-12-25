@@ -12,7 +12,7 @@ use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 /// The largest image kept (decoded size).
-pub const MAX_BYTES: usize = 10 * 1024 * 1024;
+pub const MAX_BYTES: usize = 25 * 1024 * 1024;
 
 /// Where a session's images go.
 pub fn session_dir(root: &Path, session: &str) -> PathBuf {

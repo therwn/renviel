@@ -79,7 +79,7 @@ describe("a layer on its way out", () => {
   it("keeps drawing what it showed", async () => {
     const lastSrc = (await import("./lib/use-last.ts?raw")).default as string;
     expect(lastSrc).toMatch(/if \(value != null\) last\.current = value;/);
-    for (const f of ["DeviceAsk", "ImageGenAsk", "ComputerUseAsk", "IssueQueueDialog", "EditorView", "Chat", "Compare", "SubagentThread"])
+    for (const f of ["DeviceAsk", "ComputerUseAsk", "IssueQueueDialog", "EditorView", "Chat", "Compare", "SubagentThread"])
       expect(sources[`./components/${f}.tsx`], f).toMatch(/useLast\(/);
     // the picker clears its search as it opens, and finds its own panel, not another pane's closing one
     const picker = sources["./components/AccountModelPicker.tsx"];
