@@ -115,9 +115,11 @@ pub fn published_package(p: Provider) -> Option<&'static str> {
     })
 }
 
-/// whether `p`'s binary came from the Settings path override
-pub fn overridden(p: Provider, settings: &Settings) -> bool {
-    settings.bin(p).is_some_and(|b| Path::new(b).exists())
+/// whether `bin`, what `p` runs as (`engine::resolve_binary`), is the path
+/// named in Settings. That path can be there and not be used: a Cursor CLI
+/// that can't run an account is passed over
+pub fn overridden(p: Provider, settings: &Settings, bin: &Path) -> bool {
+    settings.bin(p).is_some_and(|b| Path::new(b) == bin)
 }
 
 /// `overridden` = the binary is the path named in Settings → Models: the
@@ -705,6 +707,16 @@ mod tests {
         for e in ["manual", "cli-update:running", "EACCES: permission denied, rename", "npm ERR! code ENOSPC", "No space left on device"] {
             assert!(!offline_error(e), "{e}");
         }
+    }
+
+    /// a path in Settings that is there and passed over isn't what runs
+    #[test]
+    fn only_the_path_that_runs_is_the_persons_own() {
+        let mut s = Settings::default();
+        s.bins.insert("cursor".into(), "/old/cursor-agent".into());
+        assert!(overridden(Provider::Cursor, &s, Path::new("/old/cursor-agent")));
+        assert!(!overridden(Provider::Cursor, &s, Path::new("/home/.local/bin/cursor-agent")));
+        assert!(!overridden(Provider::Grok, &s, Path::new("/old/cursor-agent")));
     }
 
     #[test]

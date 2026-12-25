@@ -173,4 +173,12 @@ describe("the device tools in words", () => {
     expect(row("device_open_url", { url: "fb://profile/123" })).toBe("Opened fb://profile/123 on the device");
     expect(row("device_open_url", { url: "http://example.com:8080/a" })).toBe("Opened example.com:8080 on the device");
   });
+
+  it("names the folder a search ran in, not the pattern Grok 2 puts behind it", () => {
+    setCurrentLanguage("en");
+    const row = (at: string) => toolPhrase("glob", JSON.stringify({ target_directory: at }), t);
+    expect(row("/w/src/**/*.txt")).toBe(row("/w/src"));
+    expect(row("/w/src")).toContain("src");
+    expect(row("*.txt")).toBe(row("."));
+  });
 });

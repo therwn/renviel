@@ -1740,13 +1740,14 @@ fn cursor_account(p: Provider, home: &std::path::Path) -> Option<String> {
 /// address (never the SuperGrok link 2.x adds, `…::xai-subscription`). `two`
 /// None = the version isn't known, and any entry counts.
 fn grok_sign_in(auth: &serde_json::Value, two: Option<bool>) -> Option<serde_json::Value> {
-    const TWO: &str = "cursor::session";
+    // a sign-in on Cursor's page, or by the account's own `auth_provider_command`
+    const TWO: [&str; 2] = ["cursor::session", "auth_command::session"];
     let all = auth.as_object()?;
     let mine: serde_json::Map<String, serde_json::Value> = all
         .iter()
         .filter(|(scope, _)| match two {
-            Some(true) => *scope == TWO,
-            Some(false) => *scope != TWO && !scope.ends_with("::xai-subscription"),
+            Some(true) => TWO.contains(&scope.as_str()),
+            Some(false) => !TWO.contains(&scope.as_str()) && !scope.ends_with("::xai-subscription"),
             None => true,
         })
         .map(|(k, v)| (k.clone(), v.clone()))
@@ -4743,6 +4744,9 @@ fn term_start(
     }
     // the command first: a refused account must not leave a pty behind
     let mut cli_provider = None;
+    // a Grok account's approval rules a project's own servers would run under
+    // stay out of its file while this terminal lives, as while a turn does
+    let mut grok_rule = None;
     // what the agents may read of it (term_buffer.rs): never an account's CLI
     let mut kind = term_buffer::Kind::Shell;
     let command = match profile_id.as_deref().filter(|p| !p.is_empty()) {
@@ -4753,7 +4757,11 @@ fn term_start(
             };
             cli_provider = Some(profile.provider);
             kind = term_buffer::Kind::AccountCli;
-            term_cli::command(&profile, &settings, &workdir, &[])?
+            let command = term_cli::command(&profile, &settings, &workdir, &[])?;
+            if profile.provider == Provider::Grok {
+                grok_rule = renviel_tools::hold_grok_rule_now(&profile.id, engine::profile_home(&profile), PathBuf::from(&workdir));
+            }
+            command
         }
         None => match custom_cli.as_deref().filter(|c| !c.is_empty()) {
             Some(cid) => {
@@ -4802,6 +4810,8 @@ fn term_start(
         });
         sink.ended();
         let _ = reader_app.emit("term-exit", json!({ "id": reader_id, "run": run }));
+        // (nothing holds the pty any more: the CLI is gone)
+        drop(grok_rule);
     });
     let old = state.terms.lock().unwrap().insert(
         id,
@@ -5075,7 +5085,7 @@ fn cli_updates(force: bool, state: State<AppState>) -> Vec<cli_updates::CliUpdat
     let settings = state.store.lock().unwrap_or_else(|e| e.into_inner()).settings.clone();
     let found: Vec<(Provider, PathBuf, bool)> = Provider::all()
         .iter()
-        .filter_map(|p| engine::resolve_binary(*p, &settings).map(|b| (*p, b, cli_updates::overridden(*p, &settings))))
+        .filter_map(|p| engine::resolve_binary(*p, &settings).map(|b| { let own = cli_updates::overridden(*p, &settings, &b); (*p, b, own) }))
         .collect();
     // the registry answers in parallel: one slow package mustn't hold the list
     std::thread::scope(|s| {
@@ -5094,7 +5104,7 @@ fn cli_updates(force: bool, state: State<AppState>) -> Vec<cli_updates::CliUpdat
 fn update_cli(app: AppHandle, provider: Provider, state: State<AppState>) -> Result<(), String> {
     let settings = state.store.lock().unwrap_or_else(|e| e.into_inner()).settings.clone();
     let bin = engine::resolve_binary(provider, &settings);
-    let how = cli_updates::method(provider, bin.as_deref(), cli_updates::overridden(provider, &settings));
+    let how = cli_updates::method(provider, bin.as_deref(), bin.as_deref().is_some_and(|b| cli_updates::overridden(provider, &settings, b)));
     if how == cli_updates::Method::None {
         return Err("manual".into());
     }
@@ -5114,7 +5124,7 @@ fn cli_version_now(app: &AppHandle, provider: Provider) -> Option<String> {
     let settings = app.state::<AppState>().store.lock().unwrap_or_else(|e| e.into_inner()).settings.clone();
     let bin = engine::resolve_binary(provider, &settings)?;
     let real = std::fs::canonicalize(&bin).unwrap_or_else(|_| bin.clone());
-    let now = cli_updates::method(provider, Some(&bin), cli_updates::overridden(provider, &settings));
+    let now = cli_updates::method(provider, Some(&bin), cli_updates::overridden(provider, &settings, &bin));
     cli_updates::installed_of(&now, Some(&real))
 }
 
@@ -5185,7 +5195,7 @@ fn cli_auto_update_pass(app: &AppHandle) -> bool {
     let mut offline = false;
     for p in Provider::all() {
         let Some(bin) = engine::resolve_binary(*p, &settings) else { continue };
-        let how = cli_updates::method(*p, Some(&bin), cli_updates::overridden(*p, &settings));
+        let how = cli_updates::method(*p, Some(&bin), cli_updates::overridden(*p, &settings, &bin));
         if provider_running(&state, *p) || installer::busy(*p) {
             continue;
         }
@@ -8012,6 +8022,7 @@ async fn run_attempt(
     let mut ctx_window: Option<u64> = None;
     // Grok turned a step down that needs the person's approval
     let mut grok_refused = false;
+    let grok_yolo = provider == Provider::Grok && cmd.as_std().get_args().any(|a| a == "--yolo");
     // latest main-thread context fill (claude-shaped streams)
     let mut fill: Option<u64> = None;
     let mut produced_output = false;
@@ -8415,7 +8426,7 @@ async fn run_attempt(
                     }
                     StreamEvent::Error { message } => {
                         let message = if grok_refused && message.trim() == "cancelled" && !turn_cancelled(running, session_id) {
-                            grok_stream::NEEDS_APPROVAL.to_string()
+                            if grok_yolo { grok_stream::HOOK_NEEDS_APPROVAL } else { grok_stream::NEEDS_APPROVAL }.to_string()
                         } else {
                             message
                         };
@@ -11222,6 +11233,9 @@ struct BinaryStatus {
     source: &'static str,
     /// a non-empty override was given but doesn't exist on disk
     override_missing: bool,
+    /// the path given is there but isn't used: that CLI can't run a Renviel
+    /// account (engine::runs_cursor_accounts)
+    override_refused: bool,
     version: Option<String>,
     error: Option<String>,
 }
@@ -11238,16 +11252,19 @@ async fn check_binary(
     let override_missing = !typed.is_empty() && !std::path::Path::new(&typed).exists();
     settings.bins.insert(provider.as_str().to_string(), typed.clone());
     let resolved = engine::resolve_binary(provider, &settings);
+    let own = resolved.as_deref().is_some_and(|b| cli_updates::overridden(provider, &settings, b));
+    let override_refused = !typed.is_empty() && !override_missing && !own;
     let Some(bin) = resolved else {
         return Ok(BinaryStatus {
             path: None,
             source: "missing",
             override_missing,
+            override_refused,
             version: None,
             error: None,
         });
     };
-    let source = if !typed.is_empty() && !override_missing { "override" } else { "auto" };
+    let source = if own { "override" } else { "auto" };
     let mut cmd = engine::base_command(&bin);
     cmd.arg("--version")
         .stdin(Stdio::null())
@@ -11276,6 +11293,7 @@ async fn check_binary(
         path: Some(bin.display().to_string()),
         source,
         override_missing,
+        override_refused,
         version,
         error,
     })
@@ -14825,6 +14843,9 @@ mod tests {
         assert_eq!((who(&[two, link], Some(false)), who(&[two, link], Some(true))), (None, is("two@x.dev")));
         assert_eq!((who(&[], Some(false)), who(&[], Some(true)), who(&[], None)), (None, None, None));
         assert_eq!(who(&[r#""cursor::session":{"token":"t"}"#], Some(true)), is("logged in"));
+        // signed in by a command of the account's own config
+        let own = r#""auth_command::session":{"auth_mode":"external","token":"t"}"#;
+        assert_eq!((who(&[own], Some(false)), who(&[own], Some(true))), (None, is("logged in")));
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(super::grok_account(&dir, None), None);
         // its sign-in may ask to compare a code

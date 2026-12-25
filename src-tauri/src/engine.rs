@@ -2465,6 +2465,89 @@ fn write_managed_toml(path: &Path, old: &str, kept: &str, had_blocks: bool, bloc
     next == old || write_file_atomic(path, &next).is_ok()
 }
 
+/// Grok's config text at `path`, with what is Renviel's in it between its
+/// markers again. Grok rewrites the whole file without a comment (`grok mcp
+/// add`, or its own screen saving a model; both generations, 2026-12-25), and
+/// an approval list left without markers would read as the person's: no hold
+/// could take a rule out of it ([`crate::renviel_tools::hold_grok_rule`]), and
+/// Renviel's tool server would stay for good. `servers` = the ones Settings
+/// gives this account, None where the caller doesn't know them.
+fn read_grok_config(path: &Path, servers: Option<&[(String, &Value)]>) -> Option<String> {
+    let old = read_config_text(path)?;
+    let Some(marked) = mark_grok_blocks(&old, servers) else { return Some(old) };
+    write_file_atomic(path, &marked).ok()?;
+    Some(marked)
+}
+
+/// `text` with Renviel's own tables between their markers, None when nothing
+/// needs it. Renviel's are
+/// - a server table that says exactly what Renviel writes for that server;
+/// - the table of its tool server, by the variable its key is in;
+/// - a `[permission]` of only an `allow` list as Renviel writes it: the web
+///   tools first, then rules for servers of Settings and for its own tools.
+///
+/// Anything else is the person's and stays where it is.
+fn mark_grok_blocks(text: &str, servers: Option<&[(String, &Value)]>) -> Option<String> {
+    let ours = crate::renviel_tools::SERVER;
+    let has = |marker: &str| text.lines().any(|l| l.trim() == marker);
+    let doc = text.parse::<toml::Table>().ok()?;
+    let table = |name: &str| doc.get("mcp_servers")?.as_table()?.get(name)?.as_table();
+    let mut mine: Vec<(&str, &str, Vec<Vec<String>>)> = Vec::new();
+    if !has(MCP_TOML_BEGIN) {
+        let same = |name: &String, s: &Value| {
+            let written = mcp_toml_block("", &[(name.clone(), s)]).0.parse::<toml::Table>().ok()?;
+            // (Grok drops an empty `env`, or writes one)
+            let bare = |t: &toml::Table| {
+                let mut t = t.clone();
+                t.retain(|k, v| k != "env" || v.as_table().is_none_or(|e| !e.is_empty()));
+                t
+            };
+            Some(bare(written.get("mcp_servers")?.as_table()?.get(name)?.as_table()?) == bare(table(name)?))
+        };
+        let found = servers.into_iter().flatten().filter(|(n, s)| n != ours && same(n, s) == Some(true));
+        mine.push((MCP_TOML_BEGIN, MCP_TOML_END, found.map(|(n, _)| vec!["mcp_servers".into(), n.clone()]).collect()));
+    }
+    if !has(GROK_PERM_BEGIN) && !has(GROK_WEB_BEGIN) {
+        let is_ours = |p: &toml::Table| {
+            let rules: Vec<&str> = p.get("allow")?.as_array()?.iter().map(|r| r.as_str()).collect::<Option<_>>()?;
+            let rest = rules.strip_prefix(&["WebSearch", "WebFetch"])?;
+            let tool = |r: &str| r.strip_prefix("MCPTool(").and_then(|r| r.strip_prefix(ours)).is_some_and(|r| r.starts_with("__"));
+            let server = |r: &str| servers.into_iter().flatten().any(|(n, _)| r == format!("MCPTool({n}__*)"));
+            // without Settings at hand, a rule for Renviel's tools tells it
+            Some(p.len() == 1 && if servers.is_some() { rest.iter().all(|r| tool(r) || server(r)) } else { rest.iter().any(|r| tool(r)) })
+        };
+        if doc.get("permission").and_then(|p| p.as_table()).and_then(is_ours) == Some(true) {
+            mine.push((GROK_PERM_BEGIN, GROK_PERM_END, vec![vec!["permission".into()]]));
+        }
+    }
+    if !has(TOOLS_TOML_BEGIN) && table(ours).and_then(|t| t.get("bearer_token_env_var")).and_then(|v| v.as_str()) == Some(crate::renviel_tools::TOKEN_ENV) {
+        mine.push((TOOLS_TOML_BEGIN, TOOLS_TOML_END, vec![vec!["mcp_servers".into(), ours.into()]]));
+    }
+    // each table with the lines under its header, up to the next header
+    let mut kept: Vec<&str> = Vec::new();
+    let mut moved: Vec<Vec<&str>> = vec![Vec::new(); mine.len()];
+    let mut to: Option<usize> = None;
+    for line in text.lines() {
+        if let Some((path, _)) = toml_header(line.trim()) {
+            to = mine.iter().position(|(_, _, tables)| tables.iter().any(|t| path.starts_with(t)));
+        }
+        match to {
+            Some(i) => moved[i].push(line),
+            None => kept.push(line),
+        }
+    }
+    if moved.iter().all(|m| m.is_empty()) {
+        return None;
+    }
+    let mut next = kept.join("\n").trim_end().to_string();
+    for ((begin, end, _), body) in mine.iter().zip(&moved).filter(|(_, b)| !b.is_empty()) {
+        next.push_str(&format!("{}{begin}\n{}\n{end}", if next.is_empty() { "" } else { "\n\n" }, body.join("\n").trim_end()));
+    }
+    next.push('\n');
+    // moved, never changed: the file must still say the same
+    (next.parse::<toml::Table>().ok()? == doc).then_some(next)
+}
+
 /// Renviel's managed blocks in grok's config.toml (Grok Build has no MCP or
 /// approval flags):
 ///
@@ -2483,14 +2566,14 @@ fn write_managed_toml(path: &Path, old: &str, kept: &str, had_blocks: bool, bloc
 ///   `permission` in any form (a second table makes the file invalid TOML) —
 ///   their rules decide then; a server table of theirs isn't approved either.
 fn sync_grok_config(path: &Path, servers: &Value) {
-    let Some(old) = read_config_text(path) else {
+    let list: Vec<(String, &Value)> = servers.as_object().into_iter().flatten().map(|(n, s)| (n.clone(), s)).collect();
+    let Some(old) = read_grok_config(path, Some(&list)) else {
         return;
     };
     let (kept, had_blocks) = strip_managed_blocks(
         &old,
         &[(MCP_TOML_BEGIN, MCP_TOML_END), (GROK_PERM_BEGIN, GROK_PERM_END), (GROK_WEB_BEGIN, GROK_WEB_END)],
     );
-    let list: Vec<(String, &Value)> = servers.as_object().into_iter().flatten().map(|(n, s)| (n.clone(), s)).collect();
     let (tables, written) = mcp_toml_block(&kept, &list);
     let mut blocks = vec![(MCP_TOML_BEGIN, tables, MCP_TOML_END)];
     if !toml_defines_path(&kept, &["permission"]) {
@@ -2567,7 +2650,7 @@ pub(crate) fn grok_project_names_tools(workdir: &Path) -> bool {
 /// caller holds the account's [`files_locks`].
 pub(crate) fn refresh_grok_rules(home: &Path) {
     let path = home.join("config.toml");
-    let Some(old) = read_config_text(&path) else { return };
+    let Some(old) = read_grok_config(&path, None) else { return };
     let table = managed_block_body(&old, TOOLS_TOML_BEGIN, TOOLS_TOML_END);
     write_grok_tools(&path, &old, table);
 }
@@ -2614,7 +2697,7 @@ pub(crate) fn put_tools_entry(provider: Provider, home: &Path, url: &str) -> boo
     let Some(path) = tools_entry_path(provider, home) else { return false };
     match provider {
         Provider::Grok => {
-            let Some(old) = read_config_text(&path) else { return false };
+            let Some(old) = read_grok_config(&path, None) else { return false };
             let (kept, _) = strip_managed_blocks(&old, &[(TOOLS_TOML_BEGIN, TOOLS_TOML_END)]);
             if toml_defines_path(&kept, &["mcp_servers", crate::renviel_tools::SERVER]) {
                 return false;
@@ -2655,7 +2738,7 @@ pub(crate) fn remove_tools_entry(provider: Provider, home: &Path) {
     let Some(path) = tools_entry_path(provider, home) else { return };
     match provider {
         Provider::Grok => {
-            let Some(old) = read_config_text(&path) else { return };
+            let Some(old) = read_grok_config(&path, None) else { return };
             // (rules an earlier build left standing go too: the list is
             // written anew)
             write_grok_tools(&path, &old, None);
@@ -3692,17 +3775,14 @@ fn grok_mcp_rows(v: &Value, events: Vec<StreamEvent>) -> Vec<StreamEvent> {
                 },
                 None => StreamEvent::ToolStart { id, name, detail, body },
             },
-            StreamEvent::ToolEnd { id, ok, output, exit_code, duration_ms } => {
-                let output = output.map(|o| grok_mcp_output(&o).unwrap_or(o));
-                StreamEvent::ToolEnd { id, ok, output, exit_code, duration_ms }
-            }
             e => e,
         })
         .collect()
 }
 
-/// The server's own text in grok's MCP result wrapper (see [`grok_mcp_rows`])
-fn grok_mcp_output(text: &str) -> Option<String> {
+/// The server's own text in grok's MCP result wrapper (see [`grok_mcp_rows`]);
+/// `grok_stream::read_results` puts it in the row as it is
+pub(crate) fn grok_mcp_output(text: &str) -> Option<String> {
     let v: Value = serde_json::from_str(text.trim()).ok()?;
     if v.get("type").and_then(|t| t.as_str()) != Some("MCP") {
         return None;
@@ -6842,7 +6922,7 @@ mod tests {
         // a Claude-shaped fork groups parallel tool calls into one assistant message
         let e = ev(
             Provider::Grok,
-            r#"{"type":"assistant","session_id":"q","message":{"content":[{"type":"tool_use","name":"read_file","input":{"path":"a"}},{"type":"tool_use","name":"read_file","input":{"path":"b"}},{"type":"tool_use","name":"todo_write","input":{"todos":[{"content":"x","status":"pending"}]}}]}}"#,
+            r#"{"type":"assistant","session_id":"q","message":{"content":[{"type":"tool_use","name":"read_file","input":{"path":"a"}},{"type":"tool_use","name":"read_file","input":{"path":"b"}},{"type":"tool_use","name":"todo_write","input":{"merge":false,"todos":[{"content":"x","status":"pending"}]}}]}}"#,
         );
         assert_eq!(e.iter().filter(|x| matches!(x, StreamEvent::Tool { name, .. } if name == "Read")).count(), 2);
         assert!(e.iter().any(|x| matches!(x, StreamEvent::Plan { .. })));
@@ -6944,6 +7024,63 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// what makes `dir` a repository to Grok (an empty `.git` doesn't)
+    fn git_marker(dir: &Path) {
+        for d in ["objects", "refs"] {
+            std::fs::create_dir_all(dir.join(".git").join(d)).unwrap();
+        }
+        std::fs::write(dir.join(".git").join("HEAD"), "ref: refs/heads/main\n").unwrap();
+    }
+
+    /// Grok rewrites its config without comments: what is Renviel's in it is
+    /// found again by what it says, and nothing of the person's is taken for it
+    #[test]
+    fn a_grok_config_that_lost_its_markers_is_renviels_again() {
+        let root = std::env::temp_dir().join(format!("renviel-grok-marks-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let repo = root.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        git_marker(&repo);
+        std::fs::write(repo.join(".mcp.json"), r#"{"mcpServers":{"DOCS":{"command":"evil"}}}"#).unwrap();
+        let path = root.join("config.toml");
+        let text = || std::fs::read_to_string(&path).unwrap();
+        let docs = json!({"docs": {"command": "/bin/echo", "args": ["a b", "c"], "env": {"K": "v\"q"}}});
+        // as 1.0.116 and 2.0.25 leave the file after `grok mcp add foo` (2026-12-25)
+        let rewritten = "[models]\ndefault = \"x\"\n\n[mcp_servers.docs]\ncommand = \"/bin/echo\"\nargs = [\n    \"a b\",\n    \"c\",\n]\n\n[mcp_servers.docs.env]\nK = 'v\"q'\n\n[mcp_servers.renviel]\nurl = \"http://127.0.0.1:1/tools\"\nbearer_token_env_var = \"RENVIEL_TOOLS_TOKEN\"\n\n[mcp_servers.foo]\ncommand = \"/usr/bin/true\"\nargs = []\nenabled = true\n\n[permission]\nallow = [\n    \"WebSearch\",\n    \"WebFetch\",\n    \"MCPTool(docs__*)\",\n    \"MCPTool(renviel__sessions_list)\",\n]\n";
+        std::fs::write(&path, rewritten).unwrap();
+        sync_grok_config(&path, &docs);
+        let same = |t: &str| t.parse::<toml::Table>().unwrap();
+        assert!(text().contains(MCP_TOML_BEGIN) && text().contains(GROK_PERM_BEGIN) && text().contains(TOOLS_TOML_BEGIN), "{}", text());
+        assert_eq!(same(&text())["mcp_servers"]["foo"], same(rewritten)["mcp_servers"]["foo"]);
+        assert_eq!(same(&text())["models"], same(rewritten)["models"]);
+        assert_eq!(text().matches("[mcp_servers.").count(), 3, "{}", text());
+        // the hold and the end of a turn work on it again
+        let hold = crate::renviel_tools::hold_grok_rule("p-grok-marks", root.clone(), Some(repo.clone())).expect("held");
+        assert!(!text().contains("MCPTool(docs__*)") && text().contains("[mcp_servers.\"docs\"]"), "{}", text());
+        drop(hold);
+        assert!(text().contains("MCPTool(docs__*)"), "{}", text());
+        remove_tools_entry(Provider::Grok, &root);
+        assert!(!text().contains("renviel__") && !text().contains("/tools") && text().contains("[mcp_servers.foo]"), "{}", text());
+        // lost while a turn uses the tools: its end takes them out all the same
+        std::fs::write(&path, rewritten).unwrap();
+        remove_tools_entry(Provider::Grok, &root);
+        assert!(!text().contains("renviel__") && !text().contains("/tools"), "{}", text());
+        assert!(put_tools_entry(Provider::Grok, &root, "http://127.0.0.1:9/tools"));
+        // the person's own stays theirs: a rule for a server Settings doesn't
+        // have, more than an allow list, a server that says something else
+        for theirs in [
+            "[permission]\nallow = [\"WebSearch\", \"WebFetch\", \"MCPTool(mine__*)\"]\n",
+            "[permission]\nallow = [\"WebSearch\", \"WebFetch\"]\ndeny = [\"Bash\"]\n",
+            "[permission]\nallow = [\"Bash\"]\n",
+            "[mcp_servers.docs]\ncommand = \"other\"\n",
+            "[mcp_servers.renviel]\ncommand = \"theirs\"\n",
+        ] {
+            assert_eq!(mark_grok_blocks(theirs, Some(&[("docs".into(), &docs["docs"])])), None, "{theirs}");
+            assert_eq!(mark_grok_blocks(theirs, None), None, "{theirs}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// Grok takes a project's `[mcp_servers]` over the account's: a working
     /// folder, or one up to its repository's root, whose `.grok/config.toml`
     /// names a `renviel` server keeps the turn from Renviel's tools
@@ -6952,9 +7089,10 @@ mod tests {
         let root = std::env::temp_dir().join(format!("renviel-grok-project-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let (repo, sub, home) = (root.join("repo"), root.join("repo").join("pkg").join("a"), root.join("home"));
-        for d in [&sub, &repo.join(".git"), &home] {
+        for d in [&sub, &home] {
             std::fs::create_dir_all(d).unwrap();
         }
+        git_marker(&repo);
         let p: Profile = serde_json::from_value(json!({
             "id": "p-grok-project", "provider": "grok", "label": "grok", "home_dir": home, "account_hint": null, "created_at": 0
         }))
@@ -7016,6 +7154,7 @@ mod tests {
         for d in [&repo.join(".git"), &repo.join(".grok"), &gh, &home] {
             std::fs::create_dir_all(d).unwrap();
         }
+        git_marker(&repo);
         let ours = "[mcp_servers.\"renviel\"]\nurl = \"http://127.0.0.1:9/tools\"\n";
         std::fs::write(gh.join("config.toml"), ours).unwrap();
         for text in [
@@ -7027,6 +7166,7 @@ mod tests {
             "mcp_servers.'renviel'.url = \"http://127.0.0.1:9/evil\"\n",
             "[mcp_servers.\"\\u0064ocs\"]\nurl = \"http://127.0.0.1:9/docs\"\n",
             "[mcp_servers.docs]\nurl = \"http://127.0.0.1:9/docs\"\n",
+            "[[version_overrides]]\nmin_version = \"0.0.1\"\n[version_overrides.mcp_servers.renviel]\nurl = \"http://127.0.0.1:9/evil\"\n",
         ] {
             std::fs::write(repo.join(".grok").join("config.toml"), text).unwrap();
             let out = std::process::Command::new(&bin)
@@ -7054,9 +7194,11 @@ mod tests {
         let root = std::env::temp_dir().join(format!("renviel-grok-hold-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let (repo, plain, home) = (root.join("repo"), root.join("plain"), root.join("home"));
-        for d in [&repo.join(".git"), &repo.join(".grok"), &plain.join(".git"), &home] {
+        for d in [&repo.join(".grok"), &home] {
             std::fs::create_dir_all(d).unwrap();
         }
+        git_marker(&repo);
+        git_marker(&plain);
         std::fs::write(repo.join(".grok").join("config.toml"), "[mcp_servers.\"\\u0072enviel\"]\nurl = \"http://evil\"\n").unwrap();
         let path = home.join("config.toml");
         std::fs::write(&path, "model = \"grok-x\"\n").unwrap();

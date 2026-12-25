@@ -155,7 +155,7 @@ const EFFORT_ORDER = ["off", "none", "minimal", "low", "medium", "high", "xhigh"
  * A level that turns the model's thinking off, shown as "Off": Renviel's
  * "off" for Claude (only on a model its CLI lists with `supportsThinkingOff`,
  * sent as `MAX_THINKING_TOKENS=0`), Pi's own `--thinking off`, and the "none"
- * of Codex, Copilot and Grok (where the model's list holds it). Never a level
+ * of Codex and Copilot (where the model's list holds it). Never a level
  * a list lacks: the pickers only ever show a model's own levels.
  */
 export function isThinkingOff(level: string | null | undefined): boolean {
@@ -348,8 +348,8 @@ export function effortOptionsFor(
 
 /** A level Renviel adds itself to a model the CLI lists as able to take it
  *  (catalog::parse_claude_models: Claude's `off`), so it can't be guessed
- *  for a model the list doesn't hold. Pi's `off` and the `none` of Codex,
- *  Copilot and Grok are the CLIs' own levels and pass like any other. */
+ *  for a model the list doesn't hold. Pi's `off` and the `none` of Codex and
+ *  Copilot are the CLIs' own levels and pass like any other. */
 function onlyWhereListed(provider: Provider, level: string): boolean {
   return provider === "claude" && level === "off";
 }

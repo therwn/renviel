@@ -3,6 +3,7 @@ import type { Profile, Session } from "../api";
 import type { I18nKey } from "../i18n";
 import { accountName } from "./account-name";
 import { overCap, stepUsage, type UsageEntry } from "./budgets";
+import { turnErrorText } from "./turn-error";
 import { fillPrompt, reviewSince, stepProblem, stepProfile, turnOutcome, Workflow, workflowProblem, WorkflowRun } from "./workflows";
 
 // Drives workflow runs: one per session, step by step, through the same
@@ -223,7 +224,7 @@ export function useWorkflowRunner(deps: RunnerDeps) {
             // its cap stopped it (or this step reached it): nothing more is sent
             if (overBudget && (!ok || i + 1 < run.workflow.steps.length)) return stopOnBudget(ok);
             const out = turnOutcome(after, sentAt);
-            if (!out.ok) return fail(out.limit ? d.t("ws.wf.err.limit", { error: out.error }) : out.error || d.t("ws.wf.err.noReply"));
+            if (!out.ok) return fail(out.limit ? d.t("ws.wf.err.limit", { error: out.error }) : out.error ? turnErrorText(out.error, d.t) : d.t("ws.wf.err.noReply"));
             // A turn that did not end well and left no error row is one a
             // person stopped: its partial reply is not the step's answer, and
             // the next step must not be sent on their Stop. The run pauses

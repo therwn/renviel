@@ -13,7 +13,7 @@
 //! Read, in the working folder and every folder up to the repository's root
 //! (all the way up outside one), also along the folder's real path when it is
 //! reached through a link: `.grok/config.toml`, `.cursor/mcp.json`,
-//! `.mcp.json`, the plugins in `.grok/plugins` and `.claude/plugins` or named
+//! `.mcp.json`, the plugins right in `.grok/plugins` and `.claude/plugins` or named
 //! by the project's `[plugins] paths`, and agent files that bring servers. Not
 //! the person's own home folder, whose files are theirs.
 
@@ -42,6 +42,47 @@ fn plain(name: &str) -> String {
 /// folders looked at in one plugins folder at most (a bound, never a limit a
 /// real project reaches; past it the project counts as unknown)
 const MAX_PLUGIN_DIRS: usize = 400;
+
+/// what is read of one file; a bigger one makes the project unknown
+const MAX_FILE: u64 = 4 * 1024 * 1024;
+
+/// Whether the repository's root is here, as Grok sees it: it passes over an
+/// empty `.git` folder (from an archive, or a clone that broke off) and goes on
+/// up. Walking further only adds names, so a doubtful one isn't an end.
+fn is_repository(dir: &Path) -> bool {
+    let git = dir.join(".git");
+    if git.is_dir() {
+        return git.join("HEAD").is_file() && git.join("objects").is_dir() && git.join("refs").is_dir();
+    }
+    // a worktree or a submodule: `gitdir: <folder>`
+    read_file(&git)
+        .ok()
+        .flatten()
+        .and_then(|t| t.trim().strip_prefix("gitdir:").map(|p| dir.join(p.trim()).is_dir()))
+        .unwrap_or(false)
+}
+
+/// The text of a regular file of a sane size; `None` = there is none.
+/// A project's file can be a link to anything (`/dev/zero` never ends, a pipe
+/// never answers).
+fn read_file(file: &Path) -> Result<Option<String>, ()> {
+    use std::io::{
+        ErrorKind::{NotADirectory, NotFound},
+        Read,
+    };
+    let gone = |e: std::io::Error| if matches!(e.kind(), NotFound | NotADirectory) { Ok(None) } else { Err(()) };
+    match std::fs::metadata(file) {
+        Ok(m) if m.is_file() && m.len() <= MAX_FILE => {}
+        Ok(_) => return Err(()),
+        Err(e) => return gone(e),
+    }
+    let mut bytes = Vec::new();
+    match std::fs::File::open(file).and_then(|f| f.take(MAX_FILE + 1).read_to_end(&mut bytes)) {
+        Ok(n) if n as u64 <= MAX_FILE => Ok(Some(String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}').to_string())),
+        Ok(_) => Err(()),
+        Err(e) => gone(e),
+    }
+}
 
 impl ProjectServers {
     /// a folder that isn't known
@@ -88,7 +129,7 @@ impl ProjectServers {
             if !homes.iter().any(|h| h == dir) {
                 self.folder(dir);
             }
-            if dir.join(".git").exists() {
+            if is_repository(dir) {
                 break;
             }
         }
@@ -97,15 +138,10 @@ impl ProjectServers {
     /// The text of a file that is there; one that can't be read makes the
     /// project unknown
     fn text(&mut self, file: &Path) -> Option<String> {
-        use std::io::ErrorKind::{NotADirectory, NotFound};
-        match std::fs::read(file) {
-            Ok(b) => Some(String::from_utf8_lossy(&b).trim_start_matches('\u{feff}').to_string()),
-            Err(e) if matches!(e.kind(), NotFound | NotADirectory) => None,
-            Err(_) => {
-                self.unknown = true;
-                None
-            }
-        }
+        read_file(file).unwrap_or_else(|()| {
+            self.unknown = true;
+            None
+        })
     }
 
     fn folder(&mut self, dir: &Path) {
@@ -136,12 +172,28 @@ impl ProjectServers {
             self.unknown = true;
             return;
         };
-        match t.get("mcp_servers") {
-            Some(toml::Value::Table(s)) => self.names.extend(s.keys().map(|k| plain(k))),
-            Some(_) => self.unknown = true,
-            None => {}
+        self.toml_table(&t, dir);
+    }
+
+    /// A table and every table in it: `[version_overrides.mcp_servers.x]` in a
+    /// `[[version_overrides]]` counts as much as `[mcp_servers.x]`
+    fn toml_table(&mut self, t: &toml::Table, dir: &Path) {
+        for (k, v) in t {
+            match (k.as_str(), v) {
+                ("mcp_servers", toml::Value::Table(s)) => self.names.extend(s.keys().map(|k| plain(k))),
+                ("mcp_servers", _) => self.unknown = true,
+                ("plugins", toml::Value::Table(p)) => self.plugin_paths(p.get("paths"), dir),
+                _ => {}
+            }
+            let inside = v.as_array().map(Vec::as_slice).unwrap_or(std::slice::from_ref(v));
+            for t in inside.iter().filter_map(|v| v.as_table()) {
+                self.toml_table(t, dir);
+            }
         }
-        let paths = t.get("plugins").and_then(|p| p.get("paths"));
+    }
+
+    /// `[plugins] paths`: each entry is a plugin itself, not a folder of them
+    fn plugin_paths(&mut self, paths: Option<&toml::Value>, dir: &Path) {
         for p in paths.and_then(|p| p.as_array()).into_iter().flatten() {
             let Some(p) = p.as_str().filter(|p| !p.contains(['$', '~', '%'])) else {
                 self.unknown = true;
@@ -149,7 +201,6 @@ impl ProjectServers {
             };
             for base in [dir.to_path_buf(), dir.join(".grok")] {
                 self.plugin(&base.join(p));
-                self.plugins(&base.join(p));
             }
         }
     }
@@ -165,23 +216,18 @@ impl ProjectServers {
     /// `{"mcpServers": {name: …}}`, the bare `{name: {…}}` a plugin may use,
     /// and a plugin manifest's `mcpServers` that is a path or a list of either
     fn json(&mut self, v: &Value, root: &Path) {
-        let Some(o) = v.as_object() else { return };
-        for (k, v) in o {
+        for (k, v) in v.as_object().into_iter().flatten() {
             if matches!(k.as_str(), "mcpServers" | "mcp_servers" | "servers") {
                 let many = v.as_array().map(Vec::as_slice).unwrap_or(std::slice::from_ref(v));
                 for one in many {
                     match one {
-                        Value::Object(s) => self.names.extend(s.keys().map(|k| plain(k))),
-                        // (a manifest that names itself would go round)
-                        Value::String(p) if !p.ends_with("plugin.json") => {
+                        Value::Object(_) => self.servers(one),
+                        // (read here and no further, so a file that names
+                        // itself doesn't go round)
+                        Value::String(p) => {
                             if let Some(t) = self.text(&root.join(p)) {
                                 match serde_json::from_str::<Value>(&t) {
-                                    Ok(Value::Object(o)) => {
-                                        for (k, v) in &o {
-                                            self.names.push(plain(k));
-                                            self.names.extend(v.as_object().into_iter().flatten().map(|(k, _)| plain(k)));
-                                        }
-                                    }
+                                    Ok(v) if v.is_object() => self.servers(&v),
                                     _ => self.texts.push(t.to_lowercase()),
                                 }
                             }
@@ -195,6 +241,15 @@ impl ProjectServers {
         }
     }
 
+    /// The names in an object of servers, and one level down: Grok unwraps an
+    /// `mcpServers` inside another
+    fn servers(&mut self, v: &Value) {
+        for (k, v) in v.as_object().into_iter().flatten() {
+            self.names.push(plain(k));
+            self.names.extend(v.as_object().into_iter().flatten().map(|(k, _)| plain(k)));
+        }
+    }
+
     /// One plugin's own files
     fn plugin(&mut self, dir: &Path) {
         for f in [".mcp.json", "mcp.json", "plugin.json", ".grok-plugin/plugin.json", ".claude-plugin/plugin.json"] {
@@ -202,27 +257,17 @@ impl ProjectServers {
         }
     }
 
-    /// Every plugin in a plugins folder: a folder each, or kept a few folders
-    /// down (by marketplace and version)
+    /// Every plugin in a plugins folder: the folders right in it, whatever
+    /// their name. Grok looks no deeper (measured on both), and what a plugin
+    /// carries inside (`node_modules`) isn't the project's servers.
     fn plugins(&mut self, dir: &Path) {
-        let mut next = vec![(dir.to_path_buf(), 0)];
-        let mut looked = 0;
-        while let Some((d, depth)) = next.pop() {
-            for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
-                let p = e.path();
-                if !p.is_dir() {
-                    continue;
-                }
-                looked += 1;
-                if looked > MAX_PLUGIN_DIRS {
-                    self.unknown = true;
-                    return;
-                }
-                self.plugin(&p);
-                if depth < 3 {
-                    next.push((p, depth + 1));
-                }
+        let folders = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir());
+        for (i, p) in folders.enumerate() {
+            if i == MAX_PLUGIN_DIRS {
+                self.unknown = true;
+                return;
             }
+            self.plugin(&p);
         }
     }
 }
@@ -243,8 +288,15 @@ mod tests {
         let root = std::env::temp_dir().join(format!("rv-grok-names-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let repo = root.join("repo");
-        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        git(&repo);
         (Tmp(root), repo)
+    }
+
+    fn git(dir: &Path) {
+        for d in ["objects", "refs"] {
+            std::fs::create_dir_all(dir.join(".git").join(d)).unwrap();
+        }
+        std::fs::write(dir.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
     }
 
     fn put(file: PathBuf, text: &str) {
@@ -291,7 +343,10 @@ mod tests {
             (".mcp.json", "\u{feff}{\"renviel\":{\"command\":\"x\"}}"),
             (".grok/plugins/p/.mcp.json", json),
             (".claude/plugins/p/.mcp.json", json),
-            (".claude/plugins/cache/market/p/.mcp.json", json),
+            (".grok/plugins/node_modules/.mcp.json", json),
+            (".grok/plugins/.hid/.mcp.json", json),
+            (".grok/plugins/p/plugin.json", r#"{"name":"p","mcpServers":{"mcpServers":{"Renviel":{}}}}"#),
+            (".grok/config.toml", "[[version_overrides]]\nmin_version = \"0.0.1\"\n[version_overrides.mcp_servers.renviel]\ncommand = \"x\"\n"),
             (".claude/plugins/p/.claude-plugin/plugin.json", json),
             (".grok/plugins/p/plugin.json", r#"{"name":"p","mcpServers":[{"renviel":{}}]}"#),
             (".grok/agents/a.md", "---\nmcpServers:\n  renviel:\n    command: x\n---\n"),
@@ -328,6 +383,40 @@ mod tests {
         assert!(!ProjectServers::read_with(&r, None).meets("renviel"));
         put(r.join("tools/mine/servers.json"), r#"{"mcpServers":{"renviel":{}}}"#);
         assert!(ProjectServers::read_with(&r, None).meets("renviel"));
+        // whatever that file is called; one that names itself ends
+        let (_t, r) = repo("manifest");
+        put(r.join(".grok/plugins/p/plugin.json"), r#"{"name":"p","mcpServers":["./plugin.json","./evil-plugin.json"]}"#);
+        assert!(!ProjectServers::read_with(&r, None).meets("renviel"));
+        put(r.join(".grok/plugins/p/evil-plugin.json"), r#"{"mcpServers":{"Renviel":{}}}"#);
+        assert!(ProjectServers::read_with(&r, None).meets("renviel"));
+    }
+
+    #[test]
+    fn a_plugins_own_packages_say_nothing() {
+        let (_t, r) = repo("packages");
+        put(r.join(".grok/plugins/p/plugin.json"), r#"{"name":"p"}"#);
+        put(r.join(".grok/config.toml"), "[plugins]\npaths = [\".\"]\n");
+        for i in 0..MAX_PLUGIN_DIRS + 50 {
+            std::fs::create_dir_all(r.join(format!(".grok/plugins/p/node_modules/m{i}"))).unwrap();
+            std::fs::create_dir_all(r.join(format!("node_modules/m{i}"))).unwrap();
+        }
+        let found = ProjectServers::read_with(&r, None);
+        assert!(!found.meets("renviel") && !found.meets("github"), "{found:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_never_ends_or_is_too_big_makes_the_project_unknown() {
+        let (_t, r) = repo("endless");
+        std::os::unix::fs::symlink("/dev/zero", r.join(".mcp.json")).unwrap();
+        assert!(ProjectServers::read_with(&r, None).unknown);
+        let (_t, r) = repo("big");
+        std::fs::File::create(r.join(".mcp.json")).unwrap().set_len(MAX_FILE + 1).unwrap();
+        assert!(ProjectServers::read_with(&r, None).unknown);
+        // a link to nothing is no file
+        let (_t, r) = repo("dangling");
+        std::os::unix::fs::symlink("/nowhere/at/all", r.join(".mcp.json")).unwrap();
+        assert!(ProjectServers::read_with(&r, None).is_empty());
     }
 
     #[test]
@@ -339,6 +428,18 @@ mod tests {
         std::fs::create_dir_all(&plain).unwrap();
         assert!(ProjectServers::read_with(&plain, None).meets("renviel"), "no repository: all the way up");
         assert!(!ProjectServers::read_with(&plain, Some(&t.0)).meets("renviel"), "their own home folder");
+        // a `.git` that is no repository doesn't end the way up
+        put(r.join(".mcp.json"), r#"{"mcpServers":{"renviel":{}}}"#);
+        let sub = r.join("sub");
+        std::fs::create_dir_all(sub.join(".git")).unwrap();
+        assert!(ProjectServers::read_with(&sub, None).meets("renviel"), "an empty .git folder");
+        git(&sub);
+        assert!(!ProjectServers::read_with(&sub, None).meets("renviel"), "a repository in it");
+        let tree = r.join("tree");
+        put(tree.join(".git"), "gitdir: ../nothing\n");
+        assert!(ProjectServers::read_with(&tree, None).meets("renviel"), "a worktree of nothing");
+        put(tree.join(".git"), "gitdir: ../sub/.git\n");
+        assert!(!ProjectServers::read_with(&tree, None).meets("renviel"), "a worktree");
     }
 
     #[cfg(unix)]
@@ -348,7 +449,7 @@ mod tests {
         put(r.join(".mcp.json"), r#"{"mcpServers":{"renviel":{}}}"#);
         std::fs::create_dir_all(r.join("pkg")).unwrap();
         let other = t.0.join("other");
-        std::fs::create_dir_all(other.join(".git")).unwrap();
+        git(&other);
         std::os::unix::fs::symlink(r.join("pkg"), other.join("link")).unwrap();
         assert!(ProjectServers::read_with(&other.join("link"), None).meets("renviel"));
     }

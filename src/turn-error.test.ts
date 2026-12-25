@@ -35,6 +35,15 @@ describe("a turn's error", () => {
     }
   });
 
+  it("at a step a hook asks about in YOLO doesn't name YOLO", () => {
+    const said = /HOOK_NEEDS_APPROVAL: &str = "([^"]+)"/.exec(grokStream)?.[1] ?? "";
+    expect(said).not.toBe("");
+    const tr = turnErrorText(said, (k, v) => t("tr", k, v));
+    expect(tr).toContain("hook");
+    expect(tr).not.toContain("YOLO");
+    expect(turnErrorText(said, (k, v) => t("en", k, v))).toBe(said);
+  });
+
   it("from a CLI stays as it was printed", () => {
     expect(turnErrorText("Error: exit code 1\nFAIL", () => "?")).toBe("Error: exit code 1\nFAIL");
   });

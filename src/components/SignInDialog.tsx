@@ -661,7 +661,8 @@ function Flow(p: Props & { request: SignInRequest; stepRef: { current: Step }; c
           setPage({ ...page, opened: true });
         };
         if (page.code) {
-          const same = page.url.includes(page.code);
+          // Grok 2 shows its code only to be compared; its address doesn't hold it
+          const same = page.url.includes(page.code) || (step.provider === "grok" && grok2);
           return (
             <Panel
               mark={mark}
@@ -681,7 +682,7 @@ function Flow(p: Props & { request: SignInRequest; stepRef: { current: Step }; c
                     {t("signIn.web.reopen")}
                   </Button>
                 )}
-                {page.opened || !same ? <CopyCode code={page.code} then={page.opened ? undefined : reopen} /> : (
+                {!same ? <CopyCode code={page.code} then={page.opened ? undefined : reopen} /> : !page.opened && (
                   <Button data-first onClick={reopen}>
                     {t("signIn.code.open")}
                   </Button>

@@ -821,6 +821,8 @@ export interface BinaryStatus {
   path: string | null;
   source: "override" | "auto" | "missing";
   override_missing: boolean;
+  /** the path is there but can't run a Renviel account: it isn't used */
+  override_refused?: boolean;
   version: string | null;
   error: string | null;
 }

@@ -241,7 +241,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   jump. `ui-1127b.test.ts`.
   **Thinking off** (2026-12-07): one more level below the weakest, named
   "Off" / "Kapalı" (`lib/models.ts isThinkingOff` / `effortNameKey`: Pi's
-  `off` and the `none` of Codex, Copilot and Grok read the same; it used to
+  `off` and the `none` of Codex and Copilot read the same; Grok offers no Off,
+  since it refuses `none` on a model with levels (1.0.116, 2.0.25); it used to
   say "None"; `effortLabel` names a level everywhere it is shown: the
   picker, Settings → Models → Default effort and Claude's subagent effort,
   Settings → History's model line), plain (no effort colour, `effortTier` skipped), first in
@@ -281,7 +282,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   `src/thinking-off.test.ts`. Not verified: a real model's answer with
   thinking off (only the request was seen), a signed-in Claude listing that
   marks any model `supportsThinkingOff`, a Codex remote catalog listing
-  `none`, Grok / Copilot `none` on the wire, `MAX_THINKING_TOKENS` in an
+  `none`, Copilot `none` on the wire, `MAX_THINKING_TOKENS` in an
   account's settings.json `env` (it would win over Renviel's), the picker in
   WKWebView / WebView2. The variable is process-wide, so the session's Claude
   subagents run without thinking too.

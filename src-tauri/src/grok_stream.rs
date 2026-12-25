@@ -18,8 +18,9 @@ pub fn claude_calls(v: &Value) -> Value {
         return v;
     }
     let Some(blocks) = v.pointer_mut("/message/content").and_then(Value::as_array_mut) else { return v };
-    // 2.x sends `todo_write` with an empty input: its list comes with the result
-    blocks.retain(|b| b["type"] != "tool_use" || b["name"] != "todo_write" || b["input"]["todos"].is_array());
+    // the whole list comes with every result: 2.x sends `todo_write` with an
+    // empty input, and 1.x (unless `merge` is false) only what changed
+    blocks.retain(|b| b["type"] != "tool_use" || b["name"] != "todo_write" || (b["input"]["todos"].is_array() && b["input"]["merge"] == false));
     for b in blocks {
         if b["type"] != "tool_use" {
             continue;
@@ -62,6 +63,11 @@ pub fn read_results(v: &Value, events: Vec<StreamEvent>) -> Vec<StreamEvent> {
         match e {
             StreamEvent::Context { window, .. } if several => out.push(StreamEvent::Context { used: 0, window }),
             StreamEvent::ToolEnd { id, ok, output: Some(text), exit_code, duration_ms } => {
+                // a server's answer is its own text, whatever it looks like
+                if let Some(answer) = crate::engine::grok_mcp_output(&text) {
+                    out.push(StreamEvent::ToolEnd { id, ok, output: Some(answer), exit_code, duration_ms });
+                    continue;
+                }
                 let r = result(&text);
                 out.extend(r.plan);
                 out.push(StreamEvent::ToolEnd {
@@ -185,6 +191,9 @@ pub fn refused(output: Option<&str>) -> bool {
 /// language by its first sentence.
 pub const NEEDS_APPROVAL: &str = "Grok Build stopped at a step that needs approval. It can't ask in Renviel: choose YOLO as its mode to let it edit files and run commands.";
 
+/// The same in YOLO, where only a hook or a rule of the person's asks
+pub const HOOK_NEEDS_APPROVAL: &str = "Grok Build stopped: a hook or rule you set up asks for approval of a step, and it can't ask in Renviel. Change that hook or rule to go on.";
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,7 +239,10 @@ mod tests {
         assert_eq!(row("Execute", json!({"code": "1+1"})).0, "Execute");
         assert_eq!(row("Execute", json!({"code": "await CallMcpTool({server:'renviel',toolName:'show_visual'})"})).0, "mcp__renviel__show_visual");
         assert!(call("todo_write", json!({})).iter().all(|e| !matches!(e, StreamEvent::ToolStart { .. })), "its plan comes with the result");
-        assert!(call("todo_write", json!({"todos": [{"content": "One", "status": "pending"}]})).iter().any(|e| matches!(e, StreamEvent::Plan { .. })));
+        assert!(call("todo_write", json!({"merge": false, "todos": [{"content": "One", "status": "pending"}]})).iter().any(|e| matches!(e, StreamEvent::Plan { .. })));
+        for part in [json!({"merge": true, "todos": [{"id": "1", "status": "completed"}]}), json!({"todos": [{"id": "1", "content": "One", "status": "completed"}]})] {
+            assert!(call("todo_write", part).iter().all(|e| !matches!(e, StreamEvent::ToolStart { .. } | StreamEvent::Plan { .. })), "only a change: the result has the list");
+        }
     }
 
     #[test]
@@ -257,6 +269,10 @@ mod tests {
         // a server's answer as before, its error too
         assert_eq!(text(json!({"type": "MCP", "tool_name": "t", "server_name": "s", "output": {"OkayOutput": "hi"}})), some("hi"));
         assert_eq!(end(json!({"type": "MCP", "tool_name": "t", "server_name": "s", "output": {"Error": "broke"}, "is_error": true}), true).1, some("broke"));
+        // which may look like one of Grok's own results
+        for theirs in [r#"{"type":"Bash","exit_code":1,"output_for_prompt":"log"}"#, r#"{"error":""}"#, r#"{"planUri":"x"}"#] {
+            assert_eq!(end(json!({"type": "MCP", "tool_name": "t", "server_name": "s", "output": {"OkayOutput": theirs}}), false), (true, some(theirs), None));
+        }
         // anything else as Grok printed it
         for odd in [json!({"type": "New", "a": 1}), json!({"error": "x", "b": 1}), json!([1, 2]), json!({"type": "ReadFile", "Else": 1})] {
             assert_eq!(text(odd.clone()), Some(odd.to_string()));

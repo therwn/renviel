@@ -217,15 +217,28 @@ pub fn grok_hold_target(cmd: &std::process::Command) -> Option<(PathBuf, Option<
 /// [`crate::engine::files_locks`]: call it off the async runtime, with none of
 /// the account's locks held. None = nothing to hold.
 pub fn hold_grok_rule(profile_id: &str, home: PathBuf, workdir: Option<PathBuf>) -> Option<GrokRuleHold> {
-    let project = workdir.or_else(|| std::env::current_dir().ok()).map_or_else(ProjectServers::unknown, |d| ProjectServers::read(&d));
-    if project.is_empty() {
-        return None;
-    }
-    let path = crate::engine::tools_entry_path(Provider::Grok, &home)?;
+    let held = HeldRule::register(profile_id, home, workdir)?;
     let _locks = crate::engine::files_locks(profile_id);
-    GROK_RULE_HOLDS.lock().unwrap().entry(path.clone()).or_default().push(project.clone());
-    crate::engine::refresh_grok_rules(&home);
-    Some(GrokRuleHold(Some(HeldRule { profile_id: profile_id.to_string(), home, path, project })))
+    crate::engine::refresh_grok_rules(&held.home);
+    Some(GrokRuleHold(Some(held)))
+}
+
+/// [`hold_grok_rule`] for a caller that can't wait (a terminal starting on the
+/// main thread): while a plugin run holds the account, the rules leave the
+/// file as soon as it ends.
+pub fn hold_grok_rule_now(profile_id: &str, home: PathBuf, workdir: PathBuf) -> Option<GrokRuleHold> {
+    let held = HeldRule::register(profile_id, home, Some(workdir))?;
+    match crate::engine::try_files_locks(profile_id) {
+        Some(_locks) => crate::engine::refresh_grok_rules(&held.home),
+        None => {
+            let (id, home) = (profile_id.to_string(), held.home.clone());
+            std::thread::spawn(move || {
+                let _locks = crate::engine::files_locks(&id);
+                crate::engine::refresh_grok_rules(&home);
+            });
+        }
+    }
+    Some(GrokRuleHold(Some(held)))
 }
 
 /// A run's hold on a Grok account's tools rule ([`hold_grok_rule`]): let go
@@ -240,6 +253,18 @@ struct HeldRule {
 }
 
 impl HeldRule {
+    /// From here on no writer puts the held rules in; the file itself is the
+    /// caller's to refresh, under the account's locks
+    fn register(profile_id: &str, home: PathBuf, workdir: Option<PathBuf>) -> Option<Self> {
+        let project = workdir.or_else(|| std::env::current_dir().ok()).map_or_else(ProjectServers::unknown, |d| ProjectServers::read(&d));
+        if project.is_empty() {
+            return None;
+        }
+        let path = crate::engine::tools_entry_path(Provider::Grok, &home)?;
+        GROK_RULE_HOLDS.lock().unwrap().entry(path.clone()).or_default().push(project.clone());
+        Some(Self { profile_id: profile_id.to_string(), home, path, project })
+    }
+
     /// Called under the account's locks
     fn release(self) {
         {

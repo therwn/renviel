@@ -303,7 +303,11 @@ export function toolPhrase(name: string, detail: string, t: T, row: ToolRowConte
       return t("chat.stage.script");
     case "files": {
       // a glob pattern says little; a folder does
-      const dir = inputField(first, ["path", "dir_path", "directory", "target_directory"]);
+      const at = inputField(first, ["path", "dir_path", "directory", "target_directory"]);
+      // (Grok 2 gives one string: the folder and the pattern in it)
+      const parts = at?.split("/") ?? [];
+      const pattern = parts.findIndex((p) => /[*?[{]/.test(p));
+      const dir = pattern < 0 ? at : parts.slice(0, pattern).join("/");
       return dir && dir !== "." ? t("chat.stage.filesIn", { target: clip(base(dir)) }) : t("chat.stage.files");
     }
     case "grep": {

@@ -53,7 +53,7 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   is therefore no Cursor CLI to Renviel on macOS, and neither is a
   `cursor-agent` that is really Grok 2's `agent-host`
   (`engine::runs_cursor_accounts`): both read as not installed, and Install
-  brings the current one): `.cursor/auth.json` on macOS, `%APPDATA%\Cursor\
+  brings the current one; a path to one in Settings says it isn't used): `.cursor/auth.json` on macOS, `%APPDATA%\Cursor\
   auth.json` on Windows = `<profile>/Cursor/auth.json` (every home var
   points at the profile dir), email in `$XDG_CONFIG_HOME/cursor/
   cli-config.json` = `<profile>/cursor/…`; copilot: the token is in the OS
@@ -140,13 +140,15 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
     and neither takes the other's (`main::grok_sign_in`), so after moving to 2
     the account reads as signed out until it signs in again. 2's page is
     Cursor's with "Continue with Grok" (`signIn.pre.grok2`), and it may show a
-    code to compare. An exported `CURSOR_*` key, token or address is taken
+    code to compare (never to type). An account signed in by the config's own
+    `auth_provider_command` counts too (`auth_command::session`). An exported `CURSOR_*` key, token or address is taken
     before the account's own sign-in, so they are stripped (`auth_env_vars`).
   - Stream (`grok_stream.rs`): tool names and results of its own, read into the
     rows the chat knows. 2 puts no numbers on its requests, so after a turn of
     several requests the context's fill is unknown and the ring goes.
   - An action that needs approval ends the turn with only the word
-    `cancelled`; the chat says why and names YOLO (`NEEDS_APPROVAL`).
+    `cancelled`; the chat says why and names YOLO (`NEEDS_APPROVAL`), or in
+    YOLO the hook or rule that asked (`HOOK_NEEDS_APPROVAL`).
   - 2 ends the servers an agent left running when the turn ends (Dev servers
     in Renviel keep theirs), unpacks about 360 MB once into `~/.grok/runtime`,
     starts slower, and builds a plan it made without asking. Going back to 1

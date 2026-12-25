@@ -465,6 +465,12 @@ export function BinaryStatusLine({
                 {t(lang, st.path ? "settings.bin.missingFallback" : "settings.bin.missing")}
               </div>
             )}
+            {st.override_refused && (
+              <div className="flex items-center gap-1.5 text-warn">
+                <CircleAlert className="size-3.5 shrink-0" />
+                {t(lang, st.path ? "settings.bin.refusedFallback" : "settings.bin.refused")}
+              </div>
+            )}
             {st.path ? (
               <div className="flex items-center gap-1.5">
                 {st.error ? (

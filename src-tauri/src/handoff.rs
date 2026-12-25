@@ -168,6 +168,18 @@ pub(crate) fn changed_files(msgs: &[ChatMsg]) -> Vec<(String, Option<&'static st
                 m.kind.as_str(),
                 "file_change" | "Write" | "Edit" | "MultiEdit" | "NotebookEdit" | "write" | "edit" | "patch"
             );
+            // Grok's own rows: its input as JSON
+            let grok = match m.kind.as_str() {
+                "Delete" => Some(("path", "D")),
+                "search_replace" => Some(("file_path", "M")),
+                _ => None,
+            };
+            if let Some((key, status)) = grok {
+                if let Some(path) = input_field(&m.text, key) {
+                    fold_change(&mut out, &path, status);
+                }
+                continue;
+            }
             if !writes {
                 continue;
             }
@@ -220,12 +232,36 @@ fn unwrap_shell(cmd: &str) -> String {
 }
 
 fn is_command(m: &ChatMsg) -> bool {
-    m.role == "tool" && matches!(m.kind.as_str(), "command" | "Bash" | "bash" | "shell" | "run_shell_command")
+    m.role == "tool" && matches!(m.kind.as_str(), "command" | "Bash" | "bash" | "shell" | "run_shell_command" | "run_terminal_command")
+}
+
+/// A string field of a tool row whose text is the call's input as JSON, cut
+/// short there or not (what came before the cut, then)
+fn input_field(text: &str, key: &str) -> Option<String> {
+    let at = text.find(&format!("\"{key}\":"))? + key.len() + 3;
+    let rest = text[at..].trim_start().strip_prefix('"')?;
+    let mut end = rest.len();
+    let mut escaped = false;
+    for (i, c) in rest.char_indices() {
+        match c {
+            '"' if !escaped => {
+                end = i;
+                break;
+            }
+            '\\' => escaped = !escaped,
+            _ => escaped = false,
+        }
+    }
+    let raw = &rest[..end];
+    let value = serde_json::from_str::<String>(&format!("\"{raw}\"")).unwrap_or_else(|_| raw.to_string());
+    (!value.trim().is_empty()).then_some(value)
 }
 
 /// one line, without its shell wrapper
 fn command_text(m: &ChatMsg) -> String {
-    unwrap_shell(&m.text).split_whitespace().collect::<Vec<_>>().join(" ")
+    // (a Grok row saved before 2026-12-25 holds the call's input)
+    let text = (m.kind == "run_terminal_command").then_some(&m.text).and_then(|t| input_field(t, "command"));
+    unwrap_shell(text.as_deref().unwrap_or(&m.text)).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// How a command ended, when its CLI said: "exit 1", "failed".
@@ -878,6 +914,22 @@ mod tests {
         .unwrap();
         *s.messages = msgs;
         s
+    }
+
+    /// Grok's own rows: a deletion, and the names and texts sessions saved
+    /// before 2026-12-25 hold (the call's input, cut at 160 characters)
+    #[test]
+    fn grok_rows_name_their_files_and_commands() {
+        let msgs = vec![
+            ChatMsg::new("tool", "search_replace", r#"{"file_path":"/w/a \"b\".ts","old_string":"x"}"#),
+            ChatMsg::new("tool", "Edit", "/w/gone.ts"),
+            ChatMsg::new("tool", "Delete", r#"{"path":"/w/gone.ts"}"#),
+            ChatMsg::new("tool", "run_terminal_command", r#"{"command":"npm test","description":"Run"}"#),
+            ChatMsg::new("tool", "run_terminal_command", r#"{"command":"echo one two th…"#),
+        ];
+        assert_eq!(changed_files(&msgs), vec![("/w/a \"b\".ts".to_string(), None), ("/w/gone.ts".to_string(), Some("deleted"))]);
+        let commands: Vec<String> = recent_commands(&msgs).into_iter().map(|(c, _)| c).collect();
+        assert_eq!(commands, ["npm test", "echo one two th…"]);
     }
 
     /// A Claude session's cut keeps its CLI session and leaves the cut to Claude itself:

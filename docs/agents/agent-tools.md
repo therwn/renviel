@@ -123,8 +123,13 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   (`grok_project.rs`, measured on 1.0.116 and 2.0.25, 2026-12-25): every file
   Grok reads servers from, in the working folder and up to the repository's
   root (all the way up outside one), along the folder's real path too, never
-  the person's own home folder: `.grok/config.toml`, `.cursor/mcp.json`,
-  `.mcp.json`, plugins, agent files. Names are compared as the rules match
+  the person's own home folder: `.grok/config.toml` (`mcp_servers` at any
+  depth: a `[[version_overrides]]` brings servers too), `.cursor/mcp.json`,
+  `.mcp.json`, plugins (the folders right in `.grok/plugins` and
+  `.claude/plugins`, whatever their name, and `[plugins] paths`; Grok looks no
+  deeper), agent files. The root is where a real repository is: Grok passes
+  over an empty `.git`. Only regular files up to 4 MB are read (a link to
+  `/dev/zero` never ends). Names are compared as the rules match
   them: without case, `_` for other characters, and a name that begins with
   the other's plus `__`. A file that can't be read or parsed counts as naming
   it. The ignored
@@ -133,14 +138,20 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   account's, not the turn's, any run on a Grok account (attended or not, a side
   run too) keeps the rules its project's servers would run under out of the
   file while it runs (`renviel_tools::hold_grok_rule`, taken in
-  `main::run_attempt` right before the spawn, under the account's locks): the
+  `main::run_attempt` right before the spawn, under the account's locks; an
+  account's own CLI in the terminal too, `hold_grok_rule_now` in
+  `term_start`): the
   tools', and a Settings server's (`MCPTool(<server>__*)`) when the project has
   a namesake. They come back when the last such run ends
   (`a_grok_run_in_a_project_naming_renviel_keeps_the_rule_out_meanwhile`).
   Grok 2 reads the file again while it runs and takes rules added meanwhile,
   but keeps ones taken out: a turn that began before the hold is not changed
   by it, and one that begins during it has those calls refused in its default
-  mode. A trusted project's own deny rule can still switch Renviel's tools
+  mode. Grok rewrites `config.toml` without comments (`grok mcp add`, its own
+  screen saving a model), and Renviel's markers go with them:
+  `engine::mark_grok_blocks` finds Renviel's tables again by what they say and
+  puts them back between markers, else no hold could take a rule out. A
+  trusted project's own deny rule can still switch Renviel's tools
   off; **Pi**
   `<home>/mcp.json` `{url, headers.Authorization: "Bearer
   ${RENVIEL_TOOLS_TOKEN}", exposure: "direct"}` (pi's `${VAR}` in headers, per
