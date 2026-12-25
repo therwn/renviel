@@ -42,10 +42,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   Side menus open on hover after 120 ms or on click / ← →, to the left of the
   card; to its right, or in its place with a back row, where there is no room
   (`sidePlace`).
-  **Effort**: one row per level with rising bars, the one in use tinted in its
-  own colour (the pixel field on the top one), "Default" on the model's own
-  level, the top level's warning on its row while it is in use or about to be
-  picked, "Use default" when the session has a level of its own, and Fast for
+  **Effort**: one row per level with rising bars, the one in use ticked, its
+  name and bars in its own colour, "Default" on the model's own level, the top
+  level's warning always on its row, "Use default" when the session has a level of its own, and Fast for
   the accounts that have it. A model without levels keeps the Effort row,
   greyed: "Not adjustable", or its one level's name (with Fast it still
   opens).
@@ -209,13 +208,10 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   Claude's models (other providers: none, the typed-only state).
   `App.setModel(model, efforts)` (composer + ⌘K) drops a session effort
   the new model doesn't accept in the same step. The effort's
-  look: the TOP level of a list of three or more (max / xhigh) has a twinkling
-  violet pixel field on its row, denser to the right
-  (`EffortPixels`, fixed pseudo-random cells, `.effort-pixels*`): pixels turn
-  lilac and glow at their peak, sparks (`data-spark`, ~1 in 9 lit) flash white
-  with a halo, and its name shimmers violet-white with a glow in the menu and
-  the composer chip (`.effort-ultra-text`; the chip only twice, see below);
-  reduced motion stills all of it. One effective effort
+  look: the name of the TOP level of a list of three or more (max / xhigh)
+  shimmers violet-white with a glow in the menu and the composer chip
+  (`.effort-ultra-text`; the chip only twice, see below); reduced motion
+  stills it. One effective effort
   drives the chip, the Effort row and the tick — the session's if the model offers it,
   else Settings → provider default, else the model default. Message hover
   rows reveal on `group-hover` / `group-has-[:focus-visible]` (not `focus-within` — a mouse click left
@@ -226,9 +222,11 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   **Every effort level has an effect** (owner, 2026-11-27; only the top one
   had): `effortLook(idx, count)` gives each step below the top its own hue
   (teal 186 → indigo 236), glow and sheen speed (`--eh`, `--eg`,
-  `--e-speed`), used by the level's name (`.effort-text`), its bars
-  (`.effort-bars`) and its row in the menu (`.effort-row-on`); the top one keeps
-  `.effort-ultra-text`, the pixel field and the violet. `effortTier` (1–4)
+  `--e-speed`), used by the level's name (`.effort-text`) and its bars
+  (`.effort-bars`) while it is the one in use; the top one keeps
+  `.effort-ultra-text` and the violet. **The rows themselves stay plain**
+  (owner, 2026-12-25): the same neutral hover and focus as a model's row, no
+  tint, ring or pixels; the tick and the name's colour say which is in use. `effortTier` (1–4)
   says which. Reduced motion stops the sheen. **The composer chip's sheen
   plays twice, then rests** (2026-12-09): `.effort-chip` (the chip's span,
   keyed on the level so a new level replays it) runs the sheen two passes

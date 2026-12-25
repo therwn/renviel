@@ -452,78 +452,6 @@ body {
   transition: none;
 }
 
-/* the effort menu's top level (AccountModelPicker): while it is the one in use
-   its row fills with violet pixels that twinkle, denser toward the right, wiped
-   in from the left, and its name shimmers */
-.effort-pixels {
-  /* quiet behind the row's words: the warning stands on it (4.5:1 on a pixel
-     at its peak, both themes) */
-  opacity: 0.2;
-  -webkit-mask-image: linear-gradient(90deg, transparent 30%, #000);
-  mask-image: linear-gradient(90deg, transparent 30%, #000);
-  animation: effort-wipe 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-.effort-pixels-grid {
-  display: grid;
-  grid-template-columns: repeat(80, 4px);
-  grid-auto-rows: 4px;
-  gap: 2px;
-  padding: 4px;
-  /* the row is narrower than the field: its dense end is the one that shows */
-  position: absolute;
-  right: 0;
-  top: 0;
-}
-.effort-pixels-grid > span {
-  border-radius: 1px;
-  background: hsl(262 83% 66%);
-  opacity: calc(var(--o) * 0.45);
-  animation: effort-twinkle var(--d) ease-in-out var(--dl) infinite;
-}
-/* at its peak a pixel turns light lilac and throws a little light around it */
-@keyframes effort-twinkle {
-  0%,
-  100% {
-    opacity: calc(var(--o) * 0.45);
-    background: hsl(262 83% 62%);
-    box-shadow: none;
-  }
-  50% {
-    opacity: var(--o);
-    background: hsl(268 100% 80%);
-    box-shadow: 0 0 5px 1px hsl(268 100% 72% / 0.75);
-  }
-}
-/* a spark: dim most of the time, then a short white flash with a halo */
-.effort-pixels-grid > span[data-spark] {
-  animation: effort-spark var(--sd) ease-out var(--sdl) infinite;
-}
-@keyframes effort-spark {
-  0%,
-  78%,
-  100% {
-    opacity: calc(var(--o) * 0.5);
-    background: hsl(262 83% 64%);
-    box-shadow: none;
-    transform: scale(1);
-  }
-  86% {
-    opacity: 1;
-    background: #fff;
-    box-shadow:
-      0 0 6px 2px hsl(270 100% 85% / 0.95),
-      0 0 14px 3px hsl(265 100% 70% / 0.6);
-    transform: scale(1.35);
-  }
-}
-@keyframes effort-wipe {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
 .effort-ultra-text {
   background: linear-gradient(
     90deg,
@@ -573,11 +501,11 @@ body {
 @keyframes picker-side-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 :root[data-motion="reduce"] .picker-side { animation: none; }
 /* every effort level has an effect of its own (owner, 2026-11-27: only the
-   top one shimmered): the level's name in its colour with a sheen, its bars
-   and its row in the menu in the same hue. Each step below the top one has
+   top one shimmered): the level's name in its colour with a sheen and its
+   bars in the same hue. Each step below the top one has
    its own hue, glow and speed, evenly from teal to indigo
    (AccountModelPicker `effortLook`: --eh, --eg, --e-speed); the top one keeps
-   its violet (.effort-ultra-text, the pixel field). */
+   its violet (.effort-ultra-text). */
 .effort-text {
   --e1: hsl(var(--eh, 186) 75% 64%);
   --e2: hsl(var(--eh, 186) 95% 86%);
@@ -595,23 +523,8 @@ body {
   --e2: hsl(var(--eh, 186) 80% 52%);
   filter: none;
 }
-/* the level in use in the effort menu: its row and bars in the level's hue */
-.effort-row-on,
-.effort-row-on:is(:hover, :focus) {
-  background: hsl(var(--eh, 186) 85% 62% / 0.16);
-}
-/* the keyboard's place on the row that is already tinted */
-.effort-row-on:is(:hover, :focus) { box-shadow: inset 0 0 0 1px hsl(var(--eh, 186) 70% 55% / 0.55); }
-.effort-row-on[data-tier="4"]:is(:hover, :focus) { box-shadow: inset 0 0 0 1px hsl(265 85% 66% / 0.6); }
-.effort-row-on:not([data-tier]):is(:hover, :focus) { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 25%, transparent); }
-.effort-row-on[data-tier="4"],
-.effort-row-on[data-tier="4"]:is(:hover, :focus) {
-  background: hsl(265 90% 66% / 0.16);
-}
-.effort-row-on:not([data-tier]),
-.effort-row-on:not([data-tier]):is(:hover, :focus) {
-  background: var(--accent);
-}
+/* the bars of every level in the effort menu, in its hue (the row itself is
+   as plain as a model's: the tick says which one is in use) */
 .effort-bars { color: hsl(var(--eh, 186) 75% 64%); }
 [data-tier="4"] > .effort-bars { color: hsl(262 83% 70%); }
 :root:not(.dark) .effort-bars { color: hsl(var(--eh, 186) 70% 34%); }
@@ -650,13 +563,8 @@ body {
     background-position: 200% 0;
   }
 }
-:root[data-motion="reduce"] .effort-pixels,
-:root[data-motion="reduce"] .effort-pixels-grid > span,
 :root[data-motion="reduce"] .effort-ultra-text {
   animation: none;
-}
-:root[data-motion="reduce"] .effort-pixels-grid > span {
-  opacity: var(--o);
 }
 
 /* subtle scrollbar */
@@ -2069,7 +1977,6 @@ html:not([data-kbd]) :is(.rv-toast-action, .rv-toast-cancel):focus-visible {
 :root[data-window="back"] .custom-hero-link,
 :root[data-window="back"] .effort-text,
 :root[data-window="back"] .effort-ultra-text,
-:root[data-window="back"] .effort-pixels-grid > span,
 :root[data-window="back"] .wl .edge-light-spin,
 :root[data-window="back"] [data-update-card] .edge-light-spin {
   animation-play-state: paused !important;

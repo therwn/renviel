@@ -73,8 +73,6 @@ describe("the short menu's keyboard", () => {
     expect(pickerSrc.indexOf("}, [atKey]);")).toBeGreaterThan(-1);
     expect(pickerSrc.indexOf("useEffect(() => setActive(TOP_ROW), [q, sub]);")).toBeGreaterThan(pickerSrc.indexOf("}, [atKey]);"));
     expect(pickerSrc).toContain('!active.key && waiting && rows[row0]?.kind === "typed" ? -1 : row0');
-    // the level in use shows the keyboard's place too
-    expect(css).toMatch(/\.effort-row-on:is\(:hover, :focus\) \{ box-shadow: inset/);
   });
 
   it("never lets a hover take the search away while it is in use", () => {
@@ -90,10 +88,18 @@ describe("the Effort menu", () => {
     expect(effort).toContain("effortLabel(o, t)");
     expect(effort).toContain('t("chat.effort.topWarn")');
     // the warning gives way, never the level's name ("Extra high" read "Extra…")
-    expect(effort).toContain('cn("relative mr-auto shrink-0"');
+    expect(effort).toContain('cn("mr-auto shrink-0"');
     expect(effort).toContain('data-testid="effort-reset"');
     expect(effort).toContain('data-testid="fast-mode"');
-    expect(css).toContain(".effort-row-on[data-tier=\"4\"]");
+  });
+
+  it("keeps its rows as plain as the models': the warning always there, no colour of their own on hover", () => {
+    const warn = effort.slice(effort.indexOf("{top && ("), effort.indexOf('data-testid="effort-top-warning"'));
+    expect(warn).not.toMatch(/hidden|hover|focus/);
+    const level = effort.slice(effort.indexOf("data-level={o}"), effort.indexOf("<EffortBars"));
+    expect(level).toContain("className={ROW}");
+    expect(css).not.toMatch(/effort-row-on|effort-pixels/);
+    expect(pickerSrc).not.toContain("EffortPixels");
   });
 });
 

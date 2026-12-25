@@ -541,20 +541,18 @@ export function AccountModelPicker({
               onClick={() => setLevel(o)}
               style={effortLook(i, effortOptions.length)}
               data-tier={tier || undefined}
-              className={cn(ROW, "group/row", on && "effort-row-on")}
+              className={ROW}
             >
-              {on && top && <EffortPixels />}
               <EffortBars options={effortOptions} idx={i} on={on} />
-              <span className={cn("relative mr-auto shrink-0", on && "font-medium", on && effortTextClass(tier))}>{effortLabel(o, t)}</span>
-              {o === shownInfo?.default_effort && <span className={cn("relative shrink-0 rounded-full bg-secondary px-1.5 text-caption", on ? "text-foreground" : "text-muted-foreground")}>{t("chat.effort.defaultTag")}</span>}
-              {/* the top level spends more of the plan: said on its row while it is
-                  the one in use or the one about to be picked */}
+              <span className={cn("mr-auto shrink-0", on && "font-medium", on && effortTextClass(tier))}>{effortLabel(o, t)}</span>
+              {o === shownInfo?.default_effort && <span className="shrink-0 rounded-full bg-secondary px-1.5 text-caption text-muted-foreground">{t("chat.effort.defaultTag")}</span>}
+              {/* the top level spends more of the plan: always said on its row */}
               {top && (
-                <span title={t("chat.effort.topWarn")} className={cn("relative min-w-0 truncate text-caption text-warn", !on && "hidden group-focus/row:inline group-hover/row:inline")} data-testid="effort-top-warning">
+                <span title={t("chat.effort.topWarn")} className="min-w-0 truncate text-caption text-warn" data-testid="effort-top-warning">
                   {t("chat.effort.topWarn")}
                 </span>
               )}
-              {on && <Check aria-hidden className="relative size-3.5 shrink-0 text-ring" />}
+              {on && <Check aria-hidden className="size-3.5 shrink-0 text-ring" />}
             </button>
           );
         })}
@@ -886,7 +884,7 @@ function EffortBars({ options, idx, on }: { options: string[]; idx: number; on: 
   const ladder = options.filter((o) => !isThinkingOff(o));
   const lit = ladder.indexOf(options[idx]);
   return (
-    <span aria-hidden className={cn("relative flex h-3 w-4.5 shrink-0 items-end gap-[1.5px]", on && lit >= 0 && "effort-bars")}>
+    <span aria-hidden className={cn("flex h-3 w-4.5 shrink-0 items-end gap-[1.5px]", on && lit >= 0 && "effort-bars")}>
       {ladder.map((o, i) => (
         <i key={o} className={cn("w-[2.5px] rounded-[1.5px] bg-current", i > lit && "opacity-20")} style={{ height: `${4 + (8 * i) / Math.max(1, ladder.length - 1)}px` }} />
       ))}
@@ -980,50 +978,4 @@ export function effortLook(idx: number, count: number): CSSProperties {
   const below = count > 2 ? count - 2 : count - 1;
   const r = below > 0 ? Math.min(1, Math.max(0, idx / below)) : 0;
   return { "--eh": Math.round(186 + 50 * r), "--eg": (0.2 + 0.35 * r).toFixed(2), "--e-speed": `${(5 - 2.4 * r).toFixed(1)}s` } as CSSProperties;
-}
-
-/** a fixed pseudo-random number in [0, 1) for pixel `i` (the field looks the
- *  same on every render, no dice at frame time) */
-const pixelRand = (i: number) => {
-  const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
-  return x - Math.floor(x);
-};
-const PIXEL_COLS = 80;
-const PIXEL_ROWS = 4;
-
-/** The top level's pixel field: violet squares that twinkle and glow,
- *  denser and brighter toward the right ("smarter"), a few of them flashing
- *  white now and then; it wipes in from the left. */
-function EffortPixels() {
-  const cells = useMemo(
-    () =>
-      Array.from({ length: PIXEL_COLS * PIXEL_ROWS }, (_, i) => {
-        const col = i % PIXEL_COLS;
-        const x = col / (PIXEL_COLS - 1);
-        const r = pixelRand(i);
-        // most of the right is lit, the left only here and there
-        const on = r < 0.25 + 0.75 * x ** 1.1;
-        if (!on) return null;
-        return {
-          // one lit pixel in nine (more to the right) is a spark: a white flash
-          spark: pixelRand(i + 4242) < 0.06 + 0.12 * x,
-          style: {
-            "--o": (0.45 + 0.55 * x * (0.6 + pixelRand(i + 997) * 0.4)).toFixed(2),
-            "--d": `${(1.4 + pixelRand(i + 31) * 2.2).toFixed(2)}s`,
-            "--dl": `${(-pixelRand(i + 7) * 3).toFixed(2)}s`,
-            // a spark flashes once in its own long cycle
-            "--sd": `${(2.6 + pixelRand(i + 77) * 3.4).toFixed(2)}s`,
-            "--sdl": `${(-pixelRand(i + 13) * 6).toFixed(2)}s`,
-          } as CSSProperties,
-        };
-      }),
-    []
-  );
-  return (
-    <div aria-hidden className="effort-pixels pointer-events-none absolute inset-0 overflow-hidden rounded-md">
-      <div className="effort-pixels-grid">
-        {cells.map((c, i) => (c ? <span key={i} data-spark={c.spark || undefined} style={c.style} /> : <i key={i} />))}
-      </div>
-    </div>
-  );
 }

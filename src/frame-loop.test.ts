@@ -483,7 +483,7 @@ describe("who uses it", () => {
     expect(css).toContain(':root[data-window-hidden] *,\n:root[data-window-hidden] *::before,\n:root[data-window-hidden] *::after {\n  animation-play-state: paused !important;');
     // the universal rule never keys on the attribute an app switch flips
     expect(css).not.toMatch(/:root\[data-window="[a-z]+"\] \*/);
-    for (const sel of [".agent-av *", ".tour-scn *", ".effort-text", ".effort-ultra-text", ".effort-pixels-grid > span", "[data-update-card] .edge-light-spin", ".wl .edge-light-spin"]) {
+    for (const sel of [".agent-av *", ".tour-scn *", ".effort-text", ".effort-ultra-text", "[data-update-card] .edge-light-spin", ".wl .edge-light-spin"]) {
       expect(css).toContain(`:root[data-window="back"] ${sel}`);
     }
     // what says something goes on behind other windows: a spinner, a working
