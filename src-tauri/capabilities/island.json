@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "island",
+  "description": "the notch island (macOS and Windows, island.rs): hears its own events (island-feed / island-expanded / island-geometry / settings-changed) and nothing else — no window, webview, emit, dialog or updater permission. The app's own commands it calls (island_view, island_panel, running_turns, show_main_window) need none and check their caller.",
+  "windows": [
+    "island"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "cu-indicator",
+  "description": "the 'agent is using the computer' indicator (computer_use.rs): hears its own event (cu-indicator) and nothing else — no window, webview, emit, dialog or updater permission, and it calls no command.",
+  "windows": [
+    "cu-indicator"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

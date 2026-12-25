@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "session-window",
+  "description": "a session in a window of its own (session-<id>): listen to events, drag the title bar, set its own title and zoom, and the three dialogs the composer uses (attach, add a folder, export; confirmations). The window never emits events, creates windows or webviews, notifies, updates or quits; the app's own commands need no permission (build.rs has no app manifest) and check their caller.",
+  "windows": [
+    "session-*"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-set-title",
+    "core:webview:allow-set-webview-zoom",
+    "dialog:allow-ask",
+    "dialog:allow-open",
+    "dialog:allow-save"
+  ]
+}

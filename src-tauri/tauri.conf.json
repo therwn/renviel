@@ -1,0 +1,95 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Renviel",
+  "version": "0.0.70",
+  "identifier": "com.renviel.app",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "macOSPrivateApi": true,
+    "windows": [
+      {
+        "title": "Renviel",
+        "titleBarStyle": "Overlay",
+        "trafficLightPosition": {
+          "x": 20,
+          "y": 26
+        },
+        "hiddenTitle": true,
+        "width": 1280,
+        "height": 840,
+        "maximized": true,
+        "visible": false,
+        "browserAcceleratorKeys": false,
+        "minWidth": 900,
+        "minHeight": 600
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: asset: http://asset.localhost; media-src 'self' blob:; frame-src blob: rvvisual: http://rvvisual.localhost; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://auth.renviel.com; object-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: asset: http://asset.localhost; media-src 'self' blob:; frame-src blob: rvvisual: http://rvvisual.localhost; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://auth.renviel.com ws://localhost:* http://localhost:*; object-src blob:; base-uri 'none'; form-action 'none'",
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$HOME/.renviel/attachments/**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "Renviel",
+    "category": "DeveloperTool",
+    "copyright": "© 2026 Renviel",
+    "createUpdaterArtifacts": false,
+    "macOS": {
+      "infoPlist": "Info.plist",
+      "entitlements": "Entitlements.plist",
+      "signingIdentity": "-",
+      "minimumSystemVersion": "13.0",
+      "dmg": {
+        "background": "dmg/background.tiff",
+        "windowSize": { "width": 660, "height": 428 },
+        "appPosition": { "x": 180, "y": 176 },
+        "applicationFolderPosition": { "x": 480, "y": 176 }
+      }
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "icons/nsis-header.bmp",
+        "sidebarImage": "icons/nsis-sidebar.bmp",
+        "languages": ["English", "Turkish"],
+        "displayLanguageSelector": false
+      }
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "renviel"
+        ]
+      }
+    },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENGQjI1MkU5OUQzNjE2RTMKUldUakZqYWQ2Vkt5enlkUHo2ckpCeExKMUhXQlNDYUxuZE1ZSFlZTGFvY0JCcW5reThQcVZyUjEK",
+      "endpoints": [
+        "https://github.com/therwn/renviel-releases/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

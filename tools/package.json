@@ -1,0 +1,12 @@
+{
+  "name": "tools",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "^2.1.355",
+    "@github/copilot": "^1.0.129",
+    "@openai/codex": "^0.179.0",
+    "opencode-ai": "^1.19.6"
+  }
+}

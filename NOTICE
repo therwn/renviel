@@ -1,0 +1,17 @@
+Renviel
+Copyright 2026 Renviel
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The Apache License does not grant permission to use the Renviel name, logo or
+icon (see TRADEMARKS.md). The marks and logos of the coding CLIs, AI providers
+and other services shown in Renviel belong to their owners and are not
+licensed by this project.
+
+The service icons in src/mcp-logo-paths.ts are drawn by Simple Icons (CC0 1.0).
+src/assets/playwright.svg is the Playwright logo, from github.com/microsoft/playwright
+(Apache License 2.0, copyright Microsoft Corporation).
+
+Third-party components keep their own licenses. The full list ships inside the
+app (Settings → About → Open-source licenses) and is written at build time to
+dist/THIRD_PARTY_NOTICES.txt.

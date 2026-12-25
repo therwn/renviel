@@ -1,0 +1,2108 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+/* reduce-motion follows <html data-motion> (the OS setting or Settings →
+   Appearance, lib/appearance.ts), not the media query alone */
+@custom-variant motion-reduce (&:where(:root[data-motion="reduce"] *));
+@custom-variant motion-safe (&:where(:root:not([data-motion="reduce"]) *));
+/* only while walking the app with Tab (lib/focus-mode.ts): a field's focus border, a group's focus ring */
+@custom-variant kbd (&:where(:root[data-kbd] *));
+
+/* Enter / exit motion for the ui/ primitives (2026-12-08: no abrupt
+   opening or closing). Their shadcn classes (animate-in, fade-in-0, zoom-in-95,
+   slide-in-from-top-2, the data-[state=closed] exits…) come from
+   tw-animate-css, which this app never had: every dialog, menu, popover,
+   select, sheet and tooltip opened and closed in one frame. The ones the app
+   uses are defined here instead of adding the package; same names, same
+   default 150ms (duration-* and ease-* set --tw-duration / --tw-ease). The
+   values don't inherit (@property), so a menu inside a dialog doesn't take
+   the dialog's zoom. Reduced motion: the app-wide rule below shortens them
+   to nothing, and Radix still sees animationend. src/enter-exit.test.ts. */
+@property --tw-enter-opacity { syntax: "*"; inherits: false; }
+@property --tw-enter-scale { syntax: "*"; inherits: false; }
+@property --tw-enter-translate-x { syntax: "*"; inherits: false; }
+@property --tw-enter-translate-y { syntax: "*"; inherits: false; }
+@property --tw-exit-opacity { syntax: "*"; inherits: false; }
+@property --tw-exit-scale { syntax: "*"; inherits: false; }
+@property --tw-exit-translate-x { syntax: "*"; inherits: false; }
+@property --tw-exit-translate-y { syntax: "*"; inherits: false; }
+@keyframes rv-enter {
+  from {
+    opacity: var(--tw-enter-opacity, 1);
+    transform: translate3d(var(--tw-enter-translate-x, 0), var(--tw-enter-translate-y, 0), 0) scale3d(var(--tw-enter-scale, 1), var(--tw-enter-scale, 1), 1);
+  }
+}
+@keyframes rv-exit {
+  to {
+    opacity: var(--tw-exit-opacity, 1);
+    transform: translate3d(var(--tw-exit-translate-x, 0), var(--tw-exit-translate-y, 0), 0) scale3d(var(--tw-exit-scale, 1), var(--tw-exit-scale, 1), 1);
+  }
+}
+/* an entrance leaves nothing behind once it ends (`backwards`: a transform
+   held on a dialog drew its text blurred in WebKit, ui/dialog.tsx); an exit
+   holds its last frame until Radix unmounts it (`forwards`: no flash back),
+   and a layer on its way out takes no click (a quick second click ran a
+   closing menu's item again) */
+@utility animate-in { animation: rv-enter var(--tw-duration, 150ms) var(--tw-ease, ease-out) backwards; }
+@utility animate-out { animation: rv-exit var(--tw-duration, 150ms) var(--tw-ease, ease-in) forwards; pointer-events: none; }
+@utility fade-in-* { --tw-enter-opacity: calc(--value(integer) / 100); }
+@utility fade-out-* { --tw-exit-opacity: calc(--value(integer) / 100); }
+@utility zoom-in-* { --tw-enter-scale: calc(--value(integer) / 100); }
+@utility zoom-out-* { --tw-exit-scale: calc(--value(integer) / 100); }
+@utility slide-in-from-top-* { --tw-enter-translate-y: calc(var(--spacing) * --value(integer) * -1); }
+@utility slide-in-from-bottom-* { --tw-enter-translate-y: calc(var(--spacing) * --value(integer)); }
+@utility slide-in-from-left-* { --tw-enter-translate-x: calc(var(--spacing) * --value(integer) * -1); }
+@utility slide-in-from-right-* { --tw-enter-translate-x: calc(var(--spacing) * --value(integer)); }
+/* a sheet: from / to its own edge, all the way */
+@utility slide-in-from-top { --tw-enter-translate-y: -100%; }
+@utility slide-in-from-bottom { --tw-enter-translate-y: 100%; }
+@utility slide-in-from-left { --tw-enter-translate-x: -100%; }
+@utility slide-in-from-right { --tw-enter-translate-x: 100%; }
+@utility slide-out-to-top { --tw-exit-translate-y: -100%; }
+@utility slide-out-to-bottom { --tw-exit-translate-y: 100%; }
+@utility slide-out-to-left { --tw-exit-translate-x: -100%; }
+@utility slide-out-to-right { --tw-exit-translate-x: 100%; }
+/* a dialog opened while another one's dimmer is up (What's new → All notes):
+   its dimmer is there at once, so the window never brightens between them */
+.dim-at-once[data-state="open"] { animation: none; }
+
+/* Inter 4 (OFL-1.1, src/assets/fonts: Latin + Latin Extended + the
+   symbols the app shows, optical size pinned to text; scripts/build-fonts.sh).
+   Anything it lacks (emoji, CJK…) falls to the next font in the stack. */
+@font-face {
+  font-family: "Inter";
+  src: url("./assets/fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
+@theme {
+  /* the UI font (owner, 2026-11-27): Inter on Windows, then Segoe UI
+     Variable / Segoe UI; macOS keeps the system font (SF) first and Inter
+     only after it — :root[data-os="mac"] below, set before paint in
+     index.html. Code stays on the system monospace fonts. */
+  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+  /* the type scale (owner's call): five named
+     sizes, nothing under 11px, no other size in a component
+     (src/type-scale.test.ts). Line heights stay as they were (inherited). */
+  --text-caption: 11px; /* counts, badges, small meta */
+  --text-label: 12px; /* secondary text, control labels */
+  --text-body: 13px; /* the body, rows, menus */
+  --text-title: 15px; /* a page's or a dialog's title */
+  --text-display: 20px; /* a big heading */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-codex: var(--codex);
+  --color-claude: var(--claude);
+  --color-warn: var(--warn);
+  --color-warn-dot: var(--warn-dot);
+  --color-ok: var(--ok);
+  --color-info: var(--info);
+  --color-panel: var(--panel);
+  --color-block: var(--block);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* Light — Renviel palette: ink #111112 on paper #F8F8F8 (owner, 2026-11-27: was #F4F6FF) */
+:root {
+  --radius: 0.625rem;
+  /* traffic-light geometry, overwritten at runtime from the traffic_lights
+     command (App.tsx, in CSS px). --topbar-h = the height of every row
+     along the window's top edge (TopBar, the sidebar header, a dock slot at
+     the top), twice the lights' centre, so all of them share one centre
+     line; --chrome-clear = a top row's left inset when the sidebar is
+     collapsed (the lights + App's FloatingChrome); --dialog-clear = the
+     room a dialog keeps above and below itself, below the lights on macOS
+     (a tall dialog in a short window sat under them), 16px on Windows. */
+  --tl-right: 72px;
+  --tl-cy: 22px;
+  --topbar-h: 45px;
+  --chrome-clear: calc(var(--tl-right) + 90px); /* 16 + toggle 28 + 2 + search 28 + 16 */
+  --dialog-clear: calc(var(--tl-cy) + 16px);
+  /* light swaps the dark side (owner, 2026-10-27): the chat is the lighter
+     surface (white), the sidebar the toned one */
+  --background: rgb(255 255 255);
+  --foreground: rgb(17 17 18);
+  --card: rgb(255 255 255);
+  --card-foreground: rgb(17 17 18);
+  --popover: rgb(255 255 255);
+  --popover-foreground: rgb(17 17 18);
+  --primary: rgb(17 17 18);
+  --primary-foreground: rgb(248 248 248);
+  --secondary: rgb(17 17 18 / 0.06);
+  --secondary-foreground: rgb(17 17 18);
+  --muted: rgb(17 17 18 / 0.04);
+  /* text/icon colors are OPAQUE (the translucent value pre-blended over
+     --background): SVG icons paint each stroke separately, so a
+     translucent stroke doubles up where lines cross — bright dots on
+     icons like the globe */
+  --muted-foreground: rgb(106 107 111); /* ≈ ink / 0.63: 4.9:1 on --sidebar, 5.3:1 on white, 4.6:1 on --panel */
+  --accent: rgb(17 17 18 / 0.08);
+  --accent-foreground: rgb(17 17 18);
+  --destructive: rgb(206 32 32); /* text on white and the light panels ≥ 4.5:1 (245 59 58 was 3.8:1) */
+  --destructive-foreground: rgb(248 248 248);
+  --border: rgb(17 17 18 / 0.08);
+  --input: rgb(17 17 18 / 0.09);
+  --ring: rgb(49 124 255);
+  --codex: rgb(0 165 88);
+  --claude: rgb(245 142 58);
+  /* deep enough for text on white and on the light panels (≥ 4.5:1; the old
+     orange and green were 2.4:1 and 3:1) */
+  --warn: rgb(166 66 6);
+  --warn-dot: rgb(212 113 0); /* a "waits for you" dot: --warn, dark enough for text, read brown and next to red (3.2:1 on the light panels) */
+  --ok: rgb(0 112 58);
+  /* the fourth status colour: what is only told, not
+     asked — ≥ 4.5:1 on white and the light panels */
+  --info: rgb(3 105 161);
+  /* Surfaces: --sidebar is the app sidebar's alone; --background = the chat,
+     the code and the tool panels; --panel = the editor's explorer / tab strip /
+     status bar. Anything that can touch
+     the sidebar must not share its tone: the explorer did, and with no
+     line between them the two read as one column. */
+  --panel: rgb(240 240 240);
+  /* a block of the session's Overview: set off from the chat's white (owner, 2026-11-27) */
+  --block: rgb(248 248 248);
+  --sidebar: rgb(248 248 248);
+  /* the window's ground under the cards */
+  --ground: rgb(248 248 248);
+  --sidebar-foreground: rgb(17 17 18);
+  --sidebar-primary: rgb(17 17 18);
+  --sidebar-primary-foreground: rgb(248 248 248);
+  --sidebar-accent: rgb(17 17 18 / 0.06);
+  --sidebar-accent-foreground: rgb(17 17 18);
+  --sidebar-border: rgb(17 17 18 / 0.08);
+  --sidebar-ring: rgb(49 124 255);
+}
+
+/* Dark — Renviel palette: chat #101011, every other surface #0C0C0C, paper #F8F8F8 (owner, 2026-11-27) */
+.dark {
+  /* darker since 2026-11-14 (owner; was #141414
+     chat / #212121 sidebar from 2026-10-27). Lines, inputs and the quiet
+     fills went up a step so they still show on the deeper base. */
+  --background: rgb(16 16 17);
+  --foreground: rgb(226 228 236); /* ≈ paper / 0.92, opaque — see :root */
+  --card: rgb(22 22 22);
+  --card-foreground: rgb(226 228 236);
+  /* menus, popovers, toasts: the chat's #101011 (owner, 2026-12-01: the
+     #161616 they kept from the 2026-11-14 palette read as the old colours);
+     their border and shadow set them off */
+  --popover: rgb(16 16 17);
+  --popover-foreground: rgb(226 228 236);
+  --primary: rgb(226 228 236); /* --foreground, as in every other palette: the cards' and the dialogs' buttons were two whites */
+  --primary-foreground: rgb(12 12 12);
+  --secondary: rgb(248 248 248 / 0.055);
+  --secondary-foreground: rgb(226 228 236);
+  --muted: rgb(248 248 248 / 0.035);
+  --muted-foreground: rgb(146 147 151); /* ≥ 4.5:1 on a highlighted menu row (accent over popover), 2026-11-14 */
+  --accent: rgb(248 248 248 / 0.085);
+  --accent-foreground: rgb(226 228 236);
+  --destructive: rgb(245 59 58);
+  --destructive-foreground: rgb(248 248 248);
+  --border: rgb(248 248 248 / 0.065);
+  --input: rgb(248 248 248 / 0.08);
+  --ring: rgb(73 176 255);
+  --codex: rgb(0 236 126);
+  --claude: rgb(245 142 58);
+  --warn: rgb(250 152 70);
+  --warn-dot: var(--warn);
+  --ok: rgb(0 236 126);
+  --info: rgb(56 189 248);
+  --panel: rgb(12 12 12);
+  --block: rgb(24 24 25);
+  --sidebar: rgb(12 12 12);
+  --ground: rgb(12 12 12);
+  --sidebar-foreground: rgb(226 228 236);
+  --sidebar-primary: rgb(248 248 248);
+  --sidebar-primary-foreground: rgb(12 12 12);
+  --sidebar-accent: rgb(248 248 248 / 0.055);
+  --sidebar-accent-foreground: rgb(226 228 236);
+  --sidebar-border: rgb(248 248 248 / 0.07);
+  --sidebar-ring: rgb(73 176 255);
+}
+
+* { box-sizing: border-box; }
+/* Tailwind v4 preflight leaves border-color at currentColor — retie plain
+   `border` utilities to the themed --border token. */
+@layer base {
+  *, ::before, ::after { border-color: var(--border); }
+  /* controls' labels are not text to select, as in a native app: WebKit
+     selects the word under a right-click before any menu opens (owner,
+     2026-12-08). Fields stay editable and selectable; `select-text` on a
+     part brings selection back (base layer: utilities win). */
+  button, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"],
+  [role="menuitemradio"], [role="option"], [data-slot="context-menu-trigger"] {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  input, textarea, [contenteditable]:not([contenteditable="false"]) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+:root[data-os="mac"] {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+}
+
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 1.5;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* markdown bodies inside agent/user messages */
+.msg-body {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.msg-body img, .msg-body table { max-width: 100%; }
+/* renderMarkdown's plain-text fallback (text marked can't parse safely) */
+.md-plain { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-body pre {
+  background: var(--secondary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-size: 12.5px;
+}
+/* code in prose (`like this`) reads in the app's own font, as a soft chip —
+   only blocks of code (pre) keep the monospaced font, where columns matter */
+.msg-body code { font-family: var(--font-mono); font-size: 0.92em; }
+.msg-body :not(pre) > code { font-family: inherit; font-size: 0.96em; }
+.msg-body p { margin: 6px 0; }
+.msg-body p:first-child { margin-top: 0; }
+.msg-body p:last-child { margin-bottom: 0; }
+.msg-body ul, .msg-body ol { margin: 6px 0; padding-left: 20px; }
+/* Tailwind preflight strips list markers — restore them in messages */
+.msg-body ul { list-style: disc; }
+.msg-body ol { list-style: decimal; }
+.msg-body li { margin: 2px 0; }
+.msg-body li::marker { color: var(--muted-foreground); }
+.msg-body a { color: var(--ring); text-decoration: underline; text-underline-offset: 2px; }
+.msg-body blockquote {
+  border-left: 3px solid var(--border);
+  margin: 6px 0; padding: 2px 10px; color: var(--muted-foreground);
+}
+/* Past six quotes and lists in one another nothing indents further. Each
+   level took 20-23px off the text's width, so 40 nested lists (an agent's
+   reply may nest 48 deep) left it none: a character per line, 6.7 s to lay
+   out 99 KB in Edge (lib/markdown.ts, "Size"). */
+.msg-body :is(blockquote, ul, ol) :is(blockquote, ul, ol) :is(blockquote, ul, ol) :is(blockquote, ul, ol) :is(blockquote, ul, ol) :is(blockquote, ul, ol) :is(blockquote, ul, ol) {
+  padding-left: 0; padding-right: 0; border-left: 0; list-style-position: inside;
+}
+.msg-body h1, .msg-body h2, .msg-body h3, .msg-body h4 {
+  font-weight: 600; line-height: 1.3; margin: 14px 0 6px;
+}
+.msg-body h1 { font-size: 1.25em; }
+.msg-body h2 { font-size: 1.15em; }
+.msg-body h3, .msg-body h4 { font-size: 1.02em; }
+.msg-body > :first-child { margin-top: 0; }
+.msg-body hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
+.msg-body strong { font-weight: 600; }
+/* inline code chip (block code is reset below) */
+.msg-body :not(pre) > code {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  border-radius: 5px;
+  padding: 0.1em 0.35em;
+}
+.msg-body table { border-collapse: collapse; margin: 8px 0; font-size: 0.95em; display: block; overflow-x: auto; }
+.msg-body th, .msg-body td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; }
+.msg-body th { background: var(--secondary); font-weight: 600; }
+/* fenced code: header (language + copy) above the pre */
+.msg-body .code-block {
+  position: relative;
+  margin: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--secondary);
+}
+.msg-body .code-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 4px 6px 4px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px; color: var(--muted-foreground);
+}
+.msg-body .code-lang {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* header controls (expand / wrap / copy) grouped on the right */
+.msg-body .code-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.msg-body :is(.code-copy, .code-wrap, .code-expand, .code-open, .code-show) {
+  cursor: pointer; border-radius: 6px; padding: 2px 8px;
+  user-select: none; white-space: nowrap;
+}
+/* "Show here" only where the container draws it in a visual's frame
+   (lib/code-controls.ts CodeOptions.onShow: the chat, Compare) */
+.msg-body .code-show { display: none; }
+[data-code-show] .msg-body .code-show,
+.msg-body[data-code-show] .code-show { display: inline; }
+.msg-body :is(.code-copy, .code-wrap, .code-expand, .code-open, .code-show):hover,
+.msg-body :is(.code-copy, .code-wrap, .code-expand, .code-open, .code-show):focus-visible {
+  background: var(--accent); color: var(--foreground); outline: none;
+}
+.msg-body .code-copy[data-copied] { color: var(--ring); }
+.msg-body .code-wrap[aria-pressed="true"] { color: var(--foreground); background: var(--accent); }
+.msg-body .code-block pre { margin: 0; border: 0; border-radius: 0; background: transparent; }
+/* line numbers beside the code, editor-style */
+.msg-body .code-body { display: flex; align-items: stretch; }
+.msg-body .code-body .code-main { flex: 1; min-width: 0; overflow-x: auto; }
+.msg-body .code-gutter {
+  flex-shrink: 0; user-select: none; text-align: right;
+  padding-right: 10px; padding-left: 10px;
+  border-right: 1px solid var(--border);
+  color: var(--muted-foreground); opacity: 0.7;
+}
+/* wrap toggle — wrapped lines no longer match the numbers */
+.msg-body .code-block[data-wrap] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-body .code-block[data-wrap] .code-gutter { display: none; }
+/* long blocks (>20 lines) start collapsed to ~22 lines with a bottom fade */
+.msg-body .code-block[data-long]:not([data-expanded]) .code-body {
+  max-height: calc(22 * 1.5em + 20px);
+  overflow-y: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent);
+}
+
+/* syntax highlighting (highlight.js classes, lazily applied by
+   src/lib/highlight.ts) — themed tokens, no hljs stylesheet */
+:root {
+  --hl-comment: rgb(17 17 18 / 0.46);
+  --hl-keyword: rgb(152 44 176);
+  --hl-string: rgb(38 128 62);
+  --hl-number: rgb(178 88 0);
+  --hl-title: rgb(34 102 214);
+  --hl-type: rgb(160 98 11);
+  --hl-attr: rgb(150 104 0);
+  --hl-builtin: rgb(12 122 138);
+  --hl-variable: rgb(196 52 52);
+  --hl-meta: rgb(17 17 18 / 0.56);
+  --hl-add-bg: rgb(0 165 88 / 0.12);
+  --hl-del-bg: rgb(245 59 58 / 0.12);
+}
+.dark {
+  --hl-comment: rgb(248 248 248 / 0.42);
+  --hl-keyword: rgb(205 150 245);
+  --hl-string: rgb(152 206 130);
+  --hl-number: rgb(245 170 110);
+  --hl-title: rgb(125 172 255);
+  --hl-type: rgb(240 200 110);
+  --hl-attr: rgb(236 196 120);
+  --hl-builtin: rgb(110 208 222);
+  --hl-variable: rgb(240 128 128);
+  --hl-meta: rgb(248 248 248 / 0.5);
+  --hl-add-bg: rgb(0 236 126 / 0.1);
+  --hl-del-bg: rgb(245 59 58 / 0.14);
+}
+.msg-body .hljs { background: transparent; color: inherit; }
+.msg-body :is(.hljs-comment, .hljs-quote) { color: var(--hl-comment); font-style: italic; }
+.msg-body :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-template-tag) { color: var(--hl-keyword); }
+.msg-body :is(.hljs-string, .hljs-regexp, .hljs-char.escape_, .hljs-meta .hljs-string) { color: var(--hl-string); }
+.msg-body :is(.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet, .hljs-link) { color: var(--hl-number); }
+.msg-body :is(.hljs-title, .hljs-section, .hljs-selector-id) { color: var(--hl-title); }
+.msg-body :is(.hljs-type, .hljs-title.class_, .hljs-class .hljs-title, .hljs-selector-class) { color: var(--hl-type); }
+.msg-body :is(.hljs-attr, .hljs-attribute, .hljs-property, .hljs-selector-attr, .hljs-selector-pseudo) { color: var(--hl-attr); }
+.msg-body :is(.hljs-built_in, .hljs-name, .hljs-tag) { color: var(--hl-builtin); }
+.msg-body :is(.hljs-variable, .hljs-template-variable) { color: var(--hl-variable); }
+.msg-body :is(.hljs-meta, .hljs-meta .hljs-keyword) { color: var(--hl-meta); }
+.msg-body .hljs-addition { background: var(--hl-add-bg); }
+.msg-body .hljs-deletion { background: var(--hl-del-bg); }
+.msg-body .hljs-emphasis { font-style: italic; }
+.msg-body .hljs-strong { font-weight: 600; }
+
+
+/* instant sidebar resize — kill the 200ms width transition only while dragging */
+[data-slot="sidebar-wrapper"][data-resizing] [data-slot="sidebar-gap"],
+[data-slot="sidebar-wrapper"][data-resizing] [data-slot="sidebar-container"] {
+  transition: none;
+}
+
+/* the effort slider (Chat.tsx EffortSlider): the thumb snaps with a little
+   spring; the top level fills the
+   track with violet pixels that twinkle, denser toward "smarter", wiped in
+   from the left, and its name shimmers */
+.effort-thumb {
+  transition:
+    left 0.32s cubic-bezier(0.34, 1.56, 0.64, 1),
+    transform 0.15s ease-out;
+}
+.effort-pixels {
+  animation: effort-wipe 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.effort-pixels-grid {
+  display: grid;
+  grid-template-columns: repeat(80, 4px);
+  grid-auto-rows: 4px;
+  gap: 2px;
+  padding: 3px 4px;
+}
+.effort-pixels-grid > span {
+  border-radius: 1px;
+  background: hsl(262 83% 66%);
+  opacity: calc(var(--o) * 0.45);
+  animation: effort-twinkle var(--d) ease-in-out var(--dl) infinite;
+}
+/* at its peak a pixel turns light lilac and throws a little light around it */
+@keyframes effort-twinkle {
+  0%,
+  100% {
+    opacity: calc(var(--o) * 0.45);
+    background: hsl(262 83% 62%);
+    box-shadow: none;
+  }
+  50% {
+    opacity: var(--o);
+    background: hsl(268 100% 80%);
+    box-shadow: 0 0 5px 1px hsl(268 100% 72% / 0.75);
+  }
+}
+/* a spark: dim most of the time, then a short white flash with a halo */
+.effort-pixels-grid > span[data-spark] {
+  animation: effort-spark var(--sd) ease-out var(--sdl) infinite;
+}
+@keyframes effort-spark {
+  0%,
+  78%,
+  100% {
+    opacity: calc(var(--o) * 0.5);
+    background: hsl(262 83% 64%);
+    box-shadow: none;
+    transform: scale(1);
+  }
+  86% {
+    opacity: 1;
+    background: #fff;
+    box-shadow:
+      0 0 6px 2px hsl(270 100% 85% / 0.95),
+      0 0 14px 3px hsl(265 100% 70% / 0.6);
+    transform: scale(1.35);
+  }
+}
+/* the whole control breathes violet while the top level is on */
+.effort-top {
+  --tw-ring-color: hsl(265 90% 70% / 0.55);
+  animation: effort-glow 2.4s ease-in-out infinite;
+}
+@keyframes effort-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px hsl(265 90% 70% / 0.35),
+      0 0 10px 0 hsl(265 90% 62% / 0.25);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px hsl(270 95% 75% / 0.7),
+      0 0 18px 2px hsl(268 95% 65% / 0.45);
+  }
+}
+.effort-thumb-top {
+  animation: effort-thumb-glow 2.4s ease-in-out infinite;
+}
+@keyframes effort-thumb-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 1px 3px rgb(0 0 0 / 0.25),
+      0 0 8px 1px hsl(268 95% 72% / 0.55);
+  }
+  50% {
+    box-shadow:
+      0 1px 3px rgb(0 0 0 / 0.25),
+      0 0 16px 4px hsl(270 100% 78% / 0.85);
+  }
+}
+@keyframes effort-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.effort-ultra-text {
+  background: linear-gradient(
+    90deg,
+    hsl(262 83% 70%),
+    hsl(290 90% 76%),
+    hsl(0 0% 100%),
+    hsl(250 90% 76%),
+    hsl(262 83% 70%)
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 6px hsl(268 95% 66% / 0.55));
+  animation: effort-shimmer 2.2s linear infinite;
+}
+/* the light theme: deep violets with a lilac peak (the white stop vanished on
+   a light popover), and a softer glow */
+:root:not(.dark) .effort-ultra-text {
+  background-image: linear-gradient(
+    90deg,
+    hsl(262 70% 42%),
+    hsl(290 70% 46%),
+    hsl(268 85% 62%),
+    hsl(250 70% 46%),
+    hsl(262 70% 42%)
+  );
+  filter: drop-shadow(0 0 5px hsl(268 95% 66% / 0.35));
+}
+/* lines that divide a dialog or a sheet (owner, 2026-11-27: at full
+   strength everything inside looked cut up): about half as loud. Only the
+   dividers (border-t / -b / -y, divide-y rows, Separator, hr): boxes and
+   inputs keep theirs. --color-border is resolved where it is declared
+   (:root), so it is set again next to --border. */
+:is([data-slot="dialog-content"], [data-slot="sheet-content"]) :is(.border-t, .border-b, .border-y, [data-slot="separator"], hr),
+:is([data-slot="dialog-content"], [data-slot="sheet-content"]) :is(.divide-y, .divide-x) > * {
+  --border: rgb(17 17 18 / 0.045);
+  --color-border: var(--border);
+}
+.dark :is([data-slot="dialog-content"], [data-slot="sheet-content"]) :is(.border-t, .border-b, .border-y, [data-slot="separator"], hr),
+.dark :is([data-slot="dialog-content"], [data-slot="sheet-content"]) :is(.divide-y, .divide-x) > * {
+  --border: rgb(248 248 248 / 0.035);
+  --color-border: var(--border);
+}
+/* the model picker's two layers (AccountModelPicker): the models slide in
+   from the right, the effort back from the left */
+.picker-layer-in-right { animation: picker-in-right 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.picker-layer-in-left { animation: picker-in-left 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes picker-in-right { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@keyframes picker-in-left { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+:root[data-motion="reduce"] :is(.picker-layer-in-right, .picker-layer-in-left) { animation: none; }
+/* every effort level has an effect of its own (owner, 2026-11-27: only the
+   top one shimmered): the level's name in its colour with a sheen, the track
+   tinted up to the thumb, the thumb's glow. Each step below the top one has
+   its own hue, glow and speed, evenly from teal to indigo
+   (AccountModelPicker `effortLook`: --eh, --eg, --e-speed); the top one keeps
+   its violet (.effort-ultra-text, the pixel field). */
+.effort-text {
+  --e1: hsl(var(--eh, 186) 75% 64%);
+  --e2: hsl(var(--eh, 186) 95% 86%);
+  background: linear-gradient(90deg, var(--e1), var(--e2), var(--e1), var(--e1));
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 5px hsl(var(--eh, 186) 90% 62% / var(--eg, 0.2)));
+  animation: effort-shimmer var(--e-speed, 5s) linear infinite;
+}
+/* the light theme: the same hues, deep enough to read on a white popover */
+:root:not(.dark) .effort-text {
+  --e1: hsl(var(--eh, 186) 70% 34%);
+  --e2: hsl(var(--eh, 186) 80% 52%);
+  filter: none;
+}
+.effort-fill {
+  --ef: hsl(var(--eh, 186) 85% 62%);
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--ef) 28%, transparent));
+  transition: width 0.18s ease-out;
+}
+.effort-fill[data-tier="4"] { --ef: hsl(265 90% 66%); }
+.effort-thumb[data-tier]:not([data-tier="4"]) {
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.25),
+    0 0 calc(6px + 6px * var(--eg, 0.2)) 1px hsl(var(--eh, 186) 90% 62% / calc(var(--eg, 0.2) + 0.2));
+}
+:root[data-motion="reduce"] .effort-text { animation: none; }
+:root[data-motion="reduce"] .effort-fill { transition: none; }
+/* the composer's chip (AccountModelPicker, 2026-12-09): the sheen goes over
+   the level's name twice when it appears or the level changes (the chip is
+   keyed on it), then rests on the level's colour; the open picker keeps it
+   moving. A background-position animation is repainted every frame: forever,
+   it cost ~4 % of a core in WebContent plus ~5 % in the GPU process on every
+   chat and start view (WKWebView harness). Each pass moves the gradient one
+   whole tile (250 % wide: 166.67 % of position) from a frame where the name
+   is almost all the level's colour, so it starts and stops there without a
+   jump, at the picker's speed (5/6 of its 200 % per --e-speed). */
+.effort-chip.effort-text {
+  background-position: 111.11% 0;
+  animation: effort-sheen calc(var(--e-speed, 5s) * 5 / 6) linear 2;
+}
+.effort-chip.effort-ultra-text {
+  background-position: 133.33% 0;
+  animation: effort-sheen-top calc(2.2s * 5 / 6) linear 2;
+}
+@keyframes effort-sheen {
+  from { background-position: 111.11% 0; }
+  to { background-position: 277.78% 0; }
+}
+@keyframes effort-sheen-top {
+  from { background-position: 133.33% 0; }
+  to { background-position: 300% 0; }
+}
+@keyframes effort-shimmer {
+  from {
+    background-position: 0% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+:root[data-motion="reduce"] .effort-thumb {
+  transition: none;
+}
+:root[data-motion="reduce"] .effort-pixels,
+:root[data-motion="reduce"] .effort-pixels-grid > span,
+:root[data-motion="reduce"] .effort-top,
+:root[data-motion="reduce"] .effort-thumb-top,
+:root[data-motion="reduce"] .effort-ultra-text {
+  animation: none;
+}
+:root[data-motion="reduce"] .effort-pixels-grid > span {
+  opacity: var(--o);
+}
+
+/* subtle scrollbar */
+/* the 3px inset is a TRANSPARENT border clipped out of the thumb's paint —
+   a solid var(--background) border drew a dark stroke on every surface whose
+   bg isn't --background (sidebar, cards, dialogs) */
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--foreground) 16%, transparent);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklab, var(--foreground) 28%, transparent); }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+
+/* number fields without the browser's spin arrows (the app's fields have
+   none; typing and ↑ / ↓ still step), and a time field's clock icon as quiet
+   as the field's other marks (WebView2 draws one, WKWebView doesn't) */
+input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.5; cursor: pointer; }
+input[type="time"]::-webkit-calendar-picker-indicator:hover { opacity: 0.8; }
+
+/* a title's tooltip (TitleTips.tsx) comes in quickly; reduced motion: at once */
+.title-tip { animation: title-tip-in 0.12s ease-out; }
+@keyframes title-tip-in { from { opacity: 0; transform: translateY(-2px); } }
+:root[data-motion="reduce"] .title-tip { animation: none; }
+
+/* resizable panels: flex-grow transitions animate open/close, but must not
+   fight the pointer mid-drag (react-resizable-panels 4 marks a group
+   `data-resizing` while a separator is dragged) */
+[data-group][data-resizing] [data-slot="resizable-panel"] {
+  transition: none !important;
+}
+
+
+/* Settings → Appearance (lib/appearance.ts sets the variables on <html>):
+   the chat column's width, and its text size — only when changed, so the
+   default keeps each element's own size */
+:root {
+  --chat-max: 56rem;
+  --chat-scale: 1;
+}
+:root[data-chat-scale] .chat-log .msg-body { font-size: calc(13.5px * var(--chat-scale)); }
+:root[data-chat-scale] .chat-log .msg-body pre { font-size: calc(12.5px * var(--chat-scale)); }
+:root[data-chat-scale] .chat-composer textarea { font-size: calc(14px * var(--chat-scale)); }
+/* code ligatures off (a font like Fira Code draws them by default) */
+:root[data-ligatures="off"] :is(code, pre, kbd, samp, .font-mono, .cm-editor, .cm-content) {
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+}
+
+/* Settings → Appearance → Density: compact tightens the chat transcript */
+html[data-density="compact"] .density-gap {
+  gap: 0.375rem;
+}
+html[data-density="compact"] .msg-body :is(p, ul, ol, pre) {
+  margin-block: 0.3em;
+}
+
+/* reduced motion — app-wide: stop animations (animate-pulse/spin, keyframe
+   loaders, backdrops) and collapse transitions. The component-specific
+   reduced-motion rules above stay as the explicit resting states. */
+:root[data-motion="reduce"] *,
+:root[data-motion="reduce"] *::before,
+:root[data-motion="reduce"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  animation-delay: 0s !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+:root[data-motion="reduce"] .animate-pulse,
+:root[data-motion="reduce"] .animate-spin,
+:root[data-motion="reduce"] .animate-ping,
+:root[data-motion="reduce"] .animate-bounce { animation: none !important; }
+
+/* live streaming text — soft caret after the last character */
+.msg-streaming > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.35;
+  animation: caret-blink 1.1s steps(2, start) infinite;
+}
+@keyframes caret-blink {
+  to { visibility: hidden; }
+}
+
+/* ⌘F in-session search (CSS Custom Highlight API) */
+::highlight(chat-search), ::highlight(chat-quote) {
+  background-color: color-mix(in oklab, var(--ring) 35%, transparent);
+  color: inherit;
+}
+
+/* The edge light's colours (owner, 2026-11-27): the notch island's greys
+   everywhere, no more spectral sky / violet / pink / mint. Dark = the island's
+   own (it always sits on black); light mirrors them on a white card. The
+   Welcome card (Welcome.tsx) and the island use the same two. */
+:root {
+  --edge-a: rgb(214 214 220);
+  --edge-b: rgb(160 160 170);
+}
+.dark {
+  --edge-a: rgb(38 38 42);
+  --edge-b: rgb(72 72 80);
+}
+
+/* the edge light that runs around a card's border (EdgeLight.tsx): a
+   ring masked to 1px holding a square conic gradient that turns with
+   `transform` — composited, painted once. Square = the box's diagonal, so the
+   turn always covers it; centred, so every angle matches the old
+   conic-gradient(from <angle>) to the pixel (measured 2026-11-26). */
+.edge-light {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  overflow: hidden;
+  container-type: size;
+  opacity: 0;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box exclude, linear-gradient(#fff 0 0);
+  animation: holo-in 0.6s ease-out 0.35s forwards;
+}
+.edge-light-spin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(hypot(100cqw, 100cqh) + 4px);
+  height: calc(hypot(100cqw, 100cqh) + 4px);
+  background: conic-gradient(from 0deg, transparent 0%, var(--edge-a) 8%, var(--edge-b) 16%, var(--edge-a) 24%, transparent 34%);
+  transform: translate(-50%, -50%);
+  will-change: transform;
+  animation: edge-spin 4s linear 0.35s infinite;
+}
+@keyframes holo-in { to { opacity: 1; } }
+@keyframes edge-spin { to { transform: translate(-50%, -50%) rotate(360deg); } }
+:root[data-motion="reduce"] .edge-light { display: none; }
+
+/* the Scheduled tasks page (ScheduledPage.tsx): cards rise in one after
+   another, a task's last runs grow as bars, a card lifts under the pointer,
+   the empty page's face floats, a running task's step slides in. Transform
+   and opacity only; all of it stops with reduced motion. */
+.sched-rise { animation: sched-rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
+@keyframes sched-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.sched-bar { transform-origin: bottom; animation: sched-grow 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 45ms + var(--b, 0) * 40ms + 150ms); }
+@keyframes sched-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.sched-card { transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.18s; }
+.sched-card:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgb(0 0 0 / 0.18); }
+.sched-float { animation: sched-float 4s ease-in-out infinite; }
+@keyframes sched-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+.sched-step { animation: sched-step 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes sched-step { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.sched-fill { transition: width 1s linear; }
+:root[data-motion="reduce"] :is(.sched-rise, .sched-bar, .sched-float, .sched-step) { animation: none; }
+:root[data-motion="reduce"] :is(.sched-card, .sched-fill) { transition: none; }
+:root[data-motion="reduce"] .sched-card:hover { transform: none; }
+
+/* updates (UpdateCard, LaunchUpdate, RelaunchCover, WhatsNewTour; owner
+   2026-12-01). The card rises in; the version's changed digits turn over from
+   the old number to the new; the button's fill and its inverted words are one
+   clip (--p, 0–1); "Remind me later" folds away while the update runs; the
+   mark draws its outline, then fills. All of it stops with reduced motion. */
+/* the two numerals drawn as pictures, not text: the version in the card's
+   picture and the launch install's percent (owner-approved prototypes);
+   every word around them
+   keeps the type scale */
+.upd-num { font-size: 30px; line-height: 1; letter-spacing: -0.03em; }
+.upd-big { font-size: 64px; line-height: 1; letter-spacing: -0.04em; }
+.upd-big-unit { font-size: 22px; }
+.upd-rise { animation: upd-rise 0.75s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+@keyframes upd-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+.upd-ver { animation: upd-ver 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.35s both; }
+@keyframes upd-ver { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
+.upd-roll { display: inline-block; height: 1em; overflow: hidden; vertical-align: top; }
+.upd-roll > span { display: flex; flex-direction: column; animation: upd-roll 0.6s cubic-bezier(0.3, 1.35, 0.5, 1) 1.15s both; }
+.upd-roll > span > span { display: block; height: 1em; }
+@keyframes upd-roll { from { transform: none; } to { transform: translateY(-1em); } }
+.upd-clear { background: radial-gradient(closest-side, var(--upd-pic) 45%, transparent 100%); }
+/* eased frame by frame in JS (lib/update.ts useEasedFill): no transition of its own */
+.upd-fill { clip-path: inset(0 calc(100% - var(--p, 0) * 100%) 0 0); }
+.upd-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s; }
+.upd-fold > * { overflow: hidden; min-height: 0; }
+.upd-fold[data-folded="true"] { grid-template-rows: 0fr; opacity: 0; }
+.upd-digit { display: inline-block; height: 1em; overflow: hidden; vertical-align: top; }
+.upd-digit > span { display: flex; flex-direction: column; transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.upd-digit > span > span { display: block; height: 1em; text-align: center; }
+.upd-ok path { stroke-dasharray: 14; stroke-dashoffset: 14; animation: upd-ok 0.35s 0.1s forwards; }
+@keyframes upd-ok { to { stroke-dashoffset: 0; } }
+.upd-dots::after { content: ""; display: inline-block; width: 1.1em; text-align: left; animation: upd-dots 1.2s steps(4) infinite; }
+@keyframes upd-dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+.rv-mark-line { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; stroke-dasharray: 60; stroke-dashoffset: 60; animation: rv-mark-draw 0.8s cubic-bezier(0.6, 0, 0.2, 1) 0.1s forwards; }
+.rv-mark-fill { fill: currentColor; opacity: 0; transform-origin: 12px 12px; animation: rv-mark-fill 0.35s ease-out 0.75s forwards; }
+@keyframes rv-mark-draw { to { stroke-dashoffset: 0; } }
+@keyframes rv-mark-fill { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+.upd-cover { animation: upd-cover 0.35s ease-out both; }
+@keyframes upd-cover { from { opacity: 0; } to { opacity: 1; } }
+/* the ways out, where the app stays (not a relaunch): the card after Remind me
+   later sinks and fades, then goes (its animationend); a cover the window
+   keeps (the launch install's Continue, a relaunch that didn't happen) fades.
+   Nothing under them takes a click while they go. After .upd-rise / .upd-cover,
+   so the way out wins over the way in. */
+.upd-leave { animation: upd-leave 0.22s ease-in both; pointer-events: none; }
+@keyframes upd-leave { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(12px); } }
+.upd-cover-out { animation: upd-cover-out 0.3s ease-out both; pointer-events: none; }
+@keyframes upd-cover-out { from { opacity: 1; } to { opacity: 0; } }
+:root[data-motion="reduce"] :is(.upd-rise, .upd-ver, .upd-roll > span, .upd-ok path, .rv-mark-line, .rv-mark-fill, .upd-cover, .upd-leave, .upd-cover-out, .upd-dots::after) {
+  animation-duration: 0.01s;
+  animation-delay: 0s;
+}
+:root[data-motion="reduce"] :is(.upd-fill, .upd-fold, .upd-digit > span) { transition: none; }
+
+/* Settings → Avatars: the stage the person's own face stands on (owner,
+   2026-12-01): the app's dot grid, a soft light under it in the fill the face
+   wears on this theme (--c / --c-light, lib/agents.ts faceInk) */
+.my-stage {
+  --glow: var(--c);
+  background:
+    radial-gradient(60% 52% at 50% 44%, color-mix(in srgb, var(--glow) 13%, transparent), transparent 72%),
+    radial-gradient(circle, color-mix(in srgb, var(--foreground) 13%, transparent) 0.8px, transparent 1.2px) 0 0 / 12px 12px,
+    color-mix(in srgb, var(--foreground) 3%, var(--card));
+}
+:root:not(.dark) .my-stage { --glow: var(--c-light); }
+
+/* the avatar's colours (AvatarColour.tsx): a swatch, a thumb and a track in
+   the fill the face wears on this theme (lib/agents.ts faceInk) */
+.colour-ink { background: var(--c); }
+:root:not(.dark) .colour-ink { background: var(--c-light); }
+.colour-track { background: var(--track); }
+/* keyboard focus outside the chosen halo (4 px), only when walking with keys */
+html[data-kbd] .colour-focus:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
+:root:not(.dark) .colour-track { background: var(--track-light); }
+/* Custom while a swatch is chosen: the wheel round a hole, in each theme's fills */
+.colour-wheel { background: var(--wheel); }
+:root:not(.dark) .colour-wheel { background: var(--wheel-light); }
+
+/* What's new (WhatsNewTour): the part under the picture fills over --dur; the
+   pictures loop every --t. Under reduced motion they hold their last frame. */
+.tour-part { transform: scaleX(0); animation: tour-part var(--dur, 5s) linear forwards; }
+@keyframes tour-part { to { transform: scaleX(1); } }
+.tour-scn { --t: 4.8s; }
+.tour-scn * { animation-duration: var(--t); animation-iteration-count: infinite; }
+.tour-dots { background: radial-gradient(circle, color-mix(in srgb, var(--foreground) 22%, transparent) 0.8px, transparent 1.2px) 0 0 / 5px 5px; }
+.tour-dots-lg { background: radial-gradient(circle, color-mix(in srgb, var(--foreground) 16%, transparent) 1px, transparent 1.6px) 0 0 / 12px 12px; }
+.tour-fill { transform: scaleX(0); animation-name: tour-fill; animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1); }
+@keyframes tour-fill { 0%, 10% { transform: scaleX(0); } 62%, 92% { transform: scaleX(1); } 100% { transform: scaleX(0); opacity: 0; } }
+.tour-tick { opacity: 0; animation-name: tour-tick; }
+@keyframes tour-tick { 0%, 64% { opacity: 0; } 70%, 90% { opacity: 1; } 100% { opacity: 0; } }
+.tour-wave {
+  background: radial-gradient(circle, var(--foreground) 1.3px, transparent 1.8px) 0 0 / 12px 12px;
+  -webkit-mask: linear-gradient(90deg, #000 40%, transparent 60%) no-repeat;
+  mask: linear-gradient(90deg, #000 40%, transparent 60%) no-repeat;
+  -webkit-mask-size: 250% 100%;
+  mask-size: 250% 100%;
+  opacity: 0.55;
+  animation-name: tour-wave;
+  animation-timing-function: linear;
+}
+@keyframes tour-wave { 0% { -webkit-mask-position: 100% 0; mask-position: 100% 0; opacity: 0.55; } 60% { -webkit-mask-position: 0 0; mask-position: 0 0; opacity: 0.55; } 75%, 100% { -webkit-mask-position: 0 0; mask-position: 0 0; opacity: 0; } }
+.tour-mark { opacity: 0; animation-name: tour-mark; }
+@keyframes tour-mark { 0%, 62% { opacity: 0; transform: scale(0.9); } 72%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.tour-island { width: 64px; animation-name: tour-island; animation-timing-function: cubic-bezier(0.3, 1.3, 0.4, 1); }
+@keyframes tour-island { 0%, 6% { width: 64px; } 16%, 90% { width: 132px; } 100% { width: 64px; } }
+.tour-seg { transform: scaleX(0); animation-timing-function: linear; }
+.tour-seg-0 { animation-name: tour-seg-0; }
+.tour-seg-1 { animation-name: tour-seg-1; }
+.tour-seg-2 { animation-name: tour-seg-2; }
+.tour-seg-3 { animation-name: tour-seg-3; }
+@keyframes tour-seg-0 { 0% { transform: scaleX(0); } 22%, 96% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+@keyframes tour-seg-1 { 0%, 24% { transform: scaleX(0); } 46%, 96% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+@keyframes tour-seg-2 { 0%, 48% { transform: scaleX(0); } 70%, 96% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+@keyframes tour-seg-3 { 0%, 72% { transform: scaleX(0); } 94%, 96% { transform: scaleX(1); } 100% { transform: scaleX(0); } }
+:root[data-motion="reduce"] .tour-scn * { animation-play-state: paused; }
+:root[data-motion="reduce"] .tour-part { animation: none; transform: scaleX(1); }
+/* a new part's picture and words come in (no crossfade: the old ones go at
+   once, the heights stay) */
+.tour-in { animation: tour-in 0.26s ease-out both; }
+@keyframes tour-in { from { opacity: 0; } }
+.tour-in-up { animation: tour-in-up 0.2s ease-out both; }
+@keyframes tour-in-up { from { opacity: 0; transform: translateY(2px); } }
+:root[data-motion="reduce"] :is(.tour-in, .tour-in-up) { animation: none; }
+/* the tour's card and dimmer come in and go out (Radix keeps them until the
+   way out's animationend). ui/dialog.tsx's animate-in / fade / zoom classes
+   draw nothing here (no tw-animate-css), so these are the tour's own. All
+   notes: the dimmer goes at once, as the notes dialog's comes at once, so the
+   window never brightens or darkens between them; the card still fades. */
+.tour-dlg[data-state="open"] { animation: tour-dlg-in 0.2s ease-out both; }
+.tour-dlg[data-state="closed"] { animation: tour-dlg-out 0.16s ease-in both; }
+@keyframes tour-dlg-in { from { opacity: 0; transform: scale(0.96); } }
+@keyframes tour-dlg-out { to { opacity: 0; transform: scale(0.96); } }
+.tour-dim[data-state="open"] { animation: tour-dim-in 0.2s ease-out both; }
+.tour-dim[data-state="closed"] { animation: tour-dim-out 0.16s ease-in both; }
+@keyframes tour-dim-in { from { opacity: 0; } }
+@keyframes tour-dim-out { to { opacity: 0; } }
+.tour-dim.tour-dim-cut[data-state="closed"] { animation: none; }
+:root[data-motion="reduce"] :is(.tour-dlg, .tour-dim) { animation: none; }
+
+/* What's new's library of topic pictures (WhatsNewScenes.tsx; owner
+   2026-12-07): small mockups that build up over one part (--t = the part's
+   5.2 s), hold, and clear to loop. Each element's own style is its finished
+   look, so with reduced motion (every animation off) the whole scene stands
+   still. A faint dot field round the edges, clear in the middle. */
+.tour-lib { --t: 5.2s; }
+.tour-lib::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--foreground) 14%, transparent) 0.9px, transparent 1.4px) 0 0 / 12px 12px;
+  -webkit-mask: radial-gradient(ellipse 62% 74% at 50% 50%, transparent 40%, #000 100%);
+  mask: radial-gradient(ellipse 62% 74% at 50% 50%, transparent 40%, #000 100%);
+}
+.tour-lib > * { position: relative; }
+:root[data-motion="reduce"] .tour-lib * { animation: none !important; }
+.tour-lib svg .tl-in { transform-box: fill-box; transform-origin: center; }
+/* in turn (k = 0…5): appears / grows from its left edge, stays, goes at the end */
+.tl-in { animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+.tl-grow { transform-origin: left center; animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1); }
+.tl-in.tl-0 { animation-name: tl-in-0; }
+@keyframes tl-in-0 { 0%, 2% { opacity: 0; transform: translateY(3px); } 9%, 90% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+.tl-in.tl-1 { animation-name: tl-in-1; }
+@keyframes tl-in-1 { 0%, 13% { opacity: 0; transform: translateY(3px); } 20%, 90% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+.tl-in.tl-2 { animation-name: tl-in-2; }
+@keyframes tl-in-2 { 0%, 24% { opacity: 0; transform: translateY(3px); } 31%, 90% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+.tl-in.tl-3 { animation-name: tl-in-3; }
+@keyframes tl-in-3 { 0%, 35% { opacity: 0; transform: translateY(3px); } 42%, 90% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+.tl-in.tl-4 { animation-name: tl-in-4; }
+@keyframes tl-in-4 { 0%, 46% { opacity: 0; transform: translateY(3px); } 53%, 90% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+.tl-in.tl-5 { animation-name: tl-in-5; }
+@keyframes tl-in-5 { 0%, 57% { opacity: 0; transform: translateY(3px); } 64%, 90% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+.tl-grow.tl-0 { animation-name: tl-grow-0; }
+@keyframes tl-grow-0 { 0%, 2% { transform: scaleX(0); } 14%, 90% { transform: scaleX(1); opacity: 1; } 97%, 100% { transform: scaleX(1); opacity: 0; } }
+.tl-grow.tl-1 { animation-name: tl-grow-1; }
+@keyframes tl-grow-1 { 0%, 13% { transform: scaleX(0); } 25%, 90% { transform: scaleX(1); opacity: 1; } 97%, 100% { transform: scaleX(1); opacity: 0; } }
+.tl-grow.tl-2 { animation-name: tl-grow-2; }
+@keyframes tl-grow-2 { 0%, 24% { transform: scaleX(0); } 36%, 90% { transform: scaleX(1); opacity: 1; } 97%, 100% { transform: scaleX(1); opacity: 0; } }
+.tl-grow.tl-3 { animation-name: tl-grow-3; }
+@keyframes tl-grow-3 { 0%, 35% { transform: scaleX(0); } 47%, 90% { transform: scaleX(1); opacity: 1; } 97%, 100% { transform: scaleX(1); opacity: 0; } }
+.tl-grow.tl-4 { animation-name: tl-grow-4; }
+@keyframes tl-grow-4 { 0%, 46% { transform: scaleX(0); } 58%, 90% { transform: scaleX(1); opacity: 1; } 97%, 100% { transform: scaleX(1); opacity: 0; } }
+.tl-grow.tl-5 { animation-name: tl-grow-5; }
+@keyframes tl-grow-5 { 0%, 57% { transform: scaleX(0); } 69%, 90% { transform: scaleX(1); opacity: 1; } 97%, 100% { transform: scaleX(1); opacity: 0; } }
+/* lines drawn along their length (pathLength="1") */
+.tl-draw, .tl-draw-2, .tl-gauge { stroke-dasharray: 1 1; }
+.tl-draw { animation-name: tl-draw; animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1); }
+@keyframes tl-draw { 0%, 4% { stroke-dashoffset: 1; } 40%, 90% { stroke-dashoffset: 0; opacity: 1; } 97%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+.tl-draw-2 { animation-name: tl-draw-2; animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1); }
+@keyframes tl-draw-2 { 0%, 46% { stroke-dashoffset: 1; } 62%, 90% { stroke-dashoffset: 0; opacity: 1; } 97%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+/* small loops of their own, quicker than the part */
+.tour-scn .tl-caret { animation: tl-caret 1.04s steps(1, end) infinite; }
+@keyframes tl-caret { 50% { opacity: 0; } }
+.tour-scn .tl-spin { animation: tl-spin 0.9s linear infinite; }
+.tour-scn .tl-orbit { animation: tl-spin 10s linear infinite; }
+@keyframes tl-spin { to { transform: rotate(360deg); } }
+.tour-scn .tl-spin.tl-spin-done { opacity: 0; animation: tl-spin 0.9s linear infinite, tl-spin-done var(--t) linear infinite; }
+@keyframes tl-spin-done { 0%, 33% { opacity: 1; } 36%, 100% { opacity: 0; } }
+.tour-scn .tl-blink { animation: tl-blink 1.3s ease-in-out infinite; }
+@keyframes tl-blink { 50% { opacity: 0.25; } }
+.tour-scn .tl-march { animation: tl-march 1.2s linear infinite; }
+@keyframes tl-march { to { stroke-dashoffset: -6; } }
+.tour-scn .tl-ping { opacity: 0; animation: tl-ping 2.6s ease-out infinite; }
+@keyframes tl-ping { 0% { opacity: 0.7; transform: scale(1); } 100% { opacity: 0; transform: scale(1.9); } }
+.tl-think { opacity: 0; animation-name: tl-think; }
+@keyframes tl-think { 0%, 6% { opacity: 0; } 10%, 20% { opacity: 1; } 24%, 100% { opacity: 0; } }
+.tour-scn .tl-think > i { animation: tl-blink 0.9s ease-in-out infinite; }
+.tour-scn .tl-think > i:nth-child(2) { animation-delay: 0.15s; }
+.tour-scn .tl-think > i:nth-child(3) { animation-delay: 0.3s; }
+/* browser: the page loads, the agent's screenshot closes in on it */
+.tl-load { opacity: 0; animation-name: tl-load; animation-timing-function: ease-out; }
+@keyframes tl-load { 0% { opacity: 1; transform: scaleX(0); } 30% { opacity: 1; transform: scaleX(1); } 38%, 100% { opacity: 0; transform: scaleX(1); } }
+.tl-snap { animation-name: tl-snap; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes tl-snap { 0%, 62% { opacity: 0; transform: scale(1.12); } 70%, 90% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+.tl-flash { opacity: 0; animation-name: tl-flash; }
+@keyframes tl-flash { 0%, 70% { opacity: 0; } 72% { opacity: 1; } 80%, 100% { opacity: 0; } }
+/* terminal: a command typed */
+.tl-type { width: calc(var(--n, 8) * 1ch + 1px); animation-name: tl-type; animation-timing-function: steps(8, end); }
+@keyframes tl-type { 0%, 3% { width: 0; } 20%, 92% { width: calc(var(--n, 8) * 1ch + 1px); opacity: 1; } 98%, 100% { width: calc(var(--n, 8) * 1ch + 1px); opacity: 0; } }
+/* side by side: a second pane, a third, then the third off to its own window */
+.tl-pane { animation-timing-function: cubic-bezier(0.3, 0.9, 0.3, 1); }
+.tl-pane-1 { animation-name: tl-pane-1; }
+@keyframes tl-pane-1 { 0%, 14% { flex-grow: 0; opacity: 0; } 26%, 90% { flex-grow: 1; opacity: 1; } 97%, 100% { flex-grow: 0; opacity: 0; } }
+.tl-pane-2 { animation-name: tl-pane-2; }
+@keyframes tl-pane-2 { 0%, 34% { flex-grow: 0; opacity: 0; } 46%, 90% { flex-grow: 1; opacity: 1; } 97%, 100% { flex-grow: 0; opacity: 0; } }
+.tl-lift { outline: 1px solid transparent; animation-name: tl-lift; animation-timing-function: cubic-bezier(0.3, 1.2, 0.4, 1); }
+@keyframes tl-lift {
+  0%, 60% { transform: none; box-shadow: none; outline-color: transparent; }
+  70%, 100% { transform: translate(16px, -18px); box-shadow: 0 10px 22px -8px rgb(0 0 0 / 0.35); outline-color: var(--border); }
+}
+/* tabs: the chosen tab moves, a new one opens */
+.tl-tabsel { animation-name: tl-tabsel; animation-timing-function: cubic-bezier(0.3, 0.9, 0.3, 1); }
+@keyframes tl-tabsel { 0%, 16% { transform: none; } 22%, 42% { transform: translateX(68px); } 54%, 92% { transform: translateX(204px); } 100% { transform: none; } }
+.tl-tabnew { animation-name: tl-tabnew; animation-timing-function: cubic-bezier(0.3, 0.9, 0.3, 1); }
+@keyframes tl-tabnew { 0%, 42% { width: 0; opacity: 0; } 52%, 92% { width: 66px; opacity: 1; } 100% { width: 0; opacity: 0; } }
+/* files: the selection walks down the tree */
+.tl-filesel { transform: translateY(75px); animation-name: tl-filesel; animation-timing-function: cubic-bezier(0.3, 0.9, 0.3, 1); }
+@keyframes tl-filesel { 0%, 12% { transform: translateY(15px); } 18%, 30% { transform: translateY(30px); } 36%, 94% { transform: translateY(75px); } 100% { transform: translateY(15px); } }
+/* notifications: a toast slides in, its bell rings */
+.tl-toast { animation-name: tl-toast; animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1); }
+@keyframes tl-toast { 0%, 10% { opacity: 0; transform: translateX(28px); } 20%, 88% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: translateY(-8px); } }
+.tl-ring { transform-origin: 50% 10%; animation-name: tl-ring; }
+@keyframes tl-ring { 0%, 22% { transform: none; } 25% { transform: rotate(14deg); } 28% { transform: rotate(-12deg); } 31% { transform: rotate(8deg); } 34% { transform: rotate(-5deg); } 37%, 100% { transform: none; } }
+/* speed: the needle swings up at once */
+.tl-gauge { stroke-dashoffset: 0.18; animation-name: tl-gauge; animation-timing-function: cubic-bezier(0.2, 0.9, 0.2, 1); }
+@keyframes tl-gauge { 0%, 6% { stroke-dashoffset: 1; } 24%, 90% { stroke-dashoffset: 0.18; opacity: 1; } 97%, 100% { stroke-dashoffset: 0.18; opacity: 0; } }
+.tour-lib .tl-needle { transform-box: view-box; transform-origin: 92px 92px; transform: rotate(58deg); animation-name: tl-needle; animation-timing-function: cubic-bezier(0.2, 0.9, 0.2, 1); }
+@keyframes tl-needle { 0%, 6% { transform: rotate(-90deg); } 24%, 92% { transform: rotate(58deg); } 100% { transform: rotate(-90deg); } }
+/* keys: two keys pressed, the palette's choice moves down */
+.tl-press-0 { animation-name: tl-press-0; }
+@keyframes tl-press-0 { 0%, 6% { transform: none; border-bottom-width: 3px; } 9%, 22% { transform: translateY(2px); border-bottom-width: 1px; } 25%, 100% { transform: none; border-bottom-width: 3px; } }
+.tl-press-1 { animation-name: tl-press-1; }
+@keyframes tl-press-1 { 0%, 13% { transform: none; border-bottom-width: 3px; } 16%, 22% { transform: translateY(2px); border-bottom-width: 1px; } 25%, 100% { transform: none; border-bottom-width: 3px; } }
+.tl-pick { animation-name: tl-pick; animation-timing-function: cubic-bezier(0.3, 0.9, 0.3, 1); }
+@keyframes tl-pick { 0%, 52% { transform: none; } 58%, 68% { transform: translateY(16px); } 74%, 100% { transform: translateY(32px); } }
+/* settings: two switches turn on, one off */
+.tl-switch { background: var(--foreground); }
+.tl-switch > i { transform: translateX(10px); }
+.tl-sw-1 { background: color-mix(in srgb, var(--foreground) 20%, transparent); }
+.tl-sw-1 > i { transform: none; }
+.tl-sw-0 { animation-name: tl-sw-0; }
+.tl-sw-0 > i { animation-name: tl-th-0; }
+.tl-sw-1 { animation-name: tl-sw-1; }
+.tl-sw-1 > i { animation-name: tl-th-1; }
+.tl-sw-2 { animation-name: tl-sw-2; }
+.tl-sw-2 > i { animation-name: tl-th-2; }
+@keyframes tl-sw-0 { 0%, 14% { background: color-mix(in srgb, var(--foreground) 20%, transparent); } 20%, 94% { background: var(--foreground); } 100% { background: color-mix(in srgb, var(--foreground) 20%, transparent); } }
+@keyframes tl-th-0 { 0%, 14% { transform: none; } 20%, 94% { transform: translateX(10px); } 100% { transform: none; } }
+@keyframes tl-sw-1 { 0%, 34% { background: var(--foreground); } 40%, 94% { background: color-mix(in srgb, var(--foreground) 20%, transparent); } 100% { background: var(--foreground); } }
+@keyframes tl-th-1 { 0%, 34% { transform: translateX(10px); } 40%, 94% { transform: none; } 100% { transform: translateX(10px); } }
+@keyframes tl-sw-2 { 0%, 54% { background: color-mix(in srgb, var(--foreground) 20%, transparent); } 60%, 94% { background: var(--foreground); } 100% { background: color-mix(in srgb, var(--foreground) 20%, transparent); } }
+@keyframes tl-th-2 { 0%, 54% { transform: none; } 60%, 94% { transform: translateX(10px); } 100% { transform: none; } }
+/* backgrounds: a gradient, lines, a grid, grain and a picture, in turn, all
+   in dots like the feature itself (lines are rows of dots, the grid a lattice) */
+.bgx-dotfade {
+  background: radial-gradient(circle, color-mix(in srgb, var(--foreground) 50%, transparent) 1px, transparent 1.5px) 0 0 / 8px 8px;
+  -webkit-mask: linear-gradient(160deg, #000, transparent 85%);
+  mask: linear-gradient(160deg, #000, transparent 85%);
+}
+.bgx-lines { background: radial-gradient(circle, color-mix(in srgb, var(--foreground) 40%, transparent) 0.8px, transparent 1.2px) 0 0 / 3px 9px; }
+.bgx-grid {
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--foreground) 36%, transparent) 0.8px, transparent 1.2px) 0 0 / 3.5px 14px,
+    radial-gradient(circle, color-mix(in srgb, var(--foreground) 36%, transparent) 0.8px, transparent 1.2px) 0 0 / 14px 3.5px;
+}
+.bgx-grain {
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--foreground) 34%, transparent) 0.5px, transparent 0.9px) 0 0 / 3px 3px,
+    radial-gradient(circle, color-mix(in srgb, var(--foreground) 26%, transparent) 0.6px, transparent 1px) 1px 2px / 5px 7px,
+    radial-gradient(circle, color-mix(in srgb, var(--foreground) 22%, transparent) 0.5px, transparent 0.9px) 2px 1px / 7px 4px;
+}
+.bgx-halftone {
+  background: radial-gradient(circle, color-mix(in srgb, var(--foreground) 65%, transparent) 1.6px, transparent 2.1px) 0 0 / 7px 7px;
+  -webkit-mask: radial-gradient(ellipse 46% 62% at 32% 46%, #000, rgb(0 0 0 / 0.45) 55%, transparent), radial-gradient(ellipse 30% 42% at 74% 64%, #000, transparent);
+  mask: radial-gradient(ellipse 46% 62% at 32% 46%, #000, rgb(0 0 0 / 0.45) 55%, transparent), radial-gradient(ellipse 30% 42% at 74% 64%, #000, transparent);
+}
+.tl-bg { opacity: 0; animation-timing-function: ease-in-out; }
+.tl-bg-0 { opacity: 1; animation-name: tl-bg-0; }
+.tl-bg-1 { animation-name: tl-bg-1; }
+.tl-bg-2 { animation-name: tl-bg-2; }
+.tl-bg-3 { animation-name: tl-bg-3; }
+.tl-bg-4 { animation-name: tl-bg-4; }
+@keyframes tl-bg-0 { 0%, 17% { opacity: 1; } 21%, 97% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes tl-bg-1 { 0%, 17% { opacity: 0; } 21%, 37% { opacity: 1; } 41%, 100% { opacity: 0; } }
+@keyframes tl-bg-2 { 0%, 37% { opacity: 0; } 41%, 57% { opacity: 1; } 61%, 100% { opacity: 0; } }
+@keyframes tl-bg-3 { 0%, 57% { opacity: 0; } 61%, 77% { opacity: 1; } 81%, 100% { opacity: 0; } }
+@keyframes tl-bg-4 { 0%, 77% { opacity: 0; } 81%, 97% { opacity: 1; } 100% { opacity: 0; } }
+.tl-knob { transform: translateX(40px); animation-name: tl-knob; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+@keyframes tl-knob { 0%, 12% { transform: translateX(10px); } 20%, 32% { transform: translateX(44px); } 40%, 52% { transform: translateX(66px); } 60%, 72% { transform: translateX(24px); } 80%, 92% { transform: translateX(54px); } 100% { transform: translateX(10px); } }
+/* scheduled tasks: the clock's hand goes round */
+.tour-lib .tl-hand { transform-box: view-box; transform-origin: 10px 10px; animation-name: tl-spin; animation-timing-function: linear; }
+/* rewind: the playhead goes along the turns, then back to the third */
+.tl-head { transform: translateX(92px); animation-name: tl-head; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+@keyframes tl-head {
+  0%, 9% { transform: none; } 20% { transform: translateX(46px); } 31% { transform: translateX(92px); } 42% { transform: translateX(138px); }
+  53% { transform: translateX(184px); } 64%, 68% { transform: translateX(230px); } 78%, 94% { transform: translateX(92px); } 100% { transform: none; }
+}
+.tl-after { opacity: 0.3; animation-name: tl-after; }
+@keyframes tl-after { 0%, 70% { opacity: 1; } 78%, 100% { opacity: 0.3; } }
+.tl-back { animation-name: tl-back; animation-timing-function: cubic-bezier(0.3, 1.3, 0.4, 1); }
+@keyframes tl-back { 0%, 68% { opacity: 0; transform: scale(0.8) rotate(90deg); } 78%, 92% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; transform: none; } }
+/* topics (0.0.46): four of the pictures at half size in What's new's own
+   card, one a quarter of the part; each builds up in its quarter (--t a
+   quarter of the part's 5.2 s). The scaled box itself is centred in the
+   slot (a scale leaves the layout box full size, and a grid would start it
+   at the top). Still: the first one, finished, its quarter of the bar full. */
+.tl-mini { --t: 1.3s; position: absolute; left: 50%; top: 50%; width: max-content; transform: translate(-50%, -50%) scale(0.5); }
+.tour-lib .tour-seg-0 { transform: scaleX(1); }
+.tl-topic { opacity: 0; animation-timing-function: cubic-bezier(0.3, 0.9, 0.3, 1); }
+.tl-topic-0 { opacity: 1; animation-name: tl-topic-0; }
+.tl-topic-1 { animation-name: tl-topic-1; }
+.tl-topic-2 { animation-name: tl-topic-2; }
+.tl-topic-3 { animation-name: tl-topic-3; }
+@keyframes tl-topic-0 { 0% { opacity: 0; transform: translateX(10px); } 3%, 21% { opacity: 1; transform: none; } 25%, 100% { opacity: 0; transform: translateX(-10px); } }
+@keyframes tl-topic-1 { 0%, 25% { opacity: 0; transform: translateX(10px); } 28%, 46% { opacity: 1; transform: none; } 50%, 100% { opacity: 0; transform: translateX(-10px); } }
+@keyframes tl-topic-2 { 0%, 50% { opacity: 0; transform: translateX(10px); } 53%, 71% { opacity: 1; transform: none; } 75%, 100% { opacity: 0; transform: translateX(-10px); } }
+@keyframes tl-topic-3 { 0%, 75% { opacity: 0; transform: translateX(10px); } 78%, 96% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(-10px); } }
+
+/* the notch island with nothing to follow (NotchIsland.tsx): the same edge light,
+   in near-black greys and slower, so it only marks where the island is */
+.edge-light-notch { z-index: auto; animation-duration: 1.2s; }
+.edge-light-notch > .edge-light-spin {
+  /* the island is always dark: its own two, whatever the app's theme */
+  background: conic-gradient(from 0deg, transparent 0%, rgb(38 38 42) 8%, rgb(72 72 80) 16%, rgb(38 38 42) 24%, transparent 34%);
+  animation-duration: 7s;
+}
+
+/* menu-bar popover on macOS: the window is transparent over the system
+   popover material (main.rs), so nothing here may paint an opaque bg */
+html.tray-window,
+html.tray-window body,
+html.tray-window #root {
+  background: transparent !important;
+}
+
+/* computer use's pill (ComputerUseIndicator): its three dots pulse while
+   Esc is held, as the agent cursor's pill does at rest; still when motion is
+   reduced (the attribute folds the OS setting in: installAppearance) */
+@keyframes cu-pill-dot {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+.cu-pill-dot { animation: cu-pill-dot 1.2s ease-in-out infinite; }
+:root[data-motion="reduce"] .cu-pill-dot { animation: none; }
+
+/* install progress without a known % (CliGate) */
+@keyframes install-indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+.install-indeterminate { animation: install-indeterminate 1.3s ease-in-out infinite; }
+
+/* the working line's step label: a light sweep through the text */
+.working-shimmer {
+  background: linear-gradient(90deg, var(--muted-foreground) 0%, var(--muted-foreground) 35%, var(--foreground) 50%, var(--muted-foreground) 65%, var(--muted-foreground) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: working-shimmer 2.2s linear infinite;
+}
+@keyframes working-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -150% 0; }
+}
+:root[data-motion="reduce"] .working-shimmer { animation: none; color: var(--muted-foreground); background: none; }
+
+/* a running answer shows its long code blocks whole: collapsing at 20 lines
+   mid-stream flipped the block and hid what was being written */
+.msg-streaming .code-block[data-long]:not([data-expanded]) .code-body {
+  max-height: none;
+  overflow-y: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* composer send / stop / stopping: each icon arrives with a short turn and
+   scale (keyed in Chat.tsx), the plan's tick pops in when an item is done */
+@keyframes send-swap {
+  from { opacity: 0; transform: scale(0.6) rotate(-45deg); }
+  to { opacity: 1; transform: none; }
+}
+.send-swap { animation: send-swap 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes plan-tick {
+  from { opacity: 0; transform: scale(0.4); }
+  60% { transform: scale(1.15); }
+  to { opacity: 1; transform: none; }
+}
+.plan-tick { animation: plan-tick 260ms ease-out; }
+/* rows of a live diff that just arrived (Chat.tsx EditorBody) */
+@keyframes diff-row-in {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: none; }
+}
+.diff-row-in { animation: diff-row-in 220ms ease-out; }
+
+/* Agent activity (2026-10-27: tool calls, agent runs, agent status, the
+   agent's plan and image generation). A finished tool or
+   plan step's check draws itself once; rows that open stagger in 20 ms apart
+   with a 6 px settle; the status pill's ring spins a short arc; a label that
+   changes rolls in from below. All of it stills under reduced motion. */
+@keyframes check-draw { to { stroke-dashoffset: 0; } }
+.check-draw path, .check-draw polyline { stroke-dasharray: 24; stroke-dashoffset: 24; animation: check-draw 220ms ease-out 40ms forwards; }
+@keyframes stagger-in { from { opacity: 0; transform: translateY(6px); } }
+.stagger-in { animation: stagger-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 20ms); }
+@keyframes roll-in { from { opacity: 0; transform: translateY(60%); } }
+.roll-in { animation: roll-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes ring-spin { to { transform: rotate(360deg); } }
+.live-ring { animation: ring-spin 1.1s linear infinite; transform-origin: 50% 50%; }
+/* an image being made: a soft glow that drifts and changes shape inside the
+   canvas, under a shimmering label */
+@keyframes imggen-morph {
+  0% { transform: translate(-18%, -12%) scale(1); border-radius: 42% 58% 60% 40% / 45% 40% 60% 55%; }
+  50% { transform: translate(14%, 10%) scale(1.15); border-radius: 60% 40% 38% 62% / 55% 60% 40% 45%; }
+  100% { transform: translate(-18%, -12%) scale(1); border-radius: 42% 58% 60% 40% / 45% 40% 60% 55%; }
+}
+.imggen-glow { animation: imggen-morph 6s ease-in-out infinite; filter: blur(28px); }
+.imggen-glow-b { animation-duration: 7.5s; animation-direction: reverse; }
+:root[data-motion="reduce"] .check-draw path,
+:root[data-motion="reduce"] .check-draw polyline { animation: none; stroke-dashoffset: 0; }
+:root[data-motion="reduce"] .stagger-in,
+:root[data-motion="reduce"] .roll-in,
+:root[data-motion="reduce"] .live-ring,
+:root[data-motion="reduce"] .imggen-glow { animation: none; }
+
+/* Settings → Usage provider filter (ProviderMultiSelect): a chip pops in,
+   the panel unfolds from the field */
+.ms-chip {
+  animation: ms-chip-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+@keyframes ms-chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+.ms-panel {
+  transform-origin: var(--radix-popover-content-transform-origin);
+}
+.ms-panel[data-state="open"] {
+  animation: ms-panel-in 200ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.ms-panel[data-state="closed"] {
+  animation: ms-panel-out 120ms ease-in forwards;
+}
+@keyframes ms-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scaleY(0.94);
+  }
+}
+@keyframes ms-panel-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scaleY(0.96);
+  }
+}
+:root[data-motion="reduce"] .ms-chip,
+:root[data-motion="reduce"] .ms-panel[data-state] {
+  animation: none;
+}
+
+/* the sidebar's session status (AttentionBadge.tsx): every state is a dot
+   that blinks — grey while running (slow), yellow while waiting for the
+   person, red when failed (fast) */
+.attn-blink-slow {
+  animation: attn-blink 2.2s ease-in-out infinite;
+}
+.attn-blink {
+  animation: attn-blink 1.6s ease-in-out infinite;
+}
+.attn-blink-fast {
+  animation: attn-blink 0.9s ease-in-out infinite;
+}
+@keyframes attn-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.2;
+  }
+}
+:root[data-motion="reduce"] .attn-blink-slow,
+:root[data-motion="reduce"] .attn-blink,
+:root[data-motion="reduce"] .attn-blink-fast {
+  animation: none;
+}
+
+/* the sidebar's trees (Sidebar.tsx): a space's sessions, a branch's sessions,
+   a turn's subagents. Every row hangs off the vertical line on a curved elbow
+   that ends at the row's middle (--sb-mid), and the line carries on only while
+   a sibling follows — so it reads which row belongs to what. */
+.sb-tree {
+  --sb-line: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+}
+.sb-tree > .sb-node {
+  position: relative;
+  padding-left: 14px;
+}
+.sb-tree > .sb-node::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 10px;
+  height: var(--sb-mid, 16px);
+  border-left: 1px solid var(--sb-line);
+  border-bottom: 1px solid var(--sb-line);
+  border-bottom-left-radius: 8px;
+  pointer-events: none;
+}
+.sb-tree > .sb-node:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  /* across the list's gap, to the next sibling */
+  bottom: calc(-1 * var(--sb-gap, 4px));
+  border-left: 1px solid var(--sb-line);
+  pointer-events: none;
+}
+
+/* the selected session's path: the line
+   from the top of each tree down to it — the continuation of every row above
+   it ("through") and its own elbow ("end") — is drawn in the theme's
+   foreground (owner, 2026-10-26: no blue; the accent read as one more colour),
+   traced from the top when it changes */
+.sb-tree > .sb-node[data-path="through"]::after,
+.sb-tree > .sb-node[data-path="end"]::before {
+  border-color: color-mix(in oklab, var(--foreground) 70%, transparent);
+  /* quick: a long trace (320 ms + a 120 ms wait for the elbow) made every
+     click on a session feel slow (owner, 2026-10-21) */
+  animation: sb-trace 160ms ease-out both;
+}
+.sb-tree > .sb-node[data-path="end"]::before {
+  animation-delay: 50ms;
+}
+/* below the selected row the line is the plain one again, and must not paint
+   over the selected elbow */
+.sb-tree > .sb-node[data-path="end"]::after {
+  top: var(--sb-mid, 16px);
+}
+@keyframes sb-trace {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+:root[data-motion="reduce"] .sb-tree > .sb-node[data-path]::before,
+:root[data-motion="reduce"] .sb-tree > .sb-node[data-path]::after {
+  animation: none;
+}
+
+/* the suggestion agents' faces (AgentAvatar.tsx): a flat shape in the
+   agent's tone and two eyes. Two moving layers so motions stack like a small
+   living thing: .agent-move carries the state's motion, .agent-breath the
+   breathing under it; the eyes have their own. Squash and stretch from the
+   feet; transform and opacity only. Still with reduced motion, off screen and
+   while the window is hidden ([data-still]). Every moving part is an HTML
+   layer the size of the SVG group it stands for (2026-12-09): WebKit and
+   Chromium composite a transform on an HTML element but repaint one on an
+   SVG group every frame, so percentages and translations in px are the
+   group's: 1 unit of the 24-unit face = 4.1667 % of the eyes' layer. */
+.agent-av {
+  --bg-ring: var(--card);
+}
+.agent-av :is(.agent-lean, .agent-move, .agent-breath, .agent-gaze, .agent-eyes, .agent-cap, .agent-dot, .agent-bub, .agent-spark),
+.agent-av svg {
+  position: absolute;
+  display: block;
+  overflow: visible;
+}
+.agent-av .agent-move,
+.agent-av .agent-eyes {
+  inset: 0;
+}
+.agent-av .agent-fill {
+  fill: var(--c);
+}
+:root:not(.dark) .agent-av .agent-fill {
+  fill: var(--c-light);
+}
+.agent-av .agent-move,
+.agent-av .agent-breath {
+  transform-origin: 50% 100%;
+}
+.agent-av .agent-breath {
+  animation: av-breathe 3.6s ease-in-out infinite;
+}
+.agent-av[data-state="idle"] .agent-eyes,
+.agent-av-tiny .agent-eyes {
+  animation: av-idle-eyes 7s ease-in-out infinite;
+}
+.agent-av[data-state="idle"] .agent-move {
+  animation: av-perk 7s ease-in-out infinite;
+}
+.agent-av[data-state="think"] .agent-move {
+  animation: av-ponder 3.2s ease-in-out infinite;
+}
+.agent-av[data-state="think"] .agent-eyes {
+  animation: av-lookup 3.2s ease-in-out infinite;
+}
+.agent-av[data-state="work"] .agent-breath {
+  animation: none;
+}
+.agent-av[data-state="work"] .agent-move {
+  animation: av-hop 0.82s cubic-bezier(0.33, 0, 0.5, 1) infinite;
+}
+.agent-av[data-state="work"] .agent-eyes {
+  animation: av-squeeze 0.82s cubic-bezier(0.33, 0, 0.5, 1) infinite;
+}
+.agent-av[data-state="wait"] .agent-move {
+  animation: av-hey 2.6s ease-in-out infinite;
+}
+.agent-av[data-state="wait"] .agent-eyes {
+  animation: av-blink-soft 2.6s ease-in-out infinite;
+}
+.agent-av[data-state="done"] .agent-move {
+  transform-origin: 50% 62%;
+  animation: av-joy 3.4s cubic-bezier(0.3, 0.7, 0.4, 1) infinite;
+}
+.agent-av[data-state="done"] .agent-eyes {
+  animation: av-smile 3.4s ease-in-out infinite;
+}
+.agent-av[data-state="error"] .agent-breath {
+  animation: none;
+}
+.agent-av[data-state="error"] .agent-move {
+  animation: av-sulk 4.6s ease-in-out infinite;
+}
+.agent-av[data-state="error"] .agent-eyes {
+  animation: av-sad-eyes 4.6s ease-in-out infinite;
+}
+.agent-av-tiny .agent-move {
+  animation: none !important;
+}
+.agent-av :is(.agent-dot, .agent-bub, .agent-spark) {
+  box-sizing: border-box;
+  border-radius: 50%;
+}
+.agent-av .agent-dot {
+  border-style: solid;
+  border-color: var(--bg-ring);
+}
+.agent-av .agent-dot-warn {
+  background: var(--warn);
+  animation: av-ping 2.6s ease-in-out infinite;
+}
+.agent-av .agent-dot-bad {
+  background: var(--destructive);
+}
+.agent-av .agent-bub {
+  background: var(--muted-foreground);
+  animation: av-bub 1.8s ease-in-out infinite;
+}
+.agent-av .agent-spark {
+  background: var(--c);
+}
+/* the sparks in the light theme's fill, not the pale dark one, on white */
+:root:not(.dark) .agent-av .agent-spark {
+  background: var(--c-light);
+}
+.agent-av .agent-spark {
+  opacity: 0;
+  animation: av-burst 3.4s ease-out infinite;
+}
+.agent-av[data-still] *,
+:root[data-motion="reduce"] .agent-av * {
+  animation-play-state: paused !important;
+}
+/* the person's own avatar (MyAvatar.tsx, lib/my-avatar.ts): a turn that
+   starts from rest is acknowledged with one hop; a wait well past the
+   person's usual answer gets a nudge every few seconds */
+.my-av > .agent-av { transform-origin: 50% 100%; }
+.my-av[data-ack] > .agent-av { animation: my-av-ack 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.my-av[data-nudge] > .agent-av { animation: my-av-nudge 4.5s ease-in-out infinite; }
+@keyframes my-av-ack {
+  0% { transform: none; }
+  35% { transform: translateY(-4px) scale(1.06, 0.94); }
+  70% { transform: translateY(0) scale(0.96, 1.04); }
+  100% { transform: none; }
+}
+@keyframes my-av-nudge {
+  0%, 84%, 100% { transform: none; }
+  87% { transform: translateY(-3px) rotate(-7deg); }
+  91% { transform: translateY(0) rotate(6deg); }
+  95% { transform: translateY(-2px) rotate(-3deg); }
+}
+.my-av > .agent-av[data-still],
+:root[data-motion="reduce"] .my-av > .agent-av { animation: none !important; }
+/* the faces see the cursor (AgentAvatar, lib/agent-gaze.ts): the eyes and
+   the lean are set by script and eased here; a watching face drops its idle
+   look-around (it looks at the cursor) and keeps a blink; a drowsy one
+   breathes slower, an asleep one slower still with a small z z; waking is a
+   hop, a click a boop */
+.agent-av .agent-gaze { transition: transform 0.14s ease-out; }
+.agent-av .agent-lean { transform-origin: 50% 100%; transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.agent-av[data-mood="watch"] .agent-eyes,
+.agent-av[data-mood="glad"] .agent-eyes { animation: av-gaze-blink 4.2s ease-in-out infinite; }
+.agent-av[data-mood="watch"] .agent-move,
+.agent-av[data-mood="glad"] .agent-move { animation: none; }
+.agent-av[data-mood="drowsy"] .agent-eyes,
+.agent-av[data-mood="sleep"] .agent-eyes,
+.agent-av[data-mood="drowsy"] .agent-move,
+.agent-av[data-mood="sleep"] .agent-move { animation: none; }
+.agent-av[data-mood="drowsy"] .agent-breath { animation-duration: 4.8s; }
+.agent-av[data-mood="sleep"] .agent-breath { animation-duration: 6s; }
+.agent-av[data-waking] .agent-lean { animation: av-wake 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.agent-av[data-waking] .agent-eyes { animation: av-wake-blink 0.5s linear; }
+.agent-av .agent-boop { animation: av-boop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.agent-av .agent-zz { position: absolute; display: flex; gap: 1px; font-size: 9px; font-weight: 700; line-height: 1; color: var(--muted-foreground); pointer-events: none; }
+.agent-av .agent-zz i { font-style: normal; opacity: 0; animation: av-zz 2.6s ease-in-out infinite; }
+.agent-av .agent-zz i + i { animation-delay: 1.3s; font-size: 11px; }
+@keyframes av-gaze-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.12); } }
+@keyframes av-wake { 0% { transform: translateY(0) scale(1); } 35% { transform: translateY(-12%) scale(1.04, 0.96); } 100% { transform: none; } }
+@keyframes av-wake-blink { 0%, 30%, 60%, 100% { transform: scaleY(1); } 15%, 45% { transform: scaleY(0.12); } }
+@keyframes av-boop { 0% { transform: scale(1); } 30% { transform: scale(1.12, 0.86); } 60% { transform: scale(0.95, 1.06); } 100% { transform: scale(1); } }
+@keyframes av-zz { 0% { opacity: 0; transform: translate(0, 0) scale(0.7); } 30% { opacity: 0.9; } 100% { opacity: 0; transform: translate(6px, -10px) scale(1.1); } }
+:root[data-motion="reduce"] .agent-av :is(.agent-gaze, .agent-lean) { transition: none; }
+:root[data-motion="reduce"] .agent-av *,
+:root[data-motion="reduce"] .agent-av .agent-spark {
+  animation: none !important;
+}
+@keyframes av-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(0.975, 1.045); }
+}
+@keyframes av-idle-eyes {
+  0%, 30% { transform: none; }
+  32% { transform: scaleY(0.1); }
+  34% { transform: none; }
+  50%, 58% { transform: translateX(-4.5833%); }
+  64%, 72% { transform: translateX(4.5833%); }
+  78%, 90% { transform: none; }
+  92% { transform: scaleY(0.1); }
+  94%, 100% { transform: none; }
+}
+@keyframes av-perk {
+  0%, 46%, 100% { transform: none; }
+  52% { transform: rotate(-4deg); }
+  66% { transform: rotate(4deg); }
+  76% { transform: none; }
+  80% { transform: translateY(-7%) scale(0.96, 1.05); }
+  84% { transform: translateY(0) scale(1.05, 0.95); }
+  88% { transform: none; }
+}
+@keyframes av-ponder {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(8deg); }
+}
+@keyframes av-lookup {
+  0%, 100% { transform: translate(-4.1667%, -4.1667%); }
+  45% { transform: translate(4.1667%, -5%); }
+  47% { transform: translate(4.1667%, -5%) scaleY(0.15); }
+  49% { transform: translate(4.1667%, -5%); }
+}
+@keyframes av-hop {
+  0% { transform: translateY(0) scale(1.13, 0.85); }
+  22% { transform: translateY(-15%) scale(0.93, 1.1); }
+  48% { transform: translateY(-23%) scale(1, 1); }
+  76% { transform: translateY(-6%) scale(0.95, 1.06); }
+  100% { transform: translateY(0) scale(1.13, 0.85); }
+}
+@keyframes av-squeeze {
+  0%, 100% { transform: scaleY(0.55); }
+  20%, 80% { transform: none; }
+}
+@keyframes av-hey {
+  0% { transform: none; }
+  6% { transform: translateY(-18%) scale(0.94, 1.07) rotate(-6deg); }
+  12% { transform: translateY(0) scale(1.1, 0.9); }
+  18% { transform: translateY(-13%) scale(0.95, 1.05) rotate(6deg); }
+  24% { transform: translateY(0) scale(1.07, 0.93); }
+  30%, 100% { transform: none; }
+}
+@keyframes av-blink-soft {
+  0%, 60% { transform: none; }
+  63% { transform: scaleY(0.1); }
+  66%, 100% { transform: none; }
+}
+@keyframes av-joy {
+  0% { transform: scale(1.14, 0.84); }
+  10% { transform: translateY(-32%) scale(0.92, 1.1) rotate(0); }
+  22% { transform: translateY(-32%) rotate(360deg); }
+  30% { transform: translateY(0) scale(1.12, 0.88) rotate(360deg); }
+  36% { transform: rotate(360deg); }
+  48% { transform: translateY(-8%) rotate(354deg); }
+  58% { transform: rotate(360deg); }
+  68% { transform: translateY(-8%) rotate(366deg); }
+  78%, 92% { transform: rotate(360deg); }
+  100% { transform: scale(1.14, 0.84) rotate(360deg); }
+}
+@keyframes av-smile {
+  0%, 100% { transform: none; }
+  40% { transform: translateY(-1.6667%); }
+  70% { transform: translateY(1.25%); }
+}
+@keyframes av-sulk {
+  0% { transform: scale(1.06, 0.9); }
+  4% { transform: translateX(-4%) scale(1.06, 0.9); }
+  8% { transform: translateX(4%) scale(1.06, 0.9); }
+  12% { transform: translateX(-3%) scale(1.06, 0.9); }
+  16% { transform: translateX(0) scale(1.06, 0.9); }
+  40% { transform: scale(1.03, 0.95); }
+  55% { transform: scale(1.1, 0.84); }
+  66% { transform: scale(1.06, 0.9) rotate(-3deg); }
+  74% { transform: scale(1.06, 0.9) rotate(3deg); }
+  82%, 100% { transform: scale(1.06, 0.9); }
+}
+@keyframes av-sad-eyes {
+  0%, 36% { transform: none; }
+  40%, 52% { transform: translateY(-2.0833%) scaleX(0.85); }
+  58%, 100% { transform: translateY(1.6667%); }
+}
+@keyframes av-ping {
+  0%, 40%, 100% { transform: scale(1); }
+  8% { transform: scale(1.4); }
+  18% { transform: scale(0.9); }
+  28% { transform: scale(1.15); }
+}
+@keyframes av-bub {
+  0%, 100% { opacity: 0.2; transform: scale(0.6); }
+  35%, 60% { opacity: 1; transform: scale(1); }
+}
+@keyframes av-burst {
+  0%, 8% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+  12% { opacity: 1; }
+  34% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1); }
+  100% { opacity: 0; }
+}
+
+/* Customize (CustomizePage.tsx). A skill's tile: its category's hue on a soft
+   gradient, the icon in that hue. The banner (the featured strip, the MCP
+   page's browser section) is a plain card: its dot grid went (owner,
+   2026-10-22). The spectral colours are the edge light's alone, a stroke,
+   never a fill (owner, 2026-10-21). */
+/* an icon's tile (SkillTile.tsx IconTile; owner, 2026-12-01): no hue, no
+   glow — the app's own tones, a hairline edge, a faint light along the top,
+   the icon in the text colour */
+.icon-tile {
+  color: color-mix(in oklab, var(--foreground) 88%, transparent);
+  background: color-mix(in oklab, var(--foreground) 5%, var(--card));
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    inset 0 1px 0 color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+.custom-banner {
+  background: var(--card);
+}
+/* The heroes at the top of Customize's tabs (CustomHero.tsx): a neutral card
+   with a soft light on the picture's side; the picture floats a little and the
+   server links flow toward the agent. Still under reduced motion. The flow
+   runs four times (5.6 s, one float) when the tab opens, then rests on its
+   first frame (-12 is two whole dashes): a stroke-dashoffset on SVG lines is
+   repainted every frame, so forever it cost 1.6-6.6 % of a core in WebContent
+   plus 1-5 % GPU while the page sat open (0.0 % plus 0.0 % at rest; WKWebView
+   harness, six lines, 2026-12-09). The float is a transform on HTML,
+   composited, and goes on. */
+.custom-hero {
+  background:
+    radial-gradient(55% 140% at 86% 50%, color-mix(in oklab, var(--foreground) 5%, transparent), transparent 72%),
+    var(--card);
+}
+.custom-hero-float {
+  animation: custom-hero-float 5.6s ease-in-out infinite;
+}
+@keyframes custom-hero-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.custom-hero-link {
+  stroke: color-mix(in oklab, var(--foreground) 24%, transparent);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-dasharray: 2 4;
+  animation: custom-hero-flow 1.4s linear 4;
+}
+@keyframes custom-hero-flow {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+:root[data-motion="reduce"] .custom-hero-float,
+:root[data-motion="reduce"] .custom-hero-link {
+  animation: none;
+}
+
+/* an answer's "[n]" citation: a small pill naming the site it points at
+   (lib/citations.ts linkCitations) */
+.msg-body a.cite-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 14rem;
+  height: 1.25rem;
+  margin: 0 0.125rem;
+  padding: 0 0.45rem 0 0.15rem;
+  overflow: hidden;
+  vertical-align: 0.1em;
+  border-radius: 999px;
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
+}
+.msg-body a.cite-chip:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.msg-body a.cite-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.msg-body a.cite-chip .cite-num {
+  display: inline-grid;
+  place-items: center;
+  min-width: 0.95rem;
+  height: 0.95rem;
+  padding: 0 0.2rem;
+  border-radius: 999px;
+  background: var(--background);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Toasts (components/ui/sonner.tsx, unstyled sonner): the app's card — a
+   neutral surface, a colour only on an error's icon, the action a pill. Sonner keeps
+   the position, stacking and motion of [data-sonner-toast]. */
+/* Radix makes the body inert (pointer-events: none) under a modal dialog,
+   and the toaster shows over one there: its toasts stay clickable */
+[data-sonner-toaster] [data-sonner-toast] {
+  pointer-events: auto;
+}
+.rv-toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  /* as wide as what it says, up to sonner's width; sonner pins it to the
+     toaster's side (right: 0 / left: 0), so it hugs that edge (owner,
+     2026-10-27: a short line and its button sat far apart, the text high) */
+  width: max-content;
+  max-width: var(--width);
+  padding: 12px 12px 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  line-height: 1.45;
+  box-shadow:
+    0 10px 30px -8px rgb(0 0 0 / 0.28),
+    0 1px 2px rgb(0 0 0 / 0.08);
+}
+.rv-toast-icon {
+  /* sonner's spinner (.sonner-loader) is absolute at 50% / 50% of the
+     nearest positioned box: without this that was the whole card, and the
+     spinner sat over the text (a CLI update's "Updating…", 2026-11-14) */
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--muted-foreground);
+}
+/* an error alone keeps a colour (owner, 2026-12-22): the icon's shape says the rest */
+.rv-toast[data-type="error"] .rv-toast-icon { color: var(--destructive); }
+.rv-toast-content {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.rv-toast-title { font-weight: 500; }
+.rv-toast-desc {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.rv-toast-action,
+.rv-toast-cancel {
+  display: inline-flex;
+  flex-shrink: 0;
+  height: 28px;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.12s, background-color 0.12s, color 0.12s;
+}
+.rv-toast-action { background: var(--foreground); color: var(--background); }
+.rv-toast-cancel { color: var(--muted-foreground); }
+.rv-toast-cancel:hover { background: var(--accent); color: var(--foreground); }
+.rv-toast-action:active,
+.rv-toast-cancel:active { transform: scale(0.97); }
+.rv-toast-action:focus-visible,
+.rv-toast-cancel:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ring);
+}
+/* the cards stacked behind the front one take its height (sonner); sonner
+   hides their content only for its own styled toasts, so a back card's text
+   showed above the front one */
+[data-sonner-toast].rv-toast[data-expanded="false"][data-front="false"] > * {
+  opacity: 0;
+}
+/* and they show no wider than the front card (ui/sonner.tsx sets
+   --rv-front-w), so no wider empty card sticks out from behind it. Clipped,
+   not resized: sonner measures a card's height once, and a back card squeezed
+   to the front one's width wrapped and kept that height when the stack
+   opened on hover */
+[data-sonner-toast].rv-toast[data-expanded="false"][data-front="false"][data-x-position="right"] {
+  clip-path: inset(0 0 0 max(0px, calc(100% - var(--rv-front-w, 100%))) round 14px);
+}
+[data-sonner-toast].rv-toast[data-expanded="false"][data-front="false"][data-x-position="left"] {
+  clip-path: inset(0 max(0px, calc(100% - var(--rv-front-w, 100%))) 0 0 round 14px);
+}
+[data-sonner-toast].rv-toast[data-expanded="false"][data-front="false"][data-x-position="center"] {
+  clip-path: inset(0 max(0px, calc((100% - var(--rv-front-w, 100%)) / 2)) round 14px);
+}
+/* at the top centre (a modal dialog is open, lib/toasts.ts). Sonner centres
+   its list with left: 50% + a -50% translate, which puts text between device
+   pixels on an odd window width (blurred in WebKit): centred by auto margins
+   instead, and a card narrower than the list centred in it the same way */
+[data-sonner-toaster][data-x-position="center"][data-y-position] {
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  transform: none;
+}
+[data-sonner-toast].rv-toast[data-x-position="center"] {
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+}
+/* sonner's phone layout (under 600px: a session window can be 520px wide)
+   stretches every card across the window. A card measured that wide kept
+   its height once the window grew (sonner measures a card once), so the
+   stack behind it became a tall empty card. The card keeps its own width at
+   every window size instead, so its height never changes with the window. */
+@media (max-width: 600px) {
+  [data-sonner-toaster] [data-sonner-toast].rv-toast {
+    width: max-content;
+    max-width: min(var(--width), calc(100vw - 2 * var(--mobile-offset-left, 16px)));
+  }
+  [data-sonner-toaster] [data-sonner-toast].rv-toast[data-x-position="right"] {
+    left: auto;
+    right: calc(2 * var(--mobile-offset-left, 16px));
+  }
+  [data-sonner-toaster] [data-sonner-toast].rv-toast[data-x-position="left"] {
+    right: auto;
+  }
+}
+
+/* a session row dragged onto the main area (hooks/useSplitDrag.ts): no text
+   gets selected on the way, and the pointer says it is carrying something */
+body[data-session-drag],
+body[data-session-drag] * {
+  user-select: none;
+  cursor: grabbing !important;
+}
+
+/* a visual's picture (VisualCard) is the webview's own pixels: what
+   floats over the chat stays out of it while it is taken */
+:root[data-snapshot] [data-float],
+:root[data-snapshot] [data-sonner-toaster] {
+  visibility: hidden !important;
+}
+
+/* the scheduled tasks page (AutomationsSection on AutomationsPage): the
+   Tasks panel's section at a page's density — its small
+   text a step up the scale, its buttons 28px. The panel keeps its own. */
+[data-density="page"] .text-caption {
+  font-size: var(--text-label);
+}
+[data-density="page"] .text-label {
+  font-size: var(--text-body);
+}
+[data-density="page"] .auto-btn {
+  min-height: 28px;
+  height: auto;
+  padding-inline: 10px;
+}
+
+/* a settings section's title (SettingsParts GroupTitle) has its gap above it
+   everywhere but at the very top of the page: first child at every level up
+   to the page (a component's first section further down keeps it) */
+:is(
+  [data-settings-page] > [data-group-title]:first-child,
+  [data-settings-page] > :first-child > [data-group-title]:first-child,
+  [data-settings-page] > :first-child > :first-child > [data-group-title]:first-child,
+  [data-settings-page] > :first-child > :first-child > :first-child > [data-group-title]:first-child
+) {
+  margin-top: 0;
+}
+
+/* No focus rings unless the person is walking the app with Tab (owner,
+   2026-11-30; lib/focus-mode.ts puts data-kbd on <html>). Clicking, typing,
+   or a menu / dialog focusing its first item draws nothing: the outline and
+   Tailwind's ring shadow go, a utility's own drop shadow stays. A chosen
+   item keeps its ring: on a tile or swatch the ring says "selected", and a
+   click leaves focus on it (2026-12-07). */
+html:not([data-kbd]) :focus:not([aria-checked="true"], [aria-selected="true"], [aria-pressed="true"]) {
+  outline: none !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
+  --tw-inset-ring-shadow: 0 0 #0000 !important;
+}
+html:not([data-kbd]) :is(.rv-toast-action, .rv-toast-cancel):focus-visible {
+  box-shadow: none;
+}
+
+/* The session tabs (SessionTabs.tsx, owner 2026-11-30): opaque pills on the
+   window's ground. Dark: the ground lifted toward the text colour; light:
+   white with a hairline, the one in front a firmer line and a lift. */
+:root {
+  --tab: var(--background);
+  --tab-hover: var(--background);
+  --tab-front: var(--background);
+  --tab-edge: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent);
+  --tab-edge-hover: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 13%, transparent);
+  --tab-edge-front: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 16%, transparent), 0 1px 2px rgb(0 0 0 / 0.06);
+}
+.dark {
+  --tab: color-mix(in oklab, var(--foreground) 6%, var(--ground));
+  --tab-hover: color-mix(in oklab, var(--foreground) 9%, var(--ground));
+  --tab-front: color-mix(in oklab, var(--foreground) 15%, var(--ground));
+  --tab-edge: 0 0 #0000;
+  --tab-edge-hover: 0 0 #0000;
+  --tab-edge-front: 0 0 #0000;
+}
+.session-tabs { scrollbar-width: none; }
+.session-tabs::-webkit-scrollbar { display: none; }
+.session-tab { background: var(--tab); box-shadow: var(--tab-edge); transition: background-color 0.16s ease-out, color 0.16s ease-out, box-shadow 0.16s ease-out; }
+.session-tab:not([data-tab-front]):hover { background: var(--tab-hover); box-shadow: var(--tab-edge-hover); }
+.session-tab[data-tab-front] { background: var(--tab-front); box-shadow: var(--tab-edge-front); }
+/* the front tab is as wide as its title; renaming gives the field its whole 220px */
+.session-tab[data-tab-front]:has(> [data-tab-menu] input) { flex-basis: 220px; max-width: 220px; }
+/* the title fades at its end instead of an ellipsis, like a browser's */
+.session-tab-title { -webkit-mask-image: linear-gradient(90deg, #000 80%, transparent); mask-image: linear-gradient(90deg, #000 80%, transparent); }
+.session-tab[data-tab-front] .session-tab-title:not([data-clip]) { -webkit-mask-image: none; mask-image: none; }
+/* dragging: the others slide aside, the dragged one follows the pointer and lands */
+[data-sorting] .session-tab { transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.12s; }
+.session-tab[data-lift] { z-index: 5; transition: none !important; box-shadow: var(--tab-edge-front), 0 3px 9px rgb(0 0 0 / 0.3); cursor: grabbing; }
+.session-tab[data-land] { transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) !important; }
+:root[data-motion="reduce"] .session-tab { transition: none !important; }
+
+/* a background picture (DotBackdrop) fades in when it first draws: it
+   came with the settings, a moment after the window, all at once */
+[data-dot-backdrop][data-enter] { animation: upd-cover 0.5s ease-out both; }
+:root[data-motion="reduce"] [data-dot-backdrop][data-enter] { animation: none; }
+
+/* the dot picture on the start view (DotBackdrop): the middle, where the
+   greeting, the message box and the quick actions sit, fades to a third */
+.start-backdrop {
+  -webkit-mask-image: radial-gradient(ellipse 46% 34% at 50% 50%, rgb(0 0 0 / 0.22) 0%, rgb(0 0 0 / 0.3) 55%, #000 100%);
+  mask-image: radial-gradient(ellipse 46% 34% at 50% 50%, rgb(0 0 0 / 0.22) 0%, rgb(0 0 0 / 0.3) 55%, #000 100%);
+}
+
+/* the avatar's balloon comes out of its face in the rail and folds back into
+   it (LioBalloon.tsx); its face over the greeting arrives once */
+.lio-balloon {
+  transform-origin: -8px calc(100% - 26px);
+  animation: lio-in 0.32s cubic-bezier(0.22, 1.2, 0.36, 1) 0.12s both;
+}
+.lio-balloon[data-leaving] { animation: lio-out 0.16s ease-in both; pointer-events: none; }
+.lio-hello { animation: lio-hello 0.5s cubic-bezier(0.3, 1.3, 0.4, 1) both; }
+@keyframes lio-in { from { opacity: 0; transform: scale(0.55); } }
+@keyframes lio-out { to { opacity: 0; transform: scale(0.6); } }
+@keyframes lio-hello { from { opacity: 0; transform: translateY(12px) scale(0.8); } }
+:root[data-motion="reduce"] :is(.lio-balloon, .lio-hello) { animation: none; }
+
+/* the New Year look's morning sky (SnowBackdrop): overcast, so white flakes
+   show, and lighter toward the middle, where the text is; the evening's is the
+   theme's own ground */
+.snow-sky { background: radial-gradient(ellipse 72% 78% at 50% 52%, #f5f5f4 0%, #efefee 36%, #dadad9 74%, #cdcdcc 100%); }
+.dark .snow-sky { background: none; }
+
+/* Looping animations stand still when nobody is looking (2026-12-09;
+   lib/window-front.ts keeps `<html data-window>`: "front", or "back" = another
+   window in front, and `<html data-window-hidden>` = minimised, in the tray,
+   on another Space). Hidden: every animation holds its frame (the webview may
+   still tick them); its own attribute, so a switch between apps doesn't
+   restyle every element. Back: the decorative loops hold theirs (the faces'
+   idle motion, the effort sheen in the composer's chip and the picker, What's
+   new's scenes, the floating marks, the update card's and Welcome's
+   edge light); the ones that say something (a spinner, a turn working, a
+   session's attention dot, a running task's edge light) go on. A window that
+   never takes the focus (the island, the computer-use pills) counts as front
+   whenever it shows, so the island's face keeps moving. The canvases
+   (backgrounds, the update's hills and field, the sign-in dots) stop by the
+   same rule in lib/frame-loop.ts. */
+:root[data-window-hidden] *,
+:root[data-window-hidden] *::before,
+:root[data-window-hidden] *::after {
+  animation-play-state: paused !important;
+}
+:root[data-window="back"] .agent-av *,
+:root[data-window="back"] .my-av > .agent-av,
+:root[data-window="back"] .tour-scn *,
+:root[data-window="back"] .sched-float,
+:root[data-window="back"] .custom-hero-float,
+:root[data-window="back"] .custom-hero-link,
+:root[data-window="back"] .effort-text,
+:root[data-window="back"] .effort-ultra-text,
+:root[data-window="back"] .effort-top,
+:root[data-window="back"] .effort-thumb-top,
+:root[data-window="back"] .effort-pixels-grid > span,
+:root[data-window="back"] .wl .edge-light-spin,
+:root[data-window="back"] [data-update-card] .edge-light-spin {
+  animation-play-state: paused !important;
+}

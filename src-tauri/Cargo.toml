@@ -1,0 +1,88 @@
+[package]
+name = "renviel"
+version = "0.0.70"
+description = "A desktop app for the coding CLIs you already use, with separate accounts and handoff between providers"
+edition = "2021"
+license = "Apache-2.0"
+
+[[bin]]
+name = "Renviel"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["unstable", "tray-icon", "protocol-asset", "macos-private-api"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["process", "io-util", "io-std", "sync", "time", "fs"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "6"
+base64 = "0.22"
+sha2 = "0.10"
+tauri-plugin-dialog = "2.8"
+tauri-plugin-notification = "2.8"
+ureq = { version = "3.4.2", features = ["json"] }
+tauri-plugin-updater = "2.14"
+# the updater's own signature parser: update_guard reads the signed timestamp with it
+minisign-verify = "0.2.5"
+tauri-plugin-deep-link = "2"
+keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native"] }
+tauri-plugin-global-shortcut = "2"
+portable-pty = "0.9"
+# a project's grok config read the way grok reads it (engine::grok_project_names_tools):
+# the version tauri-utils already pulls in (TOML 1.1)
+toml = "1.1"
+# PNG pixels: window snapshots on Windows (window_capture.rs: PrintWindow
+# pixels as a PNG), and a device screenshot scaled down for the agent
+# (devices.rs `agent_picture`) on both systems
+png = "0.17"
+
+# macOS has its own (instance_gate.rs): the plugin's socket there is in /tmp,
+# shared by every account of the Mac
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+tauri-plugin-single-instance = "2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry", "Win32_System_Power", "Win32_Storage_Xps", "Win32_System_Threading", "Win32_System_Console", "Win32_UI_Input_KeyboardAndMouse", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Diagnostics_ToolHelp", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Kernel", "Wdk_Foundation", "Wdk_Storage_FileSystem"] }
+# (the last five: nofollow.rs, undo's deletes by handle: NtOpenFile relative to a folder handle)
+# dictation (win_dictation.rs): the system's speech recognition (WinRT) — the version tauri uses
+windows = { version = "0.61", features = ["Foundation", "Globalization", "Media", "Media_SpeechRecognition"] }
+# a visual as a picture (visual_snapshot.rs): WebView2's CapturePreview into a
+# memory stream — the webview2-com / windows versions wry is built against;
+# a window's text by UI Automation (computer_win.rs `window_text`)
+webview2-com = "0.39"
+# + computer use's element list and password check (computer_win.rs): UI Automation
+windows62 = { package = "windows", version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Accessibility", "Win32_UI_Shell"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# `exception`: browser.rs catches the NSException of a refused private
+# WKPreferences key (wry already turns the same feature on for its own KVC calls)
+objc2 = { version = "0.6", features = ["exception"] }
+objc2-app-kit = "0.3"
+# the in-app browser pane's own WKWebViewConfiguration (media capture off):
+# the crate versions tauri / wry are built against
+# + the browser profiles' data stores (WKWebsiteDataStore, NSUUID, NSSet, NSDate)
+# + leftover scratch folders to the Trash (scratch.rs: NSFileManager, NSURL)
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSKeyValueCoding", "NSValue", "NSString", "NSObject", "NSUUID", "NSSet", "NSDate", "NSError", "NSData", "NSDictionary", "NSFileManager", "NSURL", "NSUserDefaults", "NSArray"] }
+# + a visual as a picture (visual_snapshot.rs): WKWebView takeSnapshot
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "WKWebViewConfiguration", "WKPreferences", "WKContentRuleList", "WKContentRuleListStore", "WKWebsiteDataStore", "WKWebView", "WKSnapshotConfiguration", "WKURLSchemeHandler", "WKURLSchemeTask", "WKUserContentController", "WKUserScript", "objc2-app-kit", "objc2-core-foundation"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+block2 = "0.6"
+libc = "0.2"
+# window snapshots (window_capture.rs): the window list — the versions tao uses
+core-graphics = { version = "0.25", features = ["highsierra", "elcapitan"] }
+core-foundation = "0.10"
+
+[dev-dependencies]
+# tauri's mock runtime: browser.rs's tests drive `deny_panes` with real invokes
+tauri = { version = "2", features = ["test"] }
+
+[profile.release]
+panic = "abort"
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

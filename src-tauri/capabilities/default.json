@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "capabilities for the main webview only, NOT for the whole main window: the in-app browser's pane is a child webview of that window (label browser-<n>, remote pages) and a windows match would hand it these permissions too. The pane is created, moved and closed by the app's own browser_* commands (main webview only), so no webview create/position/visibility permission is granted. No updater permission either: updates go only through the app's own update_check / update_install (signature-time and owner checks), never the plugin's own commands",
+  "webviews": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:webview:allow-set-webview-zoom",
+    "dialog:default",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "notification:default"
+  ]
+}

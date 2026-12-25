@@ -1,0 +1,45 @@
+# deps
+node_modules/
+tools/node_modules/
+
+# builds
+dist/
+src-tauri/target/
+# written by every build; desktop-schema.json stays for editors
+src-tauri/gen/schemas/*
+!src-tauri/gen/schemas/desktop-schema.json
+*.tsbuildinfo
+
+# updater / code signing (never commit keys or certs)
+*.pem
+*.key
+*.p12
+*.p12.base64
+*.p8
+*.pfx
+*.mobileprovision
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+
+# os
+.DS_Store
+Thumbs.db
+
+# dev/test artifacts
+.playwright-mcp/
+dev-*.html
+dev-*.tsx
+dev-*.ts
+
+# local Claude Code preview config
+.claude/
+packaging/out/
+# the model-watch report (npm run model-watch)
+scripts/out/
+# local notes
+research_notes/
+reports/
+# the site, the docs and the sign-in worker: a repository of their own
+/backend/

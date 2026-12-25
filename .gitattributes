@@ -1,0 +1,10 @@
+# The same bytes on every OS: tests hash and split source files, and a default
+# Git for Windows clone would turn every line ending into CRLF.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
+*.bmp binary
+*.tiff binary
+*.rgba binary
+*.woff2 binary

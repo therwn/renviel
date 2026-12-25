@@ -1,0 +1,21 @@
+# DRAFT winget installer manifest. The installer is the NSIS .exe release.sh uploads
+# (per-user install, no admin; NSIS takes /S for a silent run).
+PackageIdentifier: Renviel.Renviel
+PackageVersion: @VERSION@
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+InstallerSwitches:
+  Silent: /S
+  SilentWithProgress: /S
+UpgradeBehavior: install
+ReleaseDate: @RELEASE_DATE@
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/therwn/renviel-releases/releases/download/v@VERSION@/Renviel_@VERSION@_x64-setup.exe
+    InstallerSha256: @SHA256_WIN_X64@
+ManifestType: installer
+ManifestVersion: 1.6.0

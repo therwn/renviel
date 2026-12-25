@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "visual-window",
+  "description": "a visual in a window of its own (visual-<session>:<id>): hear its updates and the settings, drag the title bar, set its own title and zoom, and the save dialog (Save as PNG / HTML). It never emits events, creates windows or webviews, notifies, updates or quits; the agent's page stays in its sandboxed frame inside.",
+  "windows": [
+    "visual-*"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-set-title",
+    "core:webview:allow-set-webview-zoom",
+    "dialog:allow-save"
+  ]
+}

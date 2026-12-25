@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "cu-cursor",
+  "description": "the agent cursor over the desktop (computer_cursor.rs): hears its own event (cu-cursor) and nothing else — no window, webview, emit, dialog or updater permission, and it calls no command.",
+  "windows": [
+    "cu-cursor"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

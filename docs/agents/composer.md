@@ -1,0 +1,509 @@
+# Composer, models, effort, dictation and context
+
+Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `AGENTS.md`.
+
+- **Composer menus**: `/` = built-ins (`undo`, `second` — hidden while one
+  runs, `switch`, `fork` and `rewind` — hidden mid-turn, `rename`; also
+  `compact`, `btw`, `compare`, `goal`, each in its own bullet; `notes`,
+  2026-12-09, agent-tools.md **Memory**) + user shortcuts;
+  `@frag` = `list_workspace_files` (`git -c core.quotepath=false ls-files
+  -z` — default quoting octal-escapes non-ASCII — through `gitops::git`
+  (15 s cap), or a capped walk; 30s cache of the last 8 folders, indexed
+  with the lock released; `rank_files` basename-first) → `lib/mention.ts mentionToken`
+  (`@path`, `@"docs/Design Doc.md"` with whitespace — `main::mention_tokens`
+  reads both); `run_turn` resolves mentions inside the workdir (≤20,
+  canonical containment) into an absolute-path preamble (`plain_path`
+  strips Windows `\\?\`). `ProfilePicker` (switch / second opinion)
+  handles Esc/↑/↓/Enter on window capture.
+  The permission menu (`PermMenu.tsx`, the chat's and the start view's; owner,
+  2026-12-24) has no heading: the chip wears the chosen level's own icon and
+  name. Each level has a short line on what it allows (the
+  `provider.permDesc.*` keys, one row: ≤ 66 characters, no dashes, also shown
+  in Settings → Models), the chosen one a filled row and a tick. The level that
+  runs everything (`PermOption.full`, one per provider) stands last, under a
+  line, in `--warn`, on the chip, in Settings → Models and in the overview too.
+  **The + menu** (owner, 2026-12-24, approved draft; it had 17 rows): what goes
+  into the message (Attach file, Window snapshot, Add folder), then Web search
+  (Codex), Goal loop (its second line only says what keeps it from starting)
+  and three submenus: Drafts (`DraftsMenu`), Panels (the overview, the side
+  panels, the editor; none in a session window), More (send and new, Copy
+  conversation, Insert folder path, the window items).
+  **A menu's heading** stands over a group only when the menu has another
+  group; one alone repeats the button that opened it
+  (`casing-and-footer.test.ts`).
+- **The picker in two layers** (owner, 2026-11-27, approved draft;
+  replaces the two-column panel below):
+  `AccountModelPicker` opens on its FRONT from the chip (the provider's mark,
+  the model's name and under it the level in its effort colour (owner,
+  2026-12-24; side by side before); one button that leads to the models; the
+  effort reset and Fast mode ⚡ as round buttons at the right end, the logo
+  and the last icon on the track's two ends;
+  the slider alone, a pill whose 32×34 thumb stands out of it; only the top
+  level's warning under it (no hint lines since 2026-11-27: owner); no row of level names, no context or
+  account rows: owner) and turns to its BACK (⌘⇧M opens there; the
+  header's click; a slide): back button + a rounded search, the accounts as
+  a row of rounded tabs (`pickerOrder`: logo, name, `LimitRing` from
+  `tightestWindow`, a blue dot on the session's own; ← → step, ↓ / Enter go
+  into the list), then only what a switch means (API key, the
+  same-provider-limit warning, the switch hint; no usage, plan or credits
+  line since 2026-11-27: owner — the rings say what is left); a model's
+  context is the one window the CLI runs it with (`windowAside`, never
+  "up to …"), and the list keeps 10px under its last row,
+  then the models as before (favourites, recent, a typed id, the unlisted
+  one, ⌘D stars). A model of ANOTHER account is asked first
+  (`pending` → `picker-confirm`: "Switch to Claude · X?", the handoff line, the mode
+  that provider runs in since modes are per provider and aren't carried over
+  (`permModes`, left out for a read-only session), Cancel / Switch; `pick(slug, true)`), never switched by a click or an Enter alone.
+  "Add account…" at its foot closes it and opens App's Add account dialog
+  (`onAddAccount` from Chat and the start view → App's `signIn`). Esc
+  steps back: the question, then the models, then closes. A provider with
+  neither effort nor Fast opens straight on the back. Rounder: the panel
+  `rounded-3xl`, tabs / search / buttons `rounded-full`, rows `rounded-xl`.
+  `model-picker.test.ts`.
+  **It holds still while it is used** (owner, 2026-12-22): the panel hangs
+  from a virtual anchor, the chip as wide as it was when the panel opened, at
+  its right edge (the chip is `ml-auto`, so a longer level name moves its left
+  edge; anchored to it the panel slid 50px per level, the slider left the
+  pointer and the level flickered). The top level's warning is one small line
+  under the slider (owner, 2026-12-24) whose room is always there, the models
+  layer is one height (26rem) for
+  every account and search, and the panel opens downward where the chip sits
+  high (the start view). Measured as painted: the slider moves 0px sideways
+  and 0.3px up over a full drag there and back.
+- **No Auto, one picker for the account and the model** (owner, 2026-11-14:
+  a model is always named;
+  `components/AccountModelPicker.tsx`, `lib/account-model-picker.ts`,
+  `src/account-model-picker.test.ts`). The composer has one chip: the
+  provider's mark, the model and the effort by name. It opens one panel: the
+  accounts grouped by provider (`pickerGroups`: signed-in ones plus the
+  session's own, in PROVIDERS order, with quota, API-key and same-provider-
+  after-limit lines) | the browsed account's models (search + typed id) and,
+  for the session's own account only, the effort; stacked under 640px.
+  Picking another account's model = `onSwitch` (App.requestSwitch /
+  host.switchTo now resolve to whether the session switched: mid-turn
+  refusal, same-provider confirm and owed handoff note as before), then
+  `setModel`, unless it is the model that account runs anyway (`pickPlan`).
+  A provider with no model flag would get 'Switch to this account'; none
+  has one now (Kiro / Amp did, removed 2026-11-26). Keys: ↑/↓/Home/End accounts, →/Enter
+  into the model combobox, ↑/↓/Enter there, ← back, Esc closes. The button's
+  model name = `modelInUse` (owner, 2026-12-24: never a level alone, and
+  with the version: Claude's bare alias "Opus" reads "Opus 5.6", from its
+  description); a list that couldn't be read names the last turn's model. The shown
+  model = `lib/models.ts shownModel`: the session's, else `defaultModelFor`
+  (Settings default / endpoint model), else the row the CLI's listing marks
+  `cli_default` (see the next paragraph). The shown effort = `shownEffort`:
+  session, else Settings, else the model's own `default_effort`, else the
+  middle level. ⌘K's model list ticks the model in use and has no 'default
+  model' entry. Settings → Models' default model has no 'CLI default'
+  option. **What runs = what is shown**: `engine::model_for_profile` falls
+  back to `catalog::listed_default` (the `cli_default` row of the account's
+  saved list for the installed build) and `applied_effort_for` checks levels
+  against that model. Only a CLI-marked row is sent: an unmarked first row
+  (OpenCode, Copilot) is shown but the CLI picks, because sending it could
+  choose another provider's or a free, data-training model. `runModel` is
+  what the context ring's stale rule compares against. Marks: Claude
+  (`default` entry), Grok `(default)`, Codex = lowest `priority` (rows now
+  sorted by it; probed on codex-cli 0.155.1 with fake-responses.py: no -m
+  ran the priority-1 model at its own level, though `debug models` printed
+  another first), Cursor `(current)` else `(default)`, Antigravity the model
+  option's currentValue. A session's saved null model stays null. Not verified:
+  Codex's priority rule on a ChatGPT-signed account's remote catalog,
+  Cursor's real `--list-models` marks, Claude Code's own default effort (no
+  `default_effort` in its listing, so the middle level is shown), the panel
+  in WKWebView / WebView2.
+  The model shown is the one the turn runs (lib/models.ts
+  `shownModel(effective, list, session.last_model, configured)`): the session's pick, else
+  the Settings default or an endpoint's model, else the row the account's
+  listing marks (`cli_default`), else the model the CLI reported for the last
+  turn (also for a setup that can't be named, where the levels stay those every
+  listed model takes: `effortModel`; and while no list is read yet; a switch to
+  another account forgets it), else 'Chosen by the CLI' (chat.model.cliChoice). A list's first row is
+  never shown as selected.
+
+  A turn sends the marked row (`catalog::listed_default`) only when the
+  account's own CLI setup names no model. `catalog::configured_model` reads:
+  Claude `ANTHROPIC_MODEL` in the child env or a settings file's env,
+  settings.json `model` (account and project), Bedrock/Vertex/Foundry
+  switches; Codex config.toml top-level `model` / `profile` (account and
+  project .codex/config.toml); Grok config.toml model keys. When one of these
+  is set, no flag is sent and `catalog::list` marks the ACCOUNT's model for
+  the pickers, adding the row if the CLI's list lacks it, or marks none when
+  it can't be named; a model the SESSION FOLDER's own settings name reaches
+  the pickers through `session_configured_model` (`useConfiguredModel`, read
+  per session, account and folder; `shownModel` / `runModel` take it before
+  the listing's mark), since a listing knows no folder. Cursor's mark is the
+  account's current model, state changed in cursor-agent itself, so it is
+  shown but never sent (`listed_default` skips Cursor). The saved list keeps
+  the CLI's own marks. A switch divider names the model the next turn runs
+  (`engine::model_for_profile`), and a model picked right after a switch
+  rewrites the owed divider's `to.model` (`set_session_model`). After a pick
+  that switches provider the remounted chip takes focus back
+  (`refocusChipFor`); the split picker gives focus to the new pane's message
+  box, or to its button on Esc.
+
+  Picking another account's model always sets the session's model after the
+  switch (null = the target's default; `pickPlan`). `switch_provider` keeps
+  model and effort between accounts of one provider and restores them when
+  going back.
+
+  Settings → Models shows the CLI's model as a placeholder until one is saved.
+
+  The picker panel is capped at Radix's available height and width, with a
+  12px gutter and `--dialog-clear` at the top. Side by side its columns
+  scroll; stacked (<640px) the panel scrolls.
+- **Model/effort picker**: `src/lib/models.ts loadModels` = shared per
+  provider+account cache (5-min TTL, empty/failed listings not cached) for
+  composer, ⌘K and Settings; a catalog is shown only for the account it
+  was fetched for. `effortOptionsFor` = the model's own levels; an
+  unset model → levels every listed model accepts; a SET model the list
+  doesn't hold → the CLI's flag set (`providers.ts effortFallback`) plus
+  every level a listed model takes, weakest first; empty list →
+  `effortFallback` (codex low…xhigh, opencode minimal…max; for the CLIs with
+  a fixed flag set it is `Provider::efforts`, a test compares the two).
+  With no model picked, a row the CLI's listing marks as its default
+  (`cli_default`: claude, grok) gives its levels instead — Claude's
+  Haiku has none, so the intersection left Auto without an effort.
+  `ModelPicker` (keyed by provider) uses the effective model `session.model
+  ?? settings.models[provider]` (what `requested_model` sends), and hides the model part for
+  `model: false` (no provider now; kiro was, removed 2026-11-26). Its box searches AND takes a typed id at any time
+  (`typedModelId`: a "Use “id”" row under the matches, Enter when nothing
+  matches) — a CLI's list can lag behind what it accepts. An effective model
+  the list doesn't hold (`unlistedModel`: saved from an older list, typed)
+  stays selected, with its own row and "Not in this CLI's list. It is sent as
+  it is." above the list. Nothing validates such an id:
+  `engine::requested_model` passes it as one `--model <id>` argument
+  (`opus[1m]` included) and the CLI's own error ends the turn if it refuses
+  it; its effort isn't checked either (`applied_effort`: unknown model →
+  the session / Settings level goes through), so for such a model the picker
+  offers the CLI's whole flag set: what is sent can be seen and changed
+  (it once offered only what every listed model takes, which for Claude is
+  nothing because of Haiku: no control, while the saved level still went
+  out). Composer, ⌘K, Settings → Models and `App.setModel`'s "drop an effort
+  the new model doesn't accept" all read the one function. With NO model
+  picked the backend checks the level against the `cli_default` row, else
+  against what every listed model takes, and the composer offers
+  the same. The backend's levels (`known_model_efforts`) are seeded once per
+  provider when cold from the saved lists of the installed CLI build, else the
+  hand-kept list (`catalog::known_offline`; no spawn, a live listing wins, a
+  hand-kept list never sets the no-model entry), so an automation or a queued
+  send right after launch is checked too, not only after a picker listed. Settings → Models' default effort keeps every
+  listed level (it is also the default of sessions that pick a model) and
+  says so under the row when the saved one isn't sent with the CLI default,
+  or with the chosen default model (`effortNotWithDefault` / `…WithModel`).
+  The model a turn runs when the session picks none is `defaultModelFor`
+  (`lib/models.ts`, = `engine::model_for_profile`): an endpoint account's own
+  model, never the provider's Settings default — the pickers, the palette, the
+  context ring's stale rule and the compact offer read it (2026-10-22: a Z.ai
+  account showed "opus · not in this CLI's list" and its ring stayed dimmed).
+  `context-window.ts sameModel` ignores a trailing `[1m]` and treats a Claude
+  alias (`opus`, `sonnet`, `haiku`, `fable`, `opusplan`) as the same model as
+  an id of its family, so the ring isn't marked stale because the CLI reports
+  `claude-opus-5-5` for a saved `opus`; `pricing.ts` gives an alias no price
+  (the turn's price uses the id the CLI reports). The browser mock lists
+  Claude's models (other providers: none, the typed-only state).
+  `App.setModel(model, efforts)` (composer + ⌘K) drops a session effort
+  the new model doesn't accept in the same step. The effort control (2026-10-18):
+  "Effort <level>" with a help icon (the level's meaning), Faster ↔
+  Smarter, a dotted track (the model default = a hollow dot) and a white
+  square thumb that snaps with a spring (`.effort-thumb`); the TOP level of a
+  list of three or more (max / xhigh) fills the track with a twinkling violet
+  pixel field, denser toward "Smarter", wiped in from the left
+  (`EffortPixels`, fixed pseudo-random cells, `.effort-pixels*`): pixels turn
+  lilac and glow at their peak, sparks (`data-spark`, ~1 in 9 lit) flash white
+  with a halo, the control and
+  the thumb breathe a violet glow (`.effort-top`, `.effort-thumb-top`), and its
+  name shimmers violet-white with a glow in the popover and the composer chip
+  (`.effort-ultra-text`; the chip only twice, see below);
+  reduced motion stills all of it. One effective effort
+  drives label, heading and slider — the session's if the model offers it,
+  else Settings → provider default, else the model default. Message hover
+  rows reveal on `group-hover` / `group-has-[:focus-visible]` (not `focus-within` — a mouse click left
+  them stuck); the user message time sits at the far right, hover-only.
+  Settings → History rows open the session on click (↗ icon always
+  visible), the chevron toggles details. The Free plan isn't shown — the
+  plan badge/section appear only for a paid `account.plan`.
+  **Every effort level has an effect** (owner, 2026-11-27; only the top one
+  had): `effortLook(idx, count)` gives each step below the top its own hue
+  (teal 186 → indigo 236), glow and sheen speed (`--eh`, `--eg`,
+  `--e-speed`), used by the level's name (`.effort-text`), the track tinted up
+  to the thumb (`.effort-fill`) and the thumb's glow; the top one keeps
+  `.effort-ultra-text`, the pixel field and the violet. `effortTier` (1–4)
+  says which. Reduced motion stops the sheen. **The composer chip's sheen
+  plays twice, then rests** (2026-12-09): `.effort-chip` (the chip's span,
+  keyed on the level so a new level replays it) runs the sheen two passes
+  when the chip appears or the level changes, then shows the level's colour
+  still; the open picker keeps the endless sheen. Forever on the chip it was
+  a per-frame repaint on every chat and start view (background-position:
+  ~4 % of a core in WebContent plus ~5 % GPU, WKWebView harness, 4 labels
+  4.1 % + 11 % before, 0.0 % + 0.0 % at rest). Each pass moves the gradient
+  one whole tile from a frame that is almost all the level's colour
+  (`effort-sheen`, `effort-sheen-top`), so it starts and stops without a
+  jump. `ui-1127b.test.ts`.
+  **Thinking off** (2026-12-07): one more level below the weakest, named
+  "Off" / "Kapalı" (`lib/models.ts isThinkingOff` / `effortNameKey`: Pi's
+  `off` and the `none` of Codex, Copilot and Grok read the same; it used to
+  say "None"; `effortLabel` names a level everywhere it is shown: the
+  picker, Settings → Models → Default effort and Claude's subagent effort,
+  Settings → History's model line), plain (no effort colour, `effortTier` skipped), first in
+  `EFFORT_ORDER`; the unnamed default (`middleEffortIndex`) is the middle of
+  the levels that think, so a leading Off moves nothing. The turn footer says
+  "thinking off". Offered ONLY where the model's own list holds it, never
+  from a guess: Claude Code 2.1.326's `list_models` answer carries
+  `supportsThinkingOff` per model, and `catalog::parse_claude_models` puts
+  `off` (model.rs `THINKING_OFF`) in front of a model's levels when it is
+  true and the model has levels (a lone Off would leave no way to say "on").
+  On 2.1.326 it is false for every Claude 5 model: their requests stay
+  `thinking: {type: "adaptive"}` with the switch (probed against
+  fake-anthropic.py), so today Off shows for Claude only on an older model a
+  listing offers; Claude's fallback flag set has no Off. A Claude turn at
+  `off` gets `MAX_THINKING_TOKENS=0` (`engine::CLAUDE_THINKING_TOKENS`, the
+  CLI's documented switch; its hidden `--thinking disabled` does the same but
+  is newer) and NO `--effort` (a model that caps effort without thinking
+  refuses a high one). Codex: `model_reasoning_effort="none"` / turn/start
+  `effort: "none"`, offered only when `debug models` lists `none` for the
+  model (codex-cli 0.174.0's bundled catalog lists it for none; the CLI sends
+  any level as it is, even one the model lacks). Copilot `none` and Pi `off`
+  were already levels. Claude's `off` is Renviel's own, so it is never
+  guessed: a model the listing doesn't hold (typed, saved from an older
+  list) gets every listed level but Off (`lib/models.ts onlyWhereListed`),
+  and `engine::effort_for_model` drops a session or Settings `off` when the
+  model's levels are unknown (the Settings level, else the CLI's own, goes
+  instead; the footer says what was sent). So a typed model that could turn
+  thinking off can't from Renviel until a listing names it. Probes (`#[ignore]`, offline, sandbox-exec):
+  `engine::real_claude_thinking_off_reaches_the_request` (claude-sonnet-4-5,
+  registered first as a listing with Off would leave it, since an unlisted
+  model never gets Off: off → `thinking: {"type":"disabled"}`, high →
+  `budget_tokens: 31999`; rerun 2026-12-07 on 2.1.326),
+  `engine::real_codex_effort_none_reaches_the_request` and
+  `codex_rpc::real_app_server_effort_none` (`reasoning.effort: "none"`).
+  Unit: `claude_thinking_off_only_where_the_model_allows_it`,
+  `claude_thinking_off_is_the_budget_variable_not_an_effort`,
+  `src/thinking-off.test.ts`. Not verified: a real model's answer with
+  thinking off (only the request was seen), a signed-in Claude listing that
+  marks any model `supportsThinkingOff`, a Codex remote catalog listing
+  `none`, Grok / Copilot `none` on the wire, `MAX_THINKING_TOKENS` in an
+  account's settings.json `env` (it would win over Renviel's), the picker in
+  WKWebView / WebView2. The variable is process-wide, so the session's Claude
+  subagents run without thinking too.
+- **Composer and model choice** (2026-11-14; `lib/stash.ts`,
+  `lib/transcript-view.ts`, `lib/steer.ts followUpAction`, `lib/models.ts`
+  favourites, `lib/new-session.ts`, `components/ComposerMenu.tsx`,
+  `ComposerSettings.tsx`, `fast_mode.rs`, `locales/composer.ts`,
+  `src/composer.test.ts`). **Stash**: ⇧⌘S in the composer or the + menu's
+  Drafts → "Stash draft" sets the draft aside in localStorage `renviel-stash` (per
+  viewer, newest first, ≤ 20, the oldest dropped and said); the same submenu
+  restores one into any session (text appended after a blank line,
+  attachments merged); read-back keeps only plain absolute attachment paths
+  (no `..`, no control chars). **Send and new**: ⌥⌘Enter (and a + menu item)
+  sends, then App opens the start view (since 2026-11-27, `openStartRef`
+  with a prefill; it was the sidebar's New session dialog) with the
+  session's folder (a branch session's `worktree.origin ?? repo`) and
+  account. The dialog has an optional first message: Start session opens and
+  sends it, "Start in background" (`createSession({send, background})`) sends
+  it without showSession. The dialog closes only once the session exists
+  (`Sidebar startNew`): when `onCreate` returns null (an error toast, or the
+  branch-folder consent answered no) it stays open with what was typed. The
+  first message goes through `lib/new-session.ts sendFirst`: a send that
+  send_message refuses becomes the new session's draft (`addToDraft`). Start
+  in background toasts "… started · Open" only after the send went out, else
+  `composer.bgDraft` with Open. **Follow-up**: `Settings.follow_up` ("queue"
+  default | "steer", Settings → Personalization → Chat): Enter while a turn
+  runs queues or adds to the turn, ⌘Enter the other; `followUpAction` steers
+  only where `canSteer` (App passes `onSteerText` only then) and the message
+  is text-only; a refused `steer_turn` is queued with a toast; the queue
+  button always queues. **Favourites**: `Settings.model_favorites` [{provider,
+  model}] (≤ 30 `FAVORITES_MAX`, deduped by `clean_composer_prefs`, a new one
+  checked like a model id in `check_choice_ids`, never on argv); the
+  picker's star (on hover, highlight or when starred; ⌘D in its search stars
+  the highlighted row, preventDefault keeps App's split key off) and a
+  Favourites section above Recent; ⇧⌘M opens the picker. The star is main
+  window only: session windows and the split pane write no settings (a test
+  greps); they show the Favourites section (`lib/chat-settings-props.ts`), a
+  starred row's star disabled.
+  **Fallback model**: `Settings.fallback_models[provider]`, Settings → Models
+  → Claude "Use when the model is busy"; `engine::claude_fallback` adds
+  `--fallback-model <id>` to Claude turns of vendor accounts only (never an
+  endpoint), a plain id that isn't the turn's own model (alias / [1m] / case
+  aware); the CLI's `system/model_fallback` line is a notice row (`code:
+  model_fallback`). Probed on claude 2.1.325 with fake-anthropic.py's
+  `FAKE_OVERLOADED=<model,…>` (529s): three retries on the main model, then
+  the fallback answers the same turn (ignored
+  `real_claude_falls_back_when_overloaded`). **Fast mode**: Codex only, per
+  session, off by default (`Session.fast`, `set_session_fast` refuses other /
+  endpoint accounts): `-c service_tier="fast"` on exec (new and resumed) and
+  app-server; codex 0.169.0 then sends `service_tier: "priority"`
+  (fake-responses.py logs it; ignored
+  `real_codex_fast_mode_reaches_the_request`). The picker's switch says it
+  uses the plan's limits faster and links the site's `faq-fast`. Fast belongs
+  to the session's own turns on its account: side runs (second opinions,
+  workflow review steps, the diff review, commit / PR text, side questions)
+  start from `main::side_run_view` with Fast off; `switch_provider` turns it
+  off when the session moves to another profile, and the undo JSON keeps
+  `fast`, so switching straight back restores it
+  (`tests::a_side_run_view_drops_fast_mode`). Claude Code's fast mode is NOT
+  offered: `--settings {"fastMode":true}` passes the SDK opt-in on 2.1.325,
+  but availability needs an online check (`/api/claude_code_penguin_mode`)
+  and the CLI says it "requires usage credits" on a subscription (extra
+  billing: the owner's call). **Transcript views**: `Settings.transcript_view`
+  (normal | thinking | verbose | answers) from the chat header's eye button (a
+  popover on a plain button: the header is a drag region) or Settings →
+  Personalization → Chat (the pane beside and session windows follow it,
+  `lib/chat-settings-props.ts`; the eye button is the main window's, it
+  writes Settings); Thinking opens thinking, Verbose also opens the
+  steps, Answers only hides step runs but keeps the agent's visuals; cards,
+  errors, plans and answers show in every mode; a row the person toggled keeps
+  its state. Chat's draft / attachments state starts from `loadDraft` (React's
+  dev double mount used to save "" over a draft a new session was given).
+  Verified: Rust and vitest tests, the two ignored probes, the `?demo` mock
+  (all four views on the showcase session in both themes). Not verified: the
+  Tauri window, Windows, a real account's fallback or Fast turn.
+- **The composer's bottom row** (owner, 2026-12-22, draft C with changes;
+  `components/ComposerFrame.tsx`, `src/composer-frame.test.ts`; the chat and the
+  start view share it): ONE frame (`COMPOSER_FRAME`; the grey tray round it is
+  gone) with the text across it, starting at one line in the chat, and under it
+  a row with only + (its cross under the text's first letter), the mic and
+  Send. What the message goes with is on a quiet line under the frame
+  (`COMPOSER_LINE`): mode, folder, branch, then the armed goal, web search and
+  extra folders; at the right end the account · model chip and the context
+  ring. That line stays one row (`LINE_LEFT`: a long branch is cut first); web
+  search or extra folders may add a second. **Send and Stop are one button in
+  two states** (`SendButton`: the same 28 px circle in the text's ink, never
+  red; stopping = a spinner in it; the second click of a double click on Send
+  doesn't stop the turn it started, one on Stop doesn't send what is in the box
+  when the turn has just ended, and a held Enter counts once). The mic is always its own button beside it
+  and has a red dot only while it listens; both boxes draw one `MicButton` over
+  one hook (`hooks/useDictation.ts`, `src/mic-button.test.ts`). Queue, side question, review
+  comments and status lines stand above the frame as they were; a status
+  line's icon starts at the frame's text (`STATUS_LINE`). 184 px → 126 px with
+  its margins. What the parts are (2026-10-25, owner): the mode menu lists only
+  the account's CLI's modes (`providers.ts perm`, checked against each
+  installed CLI's `--help` that day; how it looks: **Composer menus** above), and is
+  not shown when there is one mode; then the account chip (no switch icon any more),
+  the model · effort chip right after it (ONE `ModelPicker`: a split into two
+  chips the same day was undone, they belong together), and one Usage button
+  (Settings → Usage; a `--warn` dot while a window is 80% used) where the
+  quota text ("14% left · resets 17:40", the deleted `QuotaChip`) was.
+- **Dictation on Windows** (2026-10-26; `win_dictation.rs`,
+  `lib/win-dictation.ts`, `src/win-dictation.test.ts`; the `windows` 0.61
+  crate with `Media_SpeechRecognition`, the version tauri already uses).
+  WebView2's `webkitSpeechRecognition` has no service behind it, so on
+  Windows the composer's mic now drives the system's own recogniser:
+  `WinSpeechRecognition` has the Web Speech API's shape (continuous, interim
+  results, `onresult` / `onerror` / `onend`, start / stop / abort) and Chat
+  picks it when `hasWinDictation()` (Tauri + a Windows user agent).
+  `win_dictation_start(lang)` builds a `SpeechRecognizer` for the UI language
+  (another region's where Windows has only that; none at all is
+  `language-not-supported`, never the system's language instead), compiles the free-text dictation topic, starts a
+  continuous session on a thread of its own that holds it until
+  `win_dictation_stop(run)`, and reports `win-dictation` `{run, kind:
+  hypothesis | result | end | error, text, error}` to the window that asked;
+  one recogniser at a time. Errors in the Web Speech API's words:
+  `0x80045509` (online speech recognition off) → `speech-privacy` (toast →
+  Settings → Privacy → Speech), `E_ACCESSDENIED` → `not-allowed`
+  (Microphone), a session ending on `TimeoutExceeded` → `no-speech`,
+  `MicrophoneUnavailable` → `audio-capture`, `NetworkFailure` →
+  `speech-network` (a plain network toast, the mic stays on — unlike
+  WebView2's `network`), `TopicLanguageNotSupported` →
+  `language-not-supported`. Nothing is downloaded (no whisper.cpp).
+  Verified: the Windows typecheck (clippy for x86_64-pc-windows-msvc), a
+  Rust test of the error words, 3 vitest (events → results, start refusals,
+  a stop during start ends the recogniser). **Not verified: anything at
+  runtime** (no Windows here): that the free-text topic works without a
+  network, the HRESULTs as listed, threading of the WinRT handlers, the mic
+  privacy prompt, a non-English language.
+- **Dictation words and fillers** (2026-11-14; `lib/dictation-words.ts`,
+  `components/DictationSettings.tsx` in Settings → Personalization,
+  `Settings.dictation_words` / `dictation_fillers`). `cleanDictation` runs on
+  each FINAL dictated piece in `useDictation`'s `onresult`. That covers WebKit and the
+  Windows recogniser (`WinSpeechRecognition` uses the same handler). With
+  `dictation_fillers` on (off by default) it removes filler sounds only (um, uh, uhm, erm, hmm, mmm, eee, ıı, ımm, ahh; never a
+  word with meaning such as like / şey / yani; "mm", "hm" and "ee" count only
+  with three letters, a match written in capitals — MM, EE, HM, UM — is never
+  a filler, and Turkish "Ee," stays). It also replaces the person's words,
+  whole-word and case-insensitive (heard → written; an empty "written" removes
+  the word). Interim text shows as heard. A phrase split across two final
+  pieces isn't matched. Imported (validated, ≤ 100 words). Verified: vitest,
+  Settings in the browser mock. Not verified: a real recogniser on either OS.
+- **Quick actions** (Settings → Shortcuts, `settings.quick_actions`
+  `{name, command, on_worktree}`, `lib/quick-actions.ts` pure + tested,
+  `QuickActions.tsx` editor; `update_settings` trims them and drops ones
+  without a command): the terminal toolbar's ▶ menu, ⌘K "Run …" and
+  ⌥⌘1…9 / Ctrl+Alt+1…9 (`actionForKey` on `e.code`; never AltGr —
+  `getModifierState("AltGraph")` — which is Ctrl+Alt on Windows and types
+  `{` on many layouts) → `terminals.ts runInNewTerminal`: a NEW shell in
+  the session's folder, the command typed once the shell has been quiet
+  250ms after its first output (typed ahead, the tty echoed it before the
+  prompt; 3s fallback for a silent shell), and the Terminal panel shows.
+  `on_worktree` steps run in one shell joined with `&&`
+  (`worktreeSetup`) when a worktree session is made (`worktreeReadyRef`:
+  New session on its own branch, the chat's branch chip, both Compare
+  sides). "Edit quick
+  actions…" opens Settings on Shortcuts (`SettingsModal initialCat`).
+- **Context ring and model windows**: the ring is `session.context_used /
+  context_window`, persisted by `run_turn` from the CLI's own numbers. A window
+  belongs to ONE model, so `Session::clear_context` empties the pair when the
+  model override really changes (`set_session_model`) and on every
+  `switch_provider` (both branches, incl. the undo one). Chat's `ctx` also
+  treats a persisted pair as STALE (`lib/context-window.ts isStaleContext`:
+  `session.last_model` vs the effective model `session.model ??
+  settings.models[provider]`, spelling-tolerant `sameModel`, never when either is
+  unknown) — dimmed, tooltip "previous model's last reading"; a live `context`
+  event always wins. `ModelInfo.context_window` (serde default, skipped when
+  None) is filled ONLY from the CLI catalogs: codex `debug models`
+  `context_window` (what Codex runs the model with: 500k for gpt-6.1-sol /
+  -terra, 272k for the rest, checked 2026-11-15; no Codex model has 1M),
+  opencode `models --verbose` `limit.context` (checked on the installed
+  opencode). `ModelInfo.max_context_window` (same serde rules) is codex's
+  `max_context_window` (872k), kept only when larger than `context_window`: the
+  picker's row shows "500k · up to 872k" (`windowAside`, `chat.model.upTo`),
+  never used for the ring. Claude, cursor, etc. have no catalog window: no
+  table is invented. **The circle under the send button** (owner, 2026-11-15;
+  `components/ContextRing.tsx`, `lib/context-ring.ts` pure + tested in
+  `src/context-ring.test.ts`): always on the line under the message
+  box, at its right end, its centre on Send's (the line's `pr-[11px]` + its own
+  12 = the frame's 1 px stroke, 8 px gap and Send's 14), in every Chat (main, split pane,
+  session window). Outer ring = the context (empty and dimmed until a reading,
+  dimmed when stale; > 75% warn, > 90% destructive; the empty panel promises
+  no reading, and for a CLI that never reports one says so:
+  `reportsContext`; none now, Kiro was, removed 2026-11-26), a thinner inner arc = the
+  account's tightest LIVE limit window as used (`liveWindows`, signed-in
+  accounts only; no arc without one, never a made-up 100%; foreground, warn
+  from 80% used, destructive when used up). Tooltip and aria-label say both
+  (`ringLabel`). A click opens the context numbers + "Compact now", every live
+  window with % left and its reset, plan / credits when known, the snapshot
+  note, and "Usage details" → Settings → Usage (`onOpenUsage`; App and the
+  split pane pass it, a session window has none). Verified in the browser mock
+  (both themes). Not verified: a stale rule false positive for a CLI that
+  reports a model id unrelated to the alias the person picked, and the UI in a
+  real window.
+- **Compact** (2026-10-18; `lib/compact.ts` pure + tested, `main::compact_session`,
+  `codex_rpc` `TurnSpec.compact`, the context ring's popover, the `/compact`
+  built-in, the offer above the composer). **Nothing compacts without the
+  person's yes** (owner's rule): past 85% of a fresh context reading, sending a
+  message first shows "The context is N% full. Compact before sending?" —
+  Compact and send / Send as it is / not now (the draft stays);
+  `Settings.auto_compact` (default on) turns the offer off. The CLIs' own
+  automatic compaction is OFF unless `Settings.cli_auto_compact` (Advanced →
+  Context): Claude gets `DISABLE_AUTO_COMPACT=1` (`engine::CLAUDE_NO_AUTO_COMPACT`,
+  as of 2.1.289; its manual `/compact` still works —
+  `DISABLE_COMPACT` would stop that too), Codex `-c
+  model_auto_compact_token_limit=1000000000000` on exec and app-server (accepted
+  by 0.155.1). The cost, said in the setting: a very long turn may stop at the
+  context limit. How each CLI compacts: Claude's `/compact` goes out bare as a
+  turn (`compact_boundary` → the "Context compacted" notice); a Codex session
+  with a thread runs `/compact` on the app-server even with Live answers off
+  (`rpc_spec(…, compact)`): `thread/compact/start {threadId}` instead of
+  `turn/start`, the run ends at the compaction item / `thread/compacted`, a
+  refusal is an error (no `exec` fallback, which would send the text to the
+  model) — verified on codex 0.155.1 against fake-responses.py
+  (`codex_rpc::tests::real_app_server_compacts`, ignored). Every other CLI gets
+  Renviel's: `compact_session` lets the CLI's thread go and the next turn starts
+  a fresh one from `handoff::compact_seed` (deterministic note, no model call),
+  clears the context reading and leaves a `system/info` "compact" row; refused
+  mid-turn, for Claude / Codex (`compact:native`) and without a thread
+  (`compact:nothing`). After a Claude / Codex "compact and send" the message
+  waits in the queue behind the `/compact` turn. The ring under the send button
+  opens: used / window, how this CLI compacts, whether Renviel asks, "Compact
+  now" (and the account's limits, see Context ring above). Not
+  verified: Claude's `/compact` and `DISABLE_AUTO_COMPACT` on a real account, a
+  real model's Codex summary, Renviel's compaction on a real non-native CLI.

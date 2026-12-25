@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "tray",
+  "description": "the menu-bar usage popover: hears its own events (tray-opened, settings-changed) and nothing else, like the island (core:default would carry emit, window and webview permissions). The app's own commands it calls need none and check their caller.",
+  "windows": [
+    "tray"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

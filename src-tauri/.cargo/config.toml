@@ -1,0 +1,7 @@
+# `cargo run` (used by `tauri dev`) invokes `runner <binary> <args...>` instead of
+# exec'ing the binary directly. The script wraps the app in a minimal .app bundle
+# and launches it via LaunchServices so it becomes its own TCC responsible
+# process — bare binaries inherit responsibility from the spawning terminal/IDE,
+# which makes macOS kill the app on mic/speech-recognition access.
+[target.'cfg(target_os = "macos")']
+runner = "scripts/dev-app.sh"

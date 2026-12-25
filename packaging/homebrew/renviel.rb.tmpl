@@ -1,0 +1,38 @@
+# DRAFT cask for a personal tap (therwn/homebrew-renviel, Casks/renviel.rb).
+# Rendered by packaging/generate.mjs: the version and the sha256 sums are filled in
+# from a release's real files. Not submitted anywhere. See packaging/README.md.
+cask "renviel" do
+  arch arm: "aarch64", intel: "x64"
+
+  version "@VERSION@"
+  sha256 arm:   "@SHA256_MAC_ARM@",
+         intel: "@SHA256_MAC_INTEL@"
+
+  url "https://github.com/therwn/renviel-releases/releases/download/v#{version}/Renviel_#{version}_#{arch}.dmg",
+      verified: "github.com/therwn/renviel-releases/"
+  name "Renviel"
+  desc "Desktop app for several coding CLIs with separate accounts and handoff between them"
+  homepage "https://renviel.com/"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  # the app updates itself (tauri-plugin-updater)
+  auto_updates true
+  depends_on macos: ">= :ventura"
+
+  app "Renviel.app"
+
+  # removes the person's local data too: sessions, saved settings and every
+  # account's isolated sign-in under ~/.renviel — only on `brew uninstall --zap`
+  zap trash: [
+    "~/.renviel",
+    "~/Library/Application Support/com.renviel.app",
+    "~/Library/Caches/com.renviel.app",
+    "~/Library/Preferences/com.renviel.app.plist",
+    "~/Library/Saved Application State/com.renviel.app.savedState",
+    "~/Library/WebKit/com.renviel.app",
+  ]
+end

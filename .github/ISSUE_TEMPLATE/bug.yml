@@ -1,0 +1,38 @@
+name: Bug report
+description: Something doesn't work the way it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open a session with ...\n2. ..."
+  - type: input
+    id: version
+    attributes:
+      label: Renviel version
+      description: Settings → About
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: macOS 15.5, or Windows 11
+    validations:
+      required: true
+  - type: input
+    id: cli
+    attributes:
+      label: Coding CLI and its version
+      placeholder: Codex CLI 0.180.0
+  - type: markdown
+    attributes:
+      value: Before you post a log or a screenshot, remove keys, email addresses and private code.

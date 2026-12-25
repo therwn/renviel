@@ -1,0 +1,55 @@
+name: CI
+
+# The Windows tests on real Windows: the one check a Mac can't do. By hand only
+# (Actions → CI → Run workflow). macOS is checked on a Mac (npm run build,
+# npm test, cargo test, cargo clippy), the Windows typecheck too
+# (src-tauri/scripts/check-windows.sh), and releases are built on a Mac for
+# both systems (src-tauri/scripts/release.sh), never here.
+on:
+  workflow_dispatch:
+
+# the job only reads the code
+permissions:
+  contents: read
+
+# a newer push supersedes a running check
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          components: clippy
+
+      # target/ + registry between runs: minutes, not a full rebuild
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+
+      - name: Frontend build (tsc + vite)
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      # the tests link the crate; clippy typechecks every Windows arm
+      - name: Rust tests
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings

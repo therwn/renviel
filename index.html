@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      // apply theme before first paint — avoids dark flash / null-settings issue
+      (() => {
+        // which window this is (Tauri's own metadata, there before any page script)
+        let label = "";
+        try {
+          label = String(window.__TAURI_INTERNALS__.metadata.currentWindow.label || "");
+        } catch {}
+        const t = localStorage.getItem("renviel-theme") ?? "dark";
+        const dark =
+          label === "island" ||
+          t === "dark" ||
+          (t === "system" &&
+            matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("dark", dark);
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        // Settings → Appearance (palette, accent, code theme, chat width…):
+        // the variables src/lib/appearance.ts precomputed for both themes
+        const root = document.documentElement;
+        // the UI font per OS (styles.css :root[data-os="mac"])
+        const mac = /Mac/i.test(navigator.platform || navigator.userAgent);
+        if (mac) root.dataset.os = "mac";
+        // the see-through windows (the notch island, the computer-use overlays,
+        // the tray on macOS) are transparent from their first frame: the app's
+        // ground painted until their code ran showed a dark box (island.rs PAGE_UP)
+        if (label === "island" || label === "cu-indicator" || label === "cu-cursor" || (label === "tray" && mac)) {
+          root.classList.add("tray-window");
+        }
+        // the top bar as last measured (src/lib/use-window-chrome.ts rememberLights):
+        // the strip opened 45px and grew to the lights' 48 a moment later
+        try {
+          const l = mac && JSON.parse(localStorage.getItem("renviel-lights") || "null");
+          const px = (v) => typeof v === "string" && /^[0-9]{1,3}(\.[0-9]+)?px$/.test(v);
+          if (l && l.v === 1 && px(l.tlRight) && px(l.tlCy) && px(l.topbarH)) {
+            root.style.setProperty("--tl-right", l.tlRight);
+            root.style.setProperty("--tl-cy", l.tlCy);
+            root.style.setProperty("--topbar-h", l.topbarH);
+          }
+        } catch {}
+        // density and language as last saved (src/lib/boot-look.ts)
+        try {
+          const b = JSON.parse(localStorage.getItem("renviel-boot") || "null");
+          if (b && b.v === 1) {
+            if (b.density === "compact" || b.density === "comfortable") root.dataset.density = b.density;
+            if (b.language === "en" || b.language === "tr") root.lang = b.language;
+          }
+        } catch {}
+        let reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        try {
+          const a = JSON.parse(localStorage.getItem("renviel-appearance") || "null");
+          if (a && a.v === 1) {
+            const vars = (dark ? a.dark : a.light) || {};
+            for (const k in vars) {
+              const v = vars[k];
+              if (/^--[a-z0-9-]+$/.test(k) && typeof v === "string" && v.length < 300 && !/[;{}<>]/.test(v)) root.style.setProperty(k, v);
+            }
+            if (a.motion === "reduce") reduce = true;
+            if (a.ligatures === false) root.dataset.ligatures = "off";
+            if (a.chatScale && a.chatScale !== 1) root.dataset.chatScale = "";
+          }
+        } catch {}
+        root.dataset.motion = reduce ? "reduce" : "full";
+      })();
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Renviel</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

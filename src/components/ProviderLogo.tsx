@@ -1,0 +1,159 @@
+// The providers' marks as the app draws them. A module of its own since 2026-12-09, so
+// the tray popover and the notch island draw a logo without loading the whole Sidebar
+// (marked, DOMPurify and the radix menus came with it). Measured in the built chunks,
+// entry included: tray 1,240 KB → 971 KB, island 1,237 KB → 940 KB; in WKWebView the
+// window's own chunks load in 15 / 12 ms instead of 24 (medians of 10). Both windows are
+// long-lived. Sidebar re-exports ProviderLogo for its other importers.
+// The marks are the vendors' own, unmodified (AGENTS.md → Trademarks & licenses), and
+// the site's logos.ts carries the same data (the site's tests compare).
+import type { ReactNode } from "react";
+import type { Provider } from "../api";
+import { cn } from "@/lib/utils";
+import { ANTIGRAVITY_MARK_URL, PI_MARK_PATHS } from "./provider-marks";
+
+const OPENAI_LOGO_PATH =
+  "M252.794 108.802C289.191 99.0484 326.265 110.305 351.148 135.135C385.113 126.072 422.85 134.862 449.492 161.505C476.136 188.149 484.925 225.888 475.862 259.85V259.854C500.696 284.735 511.95 321.81 502.198 358.207C492.447 394.602 464.161 421.084 430.215 430.217C421.083 464.162 394.603 492.448 358.206 502.199C321.812 511.951 284.734 500.693 259.852 475.864C225.887 484.927 188.15 476.137 161.507 449.495C134.864 422.851 126.073 385.111 135.136 351.149C110.304 326.266 99.0496 289.192 108.801 252.795C118.552 216.4 146.84 189.918 180.784 180.785C189.917 146.841 216.396 118.553 252.794 108.802ZM374.292 407.145C374.292 411.271 372.092 415.086 368.517 417.148L283.723 466.102C302.487 480.585 327.555 486.459 352.217 479.852C386.997 470.532 410.068 439.312 410.555 405.006V317.717C410.555 315.08 409.125 312.621 406.843 311.303L374.292 292.509V407.145ZM251.868 415.897C248.296 417.959 243.893 417.959 240.317 415.897L155.526 366.942C152.366 390.436 159.811 415.08 177.866 433.136H177.863C203.325 458.594 241.896 462.962 271.85 446.232L347.449 402.586C349.735 401.268 351.148 398.8 351.148 396.163V358.579L251.868 415.897ZM368.602 220.628C366.319 219.309 363.474 219.318 361.191 220.637L328.641 239.431L427.921 296.749C431.496 298.811 433.697 302.627 433.697 306.752V404.661C455.622 395.654 473.244 376.881 479.851 352.218C489.169 317.442 473.668 281.85 444.201 264.274L368.602 220.628ZM177.303 206.34C155.377 215.348 137.756 234.122 131.148 258.783C121.832 293.561 137.331 329.153 166.799 346.727L242.398 390.373C244.68 391.692 247.525 391.684 249.807 390.366L282.357 371.572L183.078 314.253C179.504 312.189 177.303 308.375 177.303 304.251V206.34ZM259.849 279.145V331.858L305.5 358.213L351.15 331.858V279.145L305.5 252.789L259.849 279.145ZM327.276 144.9C308.512 130.418 283.445 124.543 258.782 131.15C224.002 140.471 200.931 171.691 200.445 205.995V293.286C200.445 295.923 201.875 298.381 204.158 299.7L236.707 318.493V203.856C236.707 199.731 238.909 195.916 242.483 193.853L327.276 144.9ZM433.137 177.867C407.675 152.407 369.103 148.038 339.149 164.769L263.55 208.415C261.265 209.734 259.852 212.202 259.852 214.838V252.423L359.132 195.105C362.703 193.041 367.108 193.041 370.682 195.105L455.473 244.06C458.635 220.567 451.189 195.922 433.135 177.867H433.137Z";
+
+const CLAUDE_LOGO_PATH =
+  "m50.228 170.321 50.357-28.257.843-2.463-.843-1.361h-2.462l-8.426-.518-28.775-.778-24.952-1.037-24.175-1.296-6.092-1.297L0 125.796l.583-3.759 5.12-3.434 7.324.648 16.202 1.101 24.304 1.685 17.629 1.037 26.118 2.722h4.148l.583-1.685-1.426-1.037-1.101-1.037-25.147-17.045-27.22-18.017-14.258-10.37-7.713-5.25-3.888-4.925-1.685-10.758 7-7.713 9.397.649 2.398.648 9.527 7.323 20.35 15.75L94.817 91.9l3.889 3.24 1.555-1.102.195-.777-1.75-2.917-14.453-26.118-15.425-26.572-6.87-11.018-1.814-6.61c-.648-2.723-1.102-4.991-1.102-7.778l7.972-10.823L71.42 0 82.05 1.426l4.472 3.888 6.61 15.101 10.694 23.786 16.591 32.34 4.861 9.592 2.592 8.879.973 2.722h1.685v-1.556l1.36-18.211 2.528-22.36 2.463-28.776.843-8.1 4.018-9.722 7.971-5.25 6.222 2.981 5.12 7.324-.713 4.73-3.046 19.768-5.962 30.98-3.889 20.739h2.268l2.593-2.593 10.499-13.934 17.628-22.036 7.778-8.749 9.073-9.657 5.833-4.601h11.018l8.1 12.055-3.628 12.443-11.342 14.388-9.398 12.184-13.48 18.147-8.426 14.518.778 1.166 2.01-.194 30.46-6.481 16.462-2.982 19.637-3.37 8.88 4.148.971 4.213-3.5 8.62-20.998 5.184-24.628 4.926-36.682 8.685-.454.324.519.648 16.526 1.555 7.065.389h17.304l32.21 2.398 8.426 5.574 5.055 6.805-.843 5.184-12.962 6.611-17.498-4.148-40.83-9.721-14-3.5h-1.944v1.167l11.666 11.406 21.387 19.314 26.767 24.887 1.36 6.157-3.434 4.86-3.63-.518-23.526-17.693-9.073-7.972-20.545-17.304h-1.36v1.814l4.73 6.935 25.017 37.59 1.296 11.536-1.814 3.76-6.481 2.268-7.13-1.297-14.647-20.544-15.1-23.138-12.185-20.739-1.49.843-7.194 77.448-3.37 3.953-7.778 2.981-6.48-4.925-3.436-7.972 3.435-15.749 4.148-20.544 3.37-16.333 3.046-20.285 1.815-6.74-.13-.454-1.49.194-15.295 20.999-23.267 31.433-18.406 19.702-4.407 1.75-7.648-3.954.713-7.064 4.277-6.286 25.47-32.405 15.36-20.092 9.917-11.6-.065-1.686h-.583L44.07 198.125l-12.055 1.555-5.185-4.86.648-7.972 2.463-2.593 20.35-13.999-.064.065Z";
+
+const OPENCODE_LOGO_PATH = "M384 416H128V96H384V416ZM320 160H192V352H320V160Z";
+
+const COPILOT_LOGO_PATH =
+  "M205.3 31.4c14 14.8 20 35.2 22.5 63.6 6.6 0 12.8 1.5 17 7.2l7.8 10.6c2.2 3 3.4 6.6 3.4 10.4v28.7a12 12 0 0 1-4.8 9.5C215.9 187.2 172.3 208 128 208c-49 0-98.2-28.3-123.2-46.6a12 12 0 0 1-4.8-9.5v-28.7c0-3.8 1.2-7.4 3.4-10.5l7.8-10.5c4.2-5.7 10.4-7.2 17-7.2 2.5-28.4 8.4-48.8 22.5-63.6C77.3 3.2 112.6 0 127.6 0h.4c14.7 0 50.4 2.9 77.3 31.4ZM128 78.7c-3 0-6.5.2-10.3.6a27.1 27.1 0 0 1-6 12.1 45 45 0 0 1-32 13c-6.8 0-13.9-1.5-19.7-5.2-5.5 1.9-10.8 4.5-11.2 11-.5 12.2-.6 24.5-.6 36.8 0 6.1 0 12.3-.2 18.5 0 3.6 2.2 6.9 5.5 8.4C79.9 185.9 105 192 128 192s48-6 74.5-18.1a9.4 9.4 0 0 0 5.5-8.4c.3-18.4 0-37-.8-55.3-.4-6.6-5.7-9.1-11.2-11-5.8 3.7-13 5.1-19.7 5.1a45 45 0 0 1-32-12.9 27.1 27.1 0 0 1-6-12.1c-3.4-.4-6.9-.5-10.3-.6Zm-27 44c5.8 0 10.5 4.6 10.5 10.4v19.2a10.4 10.4 0 0 1-20.8 0V133c0-5.8 4.6-10.4 10.4-10.4Zm53.4 0c5.8 0 10.4 4.6 10.4 10.4v19.2a10.4 10.4 0 0 1-20.8 0V133c0-5.8 4.7-10.4 10.4-10.4Zm-73-94.4c-11.2 1.1-20.6 4.8-25.4 10-10.4 11.3-8.2 40.1-2.2 46.2A31.2 31.2 0 0 0 75 91.7c6.8 0 19.6-1.5 30.1-12.2 4.7-4.5 7.5-15.7 7.2-27-.3-9.1-2.9-16.7-6.7-19.9-4.2-3.6-13.6-5.2-24.2-4.3Zm69 4.3c-3.8 3.2-6.4 10.8-6.7 19.9-.3 11.3 2.5 22.5 7.2 27a41.7 41.7 0 0 0 30 12.2c8.9 0 17-2.9 21.3-7.2 6-6.1 8.2-34.9-2.2-46.3-4.8-5-14.2-8.8-25.4-9.9-10.6-1-20 .7-24.2 4.3ZM128 56c-2.6 0-5.6.2-9 .5.4 1.7.5 3.7.7 5.7 0 1.5 0 3-.2 4.5 3.2-.3 6-.3 8.5-.3 2.6 0 5.3 0 8.5.3-.2-1.6-.2-3-.2-4.5.2-2 .3-4 .7-5.7-3.4-.3-6.4-.5-9-.5Z";
+
+const CURSOR_LOGO_PATH =
+  "M457.43,125.94L244.42,2.96c-6.84-3.95-15.28-3.95-22.12,0L9.3,125.94c-5.75,3.32-9.3,9.46-9.3,16.11v247.99c0,6.65,3.55,12.79,9.3,16.11l213.01,122.98c6.84,3.95,15.28,3.95,22.12,0l213.01-122.98c5.75-3.32,9.3-9.46,9.3-16.11v-247.99c0-6.65-3.55-12.79-9.3-16.11h-.01ZM444.05,151.99l-205.63,356.16c-1.39,2.4-5.06,1.42-5.06-1.36v-233.21c0-4.66-2.49-8.97-6.53-11.31L24.87,145.67c-2.4-1.39-1.42-5.06,1.36-5.06h411.26c5.84,0,9.49,6.33,6.57,11.39h-.01Z";
+
+const GROK_LOGO_PATHS = [
+  "M395.479 633.828L735.91 381.105C752.599 368.715 776.454 373.548 784.406 392.792C826.26 494.285 807.561 616.253 724.288 699.996C641.016 783.739 525.151 802.104 419.247 760.277L303.556 814.143C469.49 928.202 670.987 899.995 796.901 773.282C896.776 672.843 927.708 535.937 898.785 412.476L899.047 412.739C857.105 231.37 909.358 158.874 1016.4 10.6326C1018.93 7.11771 1021.47 3.60279 1024 0L883.144 141.651V141.212L395.392 633.916",
+  "M325.226 695.251C206.128 580.84 226.662 403.776 328.285 301.668C403.431 226.097 526.549 195.254 634.026 240.596L749.454 186.994C728.657 171.88 702.007 155.623 671.424 144.2C533.19 86.9942 367.693 115.465 255.323 228.382C147.234 337.081 113.244 504.215 171.613 646.833C215.216 753.423 143.739 828.818 71.7385 904.916C46.2237 931.893 20.6216 958.87 0 987.429L325.139 695.339",
+];
+
+// Every mark renders into the same square box (size from className,
+// default 16px); a per-logo optical scale evens out visual weight — thin
+// line marks (OpenAI, Copilot) need a boost, solid shapes (Pi, monograms)
+// a reduction — so logos read equal wherever they sit side by side.
+const LOGO_SCALE: Record<Provider, number> = {
+  codex: 1.26,
+  claude: 1,
+  opencode: 1.02,
+  copilot: 1.1,
+  cursor: 0.96,
+  grok: 0.96,
+  pi: 0.86,
+  antigravity: 1,
+};
+
+function LogoSvg({
+  provider,
+  viewBox,
+  className,
+  children,
+}: {
+  provider: Provider;
+  viewBox: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={cn("inline-flex size-3.5 shrink-0 items-center justify-center", className)}
+      aria-hidden
+    >
+      <svg
+        viewBox={viewBox}
+        className="size-full fill-current"
+        style={{ transform: `scale(${LOGO_SCALE[provider] ?? 1})` }}
+        preserveAspectRatio="xMidYMid meet"
+      >
+        {children}
+      </svg>
+    </span>
+  );
+}
+
+/** Provider brand logos: the vendors' own marks (svgl, LobeHub, the vendor's site), a monogram
+ *  tile only for a provider that has none yet. */
+export function ProviderLogo({
+  provider,
+  className,
+}: {
+  provider: Provider;
+  className?: string;
+}) {
+  switch (provider) {
+    case "codex":
+      return (
+        <LogoSvg provider={provider} viewBox="0 0 611 611" className={className}>
+          <path fillRule="evenodd" clipRule="evenodd" d={OPENAI_LOGO_PATH} />
+        </LogoSvg>
+      );
+    case "opencode":
+      return (
+        <LogoSvg provider={provider} viewBox="0 0 512 512" className={className}>
+          <path fillRule="evenodd" clipRule="evenodd" d={OPENCODE_LOGO_PATH} />
+        </LogoSvg>
+      );
+    case "copilot":
+      return (
+        <LogoSvg provider={provider} viewBox="0 0 256 208" className={className}>
+          <path d={COPILOT_LOGO_PATH} />
+        </LogoSvg>
+      );
+    case "cursor":
+      return (
+        <LogoSvg provider={provider} viewBox="0 0 466.73 532.09" className={className}>
+          <path d={CURSOR_LOGO_PATH} />
+        </LogoSvg>
+      );
+    case "grok":
+      return (
+        <LogoSvg provider={provider} viewBox="0 0 1024 1024" className={className}>
+          {GROK_LOGO_PATHS.map((d) => (
+            <path key={d.slice(0, 20)} d={d} />
+          ))}
+        </LogoSvg>
+      );
+    case "pi":
+      // pi.dev's favicon mark (provider-marks.ts), in the text colour as its file does per theme
+      return (
+        <LogoSvg provider={provider} viewBox="0 0 560 560" className={className}>
+          {PI_MARK_PATHS.map((d) => (
+            <path key={d} d={d} />
+          ))}
+        </LogoSvg>
+      );
+    case "antigravity":
+      // Google's own favicon as it is (provider-marks.ts): an <img> keeps its ids and style apart
+      return (
+        <span className={cn("inline-flex size-3.5 shrink-0 items-center justify-center", className)} aria-hidden>
+          <img src={ANTIGRAVITY_MARK_URL} alt="" draggable={false} className="size-full" style={{ transform: `scale(${LOGO_SCALE.antigravity})` }} />
+        </span>
+      );
+    case "claude":
+      return (
+        <LogoSvg provider={provider} viewBox="0 0 256 257" className={className}>
+          <path fill="#D97757" d={CLAUDE_LOGO_PATH} />
+        </LogoSvg>
+      );
+    default:
+      // a provider without a mark yet: a neutral monogram tile, drawn in SVG so the letter scales
+      return (
+        <LogoSvg provider={provider} viewBox="0 0 16 16" className={className}>
+          <rect x="0" y="0" width="16" height="16" rx="3.5" fill="#6B7280" />
+          <text
+            x="8"
+            y="11.4"
+            textAnchor="middle"
+            fontSize="9.5"
+            fontWeight="700"
+            fill="#fff"
+            style={{ fontFamily: "inherit" }}
+          >
+            {String(provider).charAt(0).toUpperCase()}
+          </text>
+        </LogoSvg>
+      );
+  }
+}

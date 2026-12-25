@@ -1,0 +1,19 @@
+import type { I18nKey } from "../i18n";
+
+/** What main.rs `spawn_failure` stores when a turn couldn't start because its
+ *  folder is gone: these words, then the path. */
+const FOLDER_GONE = "The folder isn't there any more: ";
+
+/** A turn's error as the person reads it: the ones Renviel itself wrote in
+ *  the UI's language, a CLI's own output as it is. */
+export function turnErrorText(text: string, t: (key: I18nKey, vars?: Record<string, string | number>) => string): string {
+  if (text.startsWith(FOLDER_GONE)) return t("chat.error.folderGone", { path: text.slice(FOLDER_GONE.length) });
+  // (what the CLI printed stays under it)
+  return NO_COPILOT.test(text) ? `${t("chat.error.noCopilot")}\n${text}` : text;
+}
+
+/** Copilot's answer to a GitHub account it isn't on for (1.0.x, 2026-12-24) */
+const NO_COPILOT = /^Your Copilot CLI policy setting may be preventing access/;
+
+/** the page where the person can do something about it */
+export const turnErrorPage = (text: string): string | null => (NO_COPILOT.test(text) ? "https://github.com/settings/copilot" : null);

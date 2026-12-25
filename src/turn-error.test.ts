@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { t } from "./i18n";
+import { turnErrorPage, turnErrorText } from "./lib/turn-error";
+
+describe("a turn's error", () => {
+  it("in a folder that is gone says so in the UI's language, with the folder", () => {
+    const said = "The folder isn't there any more: /Users/demo/old";
+    for (const lang of ["en", "tr"] as const) {
+      const text = turnErrorText(said, (k, v) => t(lang, k, v));
+      expect(text).toContain("/Users/demo/old");
+      expect(text).not.toBe(said);
+    }
+  });
+
+  it("of a GitHub account without Copilot says what to do, above the CLI's own words", () => {
+    const said = "Your Copilot CLI policy setting may be preventing access. This can happen when:\n  • …";
+    for (const lang of ["en", "tr"] as const) {
+      const [first, ...rest] = turnErrorText(said, (k, v) => t(lang, k, v)).split("\n");
+      expect(first).toContain("GitHub");
+      expect(rest.join("\n")).toBe(said);
+    }
+    expect(turnErrorPage(said)).toBe("https://github.com/settings/copilot");
+    expect(turnErrorPage("FAIL")).toBeNull();
+  });
+
+  it("from a CLI stays as it was printed", () => {
+    expect(turnErrorText("Error: exit code 1\nFAIL", () => "?")).toBe("Error: exit code 1\nFAIL");
+  });
+});

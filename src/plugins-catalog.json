@@ -1,0 +1,615 @@
+{
+  "checked": "2026-10-22",
+  "markets": {
+    "anthropic": {
+      "name": "claude-plugins-official",
+      "cli": "claude",
+      "add": "anthropics/claude-plugins-official",
+      "repo": "anthropics/claude-plugins-official",
+      "label": "Anthropic"
+    },
+    "openai": {
+      "name": "openai-curated",
+      "aliases": [
+        "openai-curated-remote",
+        "openai-api-curated"
+      ],
+      "cli": "codex",
+      "repo": "openai/plugins",
+      "label": "OpenAI"
+    }
+  },
+  "plugins": [
+    {
+      "id": "claude-feature-dev",
+      "market": "anthropic",
+      "name": "feature-dev",
+      "title": "Feature development",
+      "category": "workflow",
+      "author": "Anthropic",
+      "parts": [
+        "commands",
+        "agents"
+      ],
+      "featured": true,
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/feature-dev",
+      "en": "A guided way to build a feature: subagents explore the code, design the change and review it.",
+      "tr": "Bir özelliği adım adım geliştirir: alt ajanlar kodu inceler, değişikliği tasarlar ve gözden geçirir."
+    },
+    {
+      "id": "claude-commit-commands",
+      "market": "anthropic",
+      "name": "commit-commands",
+      "title": "Commit commands",
+      "category": "workflow",
+      "author": "Anthropic",
+      "parts": [
+        "commands"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/commit-commands",
+      "en": "Commands that commit, push and open a pull request, one step each.",
+      "tr": "Commit, push ve pull request açmayı birer komuta indirir."
+    },
+    {
+      "id": "claude-code-modernization",
+      "market": "anthropic",
+      "name": "code-modernization",
+      "title": "Code modernization",
+      "category": "workflow",
+      "author": "Anthropic",
+      "parts": [
+        "commands",
+        "agents",
+        "hooks"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-modernization",
+      "en": "Assesses a legacy codebase, maps its business rules and plans an upgrade or a rewrite you approve.",
+      "tr": "Eski bir kod tabanını değerlendirir, iş kurallarını çıkarır ve onayınıza sunulan bir yükseltme ya da yeniden yazım planlar."
+    },
+    {
+      "id": "claude-claude-md-management",
+      "market": "anthropic",
+      "name": "claude-md-management",
+      "title": "CLAUDE.md upkeep",
+      "category": "workflow",
+      "author": "Anthropic",
+      "parts": [
+        "commands",
+        "skills"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/claude-md-management",
+      "en": "Audits your CLAUDE.md files and adds what a session learned, so project memory stays current.",
+      "tr": "CLAUDE.md dosyalarınızı denetler ve bir oturumda öğrenilenleri ekler; proje hafızası güncel kalır."
+    },
+    {
+      "id": "claude-claude-code-setup",
+      "market": "anthropic",
+      "name": "claude-code-setup",
+      "title": "Setup advisor",
+      "category": "workflow",
+      "author": "Anthropic",
+      "parts": [
+        "skills"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/claude-code-setup",
+      "en": "Looks at a codebase and suggests the hooks, skills, MCP servers and subagents that would fit it.",
+      "tr": "Kod tabanına bakar ve ona uyan hook, skill, MCP sunucusu ve alt ajanları önerir."
+    },
+    {
+      "id": "claude-hookify",
+      "market": "anthropic",
+      "name": "hookify",
+      "title": "Hookify",
+      "category": "workflow",
+      "author": "Anthropic",
+      "parts": [
+        "commands",
+        "agents",
+        "skills",
+        "hooks"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/hookify",
+      "en": "Turns a sentence such as \"never edit .env\" into a hook that stops the agent from doing it.",
+      "tr": "\"Asla .env dosyasına dokunma\" gibi bir cümleyi, ajanı bundan alıkoyan bir hook'a çevirir."
+    },
+    {
+      "id": "claude-skill-creator",
+      "market": "anthropic",
+      "name": "skill-creator",
+      "title": "Skill creator",
+      "category": "workflow",
+      "author": "Anthropic",
+      "parts": [
+        "skills"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/skill-creator",
+      "en": "Writes new skills, improves the ones you have and measures them with evals.",
+      "tr": "Yeni skill'ler yazar, mevcut olanları iyileştirir ve değerlendirmelerle ölçer."
+    },
+    {
+      "id": "claude-code-review",
+      "market": "anthropic",
+      "name": "code-review",
+      "title": "Code review",
+      "category": "review",
+      "author": "Anthropic",
+      "parts": [
+        "commands"
+      ],
+      "featured": true,
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-review",
+      "en": "Reviews a pull request with several specialised agents and drops the findings it isn't confident about.",
+      "tr": "Bir pull request'i birkaç uzman ajanla inceler ve emin olmadığı bulguları eler."
+    },
+    {
+      "id": "claude-pr-review-toolkit",
+      "market": "anthropic",
+      "name": "pr-review-toolkit",
+      "title": "PR review toolkit",
+      "category": "review",
+      "author": "Anthropic",
+      "parts": [
+        "commands",
+        "agents"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/pr-review-toolkit",
+      "en": "Review agents for comments, tests, error handling, type design and overall code quality.",
+      "tr": "Yorumlar, testler, hata yönetimi, tip tasarımı ve genel kod kalitesi için inceleme ajanları."
+    },
+    {
+      "id": "claude-code-simplifier",
+      "market": "anthropic",
+      "name": "code-simplifier",
+      "title": "Code simplifier",
+      "category": "review",
+      "author": "Anthropic",
+      "parts": [
+        "agents"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/code-simplifier",
+      "en": "A subagent that makes recently changed code clearer and more consistent without changing what it does.",
+      "tr": "Son değişen kodu, davranışını değiştirmeden daha açık ve tutarlı hâle getiren bir alt ajan."
+    },
+    {
+      "id": "claude-playwright",
+      "market": "anthropic",
+      "name": "playwright",
+      "title": "Playwright",
+      "category": "review",
+      "author": "Microsoft",
+      "parts": [
+        "mcp"
+      ],
+      "requires": "Node.js",
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/external_plugins/playwright",
+      "en": "Microsoft's browser automation server: the agent opens pages, clicks, fills in forms and takes screenshots.",
+      "tr": "Microsoft'un tarayıcı otomasyon sunucusu: ajan sayfa açar, tıklar, form doldurur ve ekran görüntüsü alır."
+    },
+    {
+      "id": "claude-typescript-lsp",
+      "market": "anthropic",
+      "name": "typescript-lsp",
+      "title": "TypeScript language server",
+      "category": "code",
+      "author": "Anthropic",
+      "parts": [
+        "lsp"
+      ],
+      "requires": "typescript-language-server",
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/typescript-lsp",
+      "en": "Code intelligence for TypeScript and JavaScript: definitions, references and type errors while the agent edits.",
+      "tr": "TypeScript ve JavaScript için kod zekâsı: ajan düzenlerken tanımlar, başvurular ve tip hataları."
+    },
+    {
+      "id": "claude-pyright-lsp",
+      "market": "anthropic",
+      "name": "pyright-lsp",
+      "title": "Python language server",
+      "category": "code",
+      "author": "Anthropic",
+      "parts": [
+        "lsp"
+      ],
+      "requires": "pyright",
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/pyright-lsp",
+      "en": "Pyright type checking and code navigation for Python.",
+      "tr": "Python için Pyright tip denetimi ve kod içinde gezinme."
+    },
+    {
+      "id": "claude-rust-analyzer-lsp",
+      "market": "anthropic",
+      "name": "rust-analyzer-lsp",
+      "title": "Rust language server",
+      "category": "code",
+      "author": "Anthropic",
+      "parts": [
+        "lsp"
+      ],
+      "requires": "rust-analyzer",
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/rust-analyzer-lsp",
+      "en": "rust-analyzer's code intelligence for Rust projects.",
+      "tr": "Rust projeleri için rust-analyzer kod zekâsı."
+    },
+    {
+      "id": "claude-gopls-lsp",
+      "market": "anthropic",
+      "name": "gopls-lsp",
+      "title": "Go language server",
+      "category": "code",
+      "author": "Anthropic",
+      "parts": [
+        "lsp"
+      ],
+      "requires": "gopls",
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/gopls-lsp",
+      "en": "gopls code intelligence and refactoring for Go.",
+      "tr": "Go için gopls kod zekâsı ve yeniden düzenleme."
+    },
+    {
+      "id": "claude-serena",
+      "market": "anthropic",
+      "name": "serena",
+      "title": "Serena",
+      "category": "code",
+      "author": "Oraios AI",
+      "parts": [
+        "mcp"
+      ],
+      "requires": "uv",
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/external_plugins/serena",
+      "en": "Semantic code navigation and refactoring through language servers, as an MCP server.",
+      "tr": "Dil sunucuları üzerinden anlamsal kod gezintisi ve yeniden düzenleme sunan bir MCP sunucusu."
+    },
+    {
+      "id": "claude-plugin-dev",
+      "market": "anthropic",
+      "name": "plugin-dev",
+      "title": "Plugin development",
+      "category": "code",
+      "author": "Anthropic",
+      "parts": [
+        "commands",
+        "agents",
+        "skills"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/plugin-dev",
+      "en": "Skills and agents for writing Claude Code plugins: hooks, MCP, commands and validation.",
+      "tr": "Claude Code eklentisi yazmak için skill'ler ve ajanlar: hook'lar, MCP, komutlar ve doğrulama."
+    },
+    {
+      "id": "claude-mcp-server-dev",
+      "market": "anthropic",
+      "name": "mcp-server-dev",
+      "title": "MCP server development",
+      "category": "code",
+      "author": "Anthropic",
+      "parts": [
+        "skills"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/mcp-server-dev",
+      "en": "Guides the design and deployment of MCP servers: remote and local servers, tools, sign-in and MCP apps.",
+      "tr": "MCP sunucularının tasarımına ve yayımına rehberlik eder: uzak ve yerel sunucular, araçlar, oturum açma, MCP uygulamaları."
+    },
+    {
+      "id": "claude-agent-sdk-dev",
+      "market": "anthropic",
+      "name": "agent-sdk-dev",
+      "title": "Agent SDK kit",
+      "category": "code",
+      "author": "Anthropic",
+      "parts": [
+        "commands",
+        "agents"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/agent-sdk-dev",
+      "en": "Starts a Claude Agent SDK app and checks it with a verifier agent for TypeScript or Python.",
+      "tr": "Bir Claude Agent SDK uygulaması başlatır ve onu TypeScript ya da Python doğrulayıcı ajanla denetler."
+    },
+    {
+      "id": "claude-context7",
+      "market": "anthropic",
+      "name": "context7",
+      "title": "Context7",
+      "category": "connect",
+      "author": "Upstash",
+      "parts": [
+        "mcp"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/external_plugins/context7",
+      "en": "Brings up-to-date, version-specific library docs and examples into the agent's context.",
+      "tr": "Kütüphanelerin güncel, sürüme özgü belgelerini ve örneklerini ajanın bağlamına getirir."
+    },
+    {
+      "id": "claude-frontend-design",
+      "market": "anthropic",
+      "name": "frontend-design",
+      "title": "Frontend design",
+      "category": "design",
+      "author": "Anthropic",
+      "parts": [
+        "skills"
+      ],
+      "featured": true,
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/frontend-design",
+      "en": "Distinctive, production-grade interfaces that avoid the generic AI look.",
+      "tr": "Sıradan yapay zekâ görüntüsünden kaçınan, özgün ve üretime hazır arayüzler."
+    },
+    {
+      "id": "claude-playground",
+      "market": "anthropic",
+      "name": "playground",
+      "title": "Playground",
+      "category": "design",
+      "author": "Anthropic",
+      "parts": [
+        "skills"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/playground",
+      "en": "Builds single-file HTML playgrounds with live controls: design explorers, data views, concept maps.",
+      "tr": "Canlı denetimli tek dosyalık HTML oyun alanları kurar: tasarım denemeleri, veri görünümleri, kavram haritaları."
+    },
+    {
+      "id": "claude-security-guidance",
+      "market": "anthropic",
+      "name": "security-guidance",
+      "title": "Security guidance",
+      "category": "security",
+      "author": "Anthropic",
+      "parts": [
+        "hooks"
+      ],
+      "requires": "Python 3",
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/security-guidance",
+      "en": "Warns about risky patterns as files are edited and reviews the diff for more than 25 kinds of vulnerability.",
+      "tr": "Dosyalar düzenlenirken riskli kalıplar için uyarır ve farkı 25'ten fazla açık türü için inceler."
+    },
+    {
+      "id": "claude-claude-security",
+      "market": "anthropic",
+      "name": "claude-security",
+      "title": "Security scan",
+      "category": "security",
+      "author": "Anthropic",
+      "parts": [
+        "agents",
+        "skills",
+        "hooks"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/claude-security",
+      "en": "A deep vulnerability scan of your own code; every finding is challenged before it is reported.",
+      "tr": "Kendi kodunuzda derin bir açık taraması; her bulgu raporlanmadan önce sınanır."
+    },
+    {
+      "id": "claude-explanatory-output-style",
+      "market": "anthropic",
+      "name": "explanatory-output-style",
+      "title": "Explanatory style",
+      "category": "learn",
+      "author": "Anthropic",
+      "parts": [
+        "hooks"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/explanatory-output-style",
+      "en": "The agent explains the implementation choices and codebase patterns behind what it writes.",
+      "tr": "Ajan, yazdıklarının ardındaki uygulama tercihlerini ve kod tabanı kalıplarını açıklar."
+    },
+    {
+      "id": "claude-learning-output-style",
+      "market": "anthropic",
+      "name": "learning-output-style",
+      "title": "Learning style",
+      "category": "learn",
+      "author": "Anthropic",
+      "parts": [
+        "hooks"
+      ],
+      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/learning-output-style",
+      "en": "At key decision points the agent asks you to write the meaningful part yourself.",
+      "tr": "Önemli karar anlarında ajan, anlamlı kısmı sizin yazmanızı ister."
+    },
+    {
+      "id": "codex-superpowers",
+      "market": "openai",
+      "name": "superpowers",
+      "title": "Superpowers",
+      "category": "workflow",
+      "author": "Jesse Vincent",
+      "parts": [
+        "skills"
+      ],
+      "featured": true,
+      "url": "https://github.com/openai/plugins/tree/main/plugins/superpowers",
+      "en": "A development method as skills: brainstorming, plans, test-driven development, debugging and code review.",
+      "tr": "Beceri olarak bir geliştirme yöntemi: beyin fırtınası, plan, teste dayalı geliştirme, hata ayıklama ve kod incelemesi."
+    },
+    {
+      "id": "codex-plugin-eval",
+      "market": "openai",
+      "name": "plugin-eval",
+      "title": "Plugin eval",
+      "category": "workflow",
+      "author": "OpenAI",
+      "parts": [
+        "skills"
+      ],
+      "url": "https://github.com/openai/plugins/tree/main/plugins/plugin-eval",
+      "en": "Scores a skill or plugin, explains the score and its token budget, and says what to fix first.",
+      "tr": "Bir skill ya da eklentiyi puanlar; puanı ve token bütçesini açıklar, önce neyin düzeltileceğini söyler."
+    },
+    {
+      "id": "codex-test-android-apps",
+      "market": "openai",
+      "name": "test-android-apps",
+      "title": "Test Android apps",
+      "category": "review",
+      "author": "OpenAI",
+      "parts": [
+        "skills"
+      ],
+      "requires": "Android SDK (adb)",
+      "url": "https://github.com/openai/plugins/tree/main/plugins/test-android-apps",
+      "en": "Drives an Android emulator to reproduce bugs, take screenshots, read the logs and profile the app.",
+      "tr": "Hataları yeniden üretmek, ekran görüntüsü almak, günlükleri okumak ve profil çıkarmak için Android öykünücüsünü kullanır."
+    },
+    {
+      "id": "codex-coderabbit",
+      "market": "openai",
+      "name": "coderabbit",
+      "title": "CodeRabbit",
+      "category": "review",
+      "author": "CodeRabbit",
+      "parts": [
+        "skills"
+      ],
+      "requires": "CodeRabbit CLI",
+      "url": "https://github.com/openai/plugins/tree/main/plugins/coderabbit",
+      "en": "Runs CodeRabbit's review on your changes and turns its findings into fixes.",
+      "tr": "Değişiklikleriniz üzerinde CodeRabbit incelemesini çalıştırır ve bulgularını düzeltmelere dönüştürür."
+    },
+    {
+      "id": "codex-circleci",
+      "market": "openai",
+      "name": "circleci",
+      "title": "CircleCI",
+      "category": "review",
+      "author": "CircleCI",
+      "parts": [
+        "skills"
+      ],
+      "url": "https://github.com/openai/plugins/tree/main/plugins/circleci",
+      "en": "Build, test and deploy pipelines on CircleCI, with CI practices the agent follows.",
+      "tr": "CircleCI üzerinde derleme, test ve dağıtım hatları; ajanın izlediği CI uygulamalarıyla."
+    },
+    {
+      "id": "codex-build-macos-apps",
+      "market": "openai",
+      "name": "build-macos-apps",
+      "title": "Build macOS apps",
+      "category": "code",
+      "author": "OpenAI",
+      "parts": [
+        "commands",
+        "skills"
+      ],
+      "requires": "Xcode",
+      "url": "https://github.com/openai/plugins/tree/main/plugins/build-macos-apps",
+      "en": "Builds, runs and debugs native macOS apps with Xcode, SwiftUI and AppKit.",
+      "tr": "Xcode, SwiftUI ve AppKit ile yerel macOS uygulamaları derler, çalıştırır ve hatalarını ayıklar."
+    },
+    {
+      "id": "codex-expo",
+      "market": "openai",
+      "name": "expo",
+      "title": "Expo",
+      "category": "code",
+      "author": "Expo",
+      "parts": [
+        "commands",
+        "skills"
+      ],
+      "featured": true,
+      "url": "https://github.com/openai/plugins/tree/main/plugins/expo",
+      "en": "Expo's own skills for building, upgrading and debugging Expo and React Native apps.",
+      "tr": "Expo ve React Native uygulamalarını geliştirmek, yükseltmek ve hata ayıklamak için Expo'nun kendi becerileri."
+    },
+    {
+      "id": "codex-temporal",
+      "market": "openai",
+      "name": "temporal",
+      "title": "Temporal",
+      "category": "code",
+      "author": "Temporal",
+      "parts": [
+        "skills"
+      ],
+      "url": "https://github.com/openai/plugins/tree/main/plugins/temporal",
+      "en": "Workflows, activities and workers across Temporal's SDKs, plus its CLI, server and cloud.",
+      "tr": "Temporal SDK'larında iş akışı, aktivite ve çalışanlar; ayrıca CLI, sunucu ve bulut kullanımı."
+    },
+    {
+      "id": "codex-nvidia",
+      "market": "openai",
+      "name": "nvidia",
+      "title": "NVIDIA",
+      "category": "code",
+      "author": "NVIDIA",
+      "parts": [
+        "skills"
+      ],
+      "url": "https://github.com/openai/plugins/tree/main/plugins/nvidia",
+      "en": "A guide to NVIDIA's stack: CUDA, inference, agents, robotics and simulation, with setup checks.",
+      "tr": "NVIDIA yığınına rehber: CUDA, çıkarım, ajanlar, robotik ve simülasyon; kurulum denetimleriyle."
+    },
+    {
+      "id": "codex-twilio-developer-kit",
+      "market": "openai",
+      "name": "twilio-developer-kit",
+      "title": "Twilio developer kit",
+      "category": "connect",
+      "author": "Twilio",
+      "parts": [
+        "skills"
+      ],
+      "url": "https://github.com/openai/plugins/tree/main/plugins/twilio-developer-kit",
+      "en": "Which Twilio APIs to use, in what order and what to avoid, across Messaging, Voice, Verify and more.",
+      "tr": "Mesajlaşma, Ses, Verify ve diğerlerinde hangi Twilio API'lerinin hangi sırayla kullanılacağı ve nelerden kaçınılacağı."
+    },
+    {
+      "id": "codex-build-web-apps",
+      "market": "openai",
+      "name": "build-web-apps",
+      "title": "Build web apps",
+      "category": "design",
+      "author": "OpenAI",
+      "parts": [
+        "skills"
+      ],
+      "featured": true,
+      "url": "https://github.com/openai/plugins/tree/main/plugins/build-web-apps",
+      "en": "Web app building blocks: interface assets, shadcn/ui components, browser testing, payments and databases.",
+      "tr": "Web uygulaması yapı taşları: arayüz görselleri, shadcn/ui bileşenleri, tarayıcı testi, ödeme ve veritabanı."
+    },
+    {
+      "id": "codex-build-web-data-visualization",
+      "market": "openai",
+      "name": "build-web-data-visualization",
+      "title": "Data visualization",
+      "category": "design",
+      "author": "OpenAI",
+      "parts": [
+        "skills"
+      ],
+      "url": "https://github.com/openai/plugins/tree/main/plugins/build-web-data-visualization",
+      "en": "Designs, builds, tests and exports web charts, maps and dashboards, from D3 to WebGL.",
+      "tr": "Web grafiklerini, haritaları ve panoları tasarlar, yazar, test eder ve dışa aktarır; D3'ten WebGL'e."
+    },
+    {
+      "id": "codex-game-studio",
+      "market": "openai",
+      "name": "game-studio",
+      "title": "Game studio",
+      "category": "design",
+      "author": "OpenAI",
+      "parts": [
+        "skills"
+      ],
+      "url": "https://github.com/openai/plugins/tree/main/plugins/game-studio",
+      "en": "Plans, prototypes and builds 2D and 3D browser games, with asset pipelines and playtesting.",
+      "tr": "2D ve 3D tarayıcı oyunlarını planlar, prototipler ve geliştirir; varlık hatları ve oyun testiyle."
+    },
+    {
+      "id": "codex-remotion",
+      "market": "openai",
+      "name": "remotion",
+      "title": "Remotion",
+      "category": "design",
+      "author": "Remotion",
+      "parts": [
+        "skills"
+      ],
+      "url": "https://github.com/openai/plugins/tree/main/plugins/remotion",
+      "en": "Programmatic videos with React: animations, audio, captions, transitions and charts.",
+      "tr": "React ile programatik videolar: animasyon, ses, altyazı, geçişler ve grafikler."
+    }
+  ]
+}

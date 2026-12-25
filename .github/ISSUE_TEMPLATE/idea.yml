@@ -1,0 +1,11 @@
+name: Idea
+description: Something you would like Renviel to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to get done
+      description: The task and where it gets hard today. A solution is welcome but not needed.
+    validations:
+      required: true
