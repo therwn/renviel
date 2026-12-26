@@ -162,11 +162,22 @@ export function ChangesPanel({
               </span>
             )}
             {view.files.length > 0 && (
+              // Only what fits whole is shown: the rest wraps to a line that is
+              // cut off. The numbers come first in the source, so the file count
+              // goes first; the empty `before` lets the numbers wrap too, and
+              // each part brings its own space, so nothing is taken when none fits.
               // (a press on it is a press on the header, which moves the window)
-              <span className="pointer-events-none hidden min-w-0 items-center gap-1.5 text-caption text-muted-foreground @[10rem]/head:flex" data-changes-summary>
-                <span className="hidden min-w-0 truncate @[13.5rem]/head:inline">{view.total === 1 ? t("ws.changes.summaryOne") : t("ws.changes.summary", { n: view.total })}</span>
-                {whole && added > 0 && <Plus n={added} />}
-                {whole && removed > 0 && <Minus n={removed} />}
+              <span
+                className="pointer-events-none -ml-2 flex h-5 min-w-0 flex-1 flex-row-reverse flex-wrap content-start justify-end overflow-hidden text-caption text-muted-foreground before:h-5 before:w-0 before:content-['']"
+                data-changes-summary
+              >
+                {whole && added + removed > 0 && (
+                  <span className="flex h-5 shrink-0 items-center gap-1.5 pl-2">
+                    {added > 0 && <Plus n={added} />}
+                    {removed > 0 && <Minus n={removed} />}
+                  </span>
+                )}
+                <span className="flex h-5 shrink-0 items-center whitespace-nowrap pl-2">{view.total === 1 ? t("ws.changes.summaryOne") : t("ws.changes.summary", { n: view.total })}</span>
               </span>
             )}
           </>

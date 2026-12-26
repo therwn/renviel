@@ -156,7 +156,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   fell into a running read). The foot is at most 65% of the panel and scrolls;
   in a panel under 20rem high (the bottom dock) 85%, without the check's row
   while a box is open. The summary in the header takes no pointer events, so a
-  press on it moves the window or the floating panel. A header under 12rem
+  press on it moves the window or the floating panel. It shows only what fits
+  whole (the rest wraps out of sight): first the file count goes, then +n −n;
+  the scope's name and "5 findings" stay. A header under 12rem
   (`@container/bar`) leaves out the tab's icon and All diffs, which is then in
   the ⋯ menu.
   Mock: `?ahead`, `?clean`, `?pr=`; commit and push move the demo's state.

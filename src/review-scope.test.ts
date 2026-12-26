@@ -84,4 +84,12 @@ describe("review scopes", () => {
     }
     expect(scopeSrc).toContain('findings={choice.scope === "session"}');
   });
+
+  it("the header shows its numbers whole or not at all, whatever stands beside them", () => {
+    // no width of its own to appear at: beside "5 findings" they ran under the All diffs button
+    const box = panelsSrc.slice(panelsSrc.lastIndexOf("<span", panelsSrc.indexOf("data-changes-summary")), panelsSrc.indexOf("tools={"));
+    expect(box).toMatch(/flex h-5 min-w-0 flex-1 [^"]*flex-wrap content-start [^"]*overflow-hidden[^"]*before:h-5 before:w-0/);
+    expect(box).not.toMatch(/@\[|truncate/);
+    expect(box.indexOf("<Plus")).toBeLessThan(box.indexOf("ws.changes.summary"));
+  });
 });
