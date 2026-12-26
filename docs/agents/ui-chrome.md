@@ -243,7 +243,8 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   fonts (SF Mono, Cascadia Mono, Consolas). A visual's iframe gets the
   family names (`--rv-font`) but not the file, so on Windows its text is
   Segoe UI. The site: Geist for headings (`h1`–`h4`, `.hero-title`,
-  `.ct-h1`), Inter for the rest, both written by `scripts/build-fonts.sh`.
+  `.ct-h1`), Inter for the rest, both written by `scripts/build-fonts.sh`
+  (which hands them to the site's own `scripts/site-fonts.py`).
   `src/fonts.test.ts` and the site's tests hold all of it.
 - **Icons need OPAQUE colors**: an SVG icon's strokes are painted one by
   one, so a translucent `color` doubles up where lines cross (bright dots on
