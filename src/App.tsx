@@ -4656,20 +4656,17 @@ export default function App() {
           paletteKey={bindingLabel(settings.keybindings, "palette")}
           profiles={profiles}
           defaultWorkdir={settings.default_workdir}
-          usageStats={settings.usage_stats !== false}
           onProfilesRefresh={setProfiles}
           sessions={sessions}
           onSignIn={(provider) => setSignIn({ provider })}
           inList={listedDirs(settings.projects)}
-          onDone={({ workdir, projects, startWith, startIn, usageStats }) => {
+          onDone={({ workdir, projects, startWith, startIn }) => {
             setTourOpen(false);
             const cur = settingsRef.current;
-            const counts = usageStats ?? cur?.usage_stats !== false;
-            if (cur && (!cur.onboarded || workdir || projects.length || counts !== (cur.usage_stats !== false))) {
+            if (cur && (!cur.onboarded || workdir || projects.length)) {
               saveSettings({
                 ...cur,
                 onboarded: true,
-                usage_stats: counts,
                 ...(workdir ? { default_workdir: workdir } : {}),
                 ...(projects.length ? { projects: withListed(cur.projects, projects) } : {}),
               })

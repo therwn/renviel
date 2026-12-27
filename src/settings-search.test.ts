@@ -32,9 +32,9 @@ describe("settings search", () => {
     expect(finds("background")).toContain("appearance");
   });
 
-  it("finds the usage counts switch under Data", () => {
-    for (const q of ["privacy", "telemetry", "usage counts"]) expect(finds(q)).toContain("data");
-    for (const q of ["gizlilik", "telemetri", "kullanım sayıları"]) expect(finds(q, "tr")).toContain("data");
+  it("finds the privacy policy, which says what is counted, under About", () => {
+    for (const q of ["privacy", "telemetry", "usage counts"]) expect(finds(q)).toContain("about");
+    for (const q of ["gizlilik", "telemetri", "kullanım sayıları"]) expect(finds(q, "tr")).toContain("about");
   });
 
   it("shows every page for an empty search and none for nonsense", () => {

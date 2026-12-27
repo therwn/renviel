@@ -54,4 +54,4 @@
 
 <br>
 
-<p align="center"><sub>Renviel is independent and not affiliated with any AI provider.<br>The app sends anonymous usage counts. You can turn them off in Settings. <a href="https://renviel.com/privacy">Privacy</a></sub></p>
+<p align="center"><sub>Renviel is independent and not affiliated with any AI provider.<br>The app sends anonymous usage counts. <a href="https://renviel.com/privacy">Privacy</a></sub></p>

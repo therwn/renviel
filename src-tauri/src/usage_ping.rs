@@ -1,6 +1,7 @@
-// Anonymous usage counts (Settings → Data → "Share anonymous usage counts",
-// on by default, described in the privacy policy and the docs). Nothing is sent
-// before the first-run tour, which says so with the same switch, is finished
+// Anonymous usage counts, described in the privacy policy and the docs. There is
+// no setting for them; `settings.usage_stats` = false is a copy whose person
+// turned them off while versions up to 0.0.73 had one, and stays silent. Nothing
+// is sent before the first-run tour, which says so, is finished
 // or skipped (`settings.onboarded`). While the app runs it POSTs one tiny request every 15 minutes to the worker's /v1/ping:
 //   { v: app version, os: "macos"|"windows", first, day, month }
 // No install id, no account, nothing about the user's work — the server
@@ -160,8 +161,8 @@ mod tests {
         assert_eq!(left(1_800_000_000, 1_700_000_000), Duration::ZERO); // the clock was set back
     }
 
-    /// Nothing goes out before the person was told in the tour, nor after
-    /// they turned the counts off there.
+    /// Nothing goes out before the person was told in the tour, nor from a copy
+    /// whose counts were turned off when there was a switch.
     #[test]
     fn nothing_is_sent_before_the_tour_is_over() {
         use super::{due, Settings, INTERVAL, TOUR_POLL};

@@ -1561,7 +1561,8 @@ pub struct Settings {
     /// first-run tour finished or skipped
     #[serde(default)]
     pub onboarded: bool,
-    /// anonymous usage counts (usage_ping.rs) — no id, no content
+    /// anonymous usage counts (usage_ping.rs) — no id, no content. Versions up
+    /// to 0.0.73 had a switch for them: off stays off, and nothing sets it now
     #[serde(default = "default_true")]
     pub usage_stats: bool,
     /// saved workflows (src/lib/workflows.ts runs them; the backend only

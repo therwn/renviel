@@ -8,9 +8,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   Welcome card has one button for the same window, below one per signed-out
   account with chats when nobody is signed in: `welcomeSignedOut`) →
   the person's projects → tips for ⌘K, /, @, switch, undo, second opinion).
-  The first step also has Settings → Data's usage-counts words and switch
-  (only when `build_info().built > 0`); `onDone` hands the choice over as
-  `usageStats`.
+  The first step also has one line on the anonymous usage counts with the
+  privacy policy's link (only when `build_info().built > 0`).
   Shown when `!settings.onboarded && sessionsLoaded && sessions.length ===
   0` (the loaded flag stops a flash for existing users before
   `list_sessions` returns); finish/skip writes `onboarded` (+ the chosen

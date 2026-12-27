@@ -984,7 +984,8 @@ export interface Settings {
   keep_awake?: boolean;
   /** archive a branch session once its pull request is merged or closed (default off) */
   auto_archive?: boolean;
-  /** anonymous usage counts (no id, no content) — default on */
+  /** false = turned off in a version up to 0.0.73, which had a switch; it stays off.
+   *  No screen changes it */
   usage_stats?: boolean;
   /** saved workflows (src/lib/workflows.ts) */
   workflows?: Workflow[];

@@ -370,15 +370,15 @@ const CAT_KEYWORDS: Record<Cat, string> = {
     "depolama disk kullanımı alan boyut klasörler dökümler önbellek konuşmalar kayıtlar eklentiler beceriler " +
     "ekler kontrol noktaları devir notları görseller en büyük oturumlar kurulu cli tara",
   data:
-    "data folder privacy anonymous usage counts telemetry logs backup export import restore reset defaults delete sessions delete all worktree worktrees branch folders " +
+    "data folder logs backup export import restore reset defaults delete sessions delete all worktree worktrees branch folders " +
     "archive pull request sessions without a project folders left behind trash recycle bin clean up " +
-    "veri klasör gizlilik anonim kullanım sayıları telemetri günlükler yedek yedekleme dışa aktar içe aktar geri yükle sıfırla varsayılanlar sil oturumlar tümünü sil " +
+    "veri klasör günlükler yedek yedekleme dışa aktar içe aktar geri yükle sıfırla varsayılanlar sil oturumlar tümünü sil " +
     "dal klasörleri arşivle proje olmadan geride kalan klasörler çöp sepeti geri dönüşüm kutusu temizle",
   about:
     "about version update updates channel beta stable auto check tour getting started help links website releases " +
-    "privacy terms report a problem bug " +
+    "privacy telemetry anonymous usage counts terms report a problem bug " +
     "hakkında sürüm güncelleme güncellemeler kanal kararlı otomatik denetle tur başlangıç turu yardım bağlantılar " +
-    "web sitesi sürümler gizlilik kullanım şartları sorun bildir hata",
+    "web sitesi sürümler gizlilik telemetri anonim kullanım sayıları kullanım şartları sorun bildir hata",
 };
 
 /** a settings search (`q` folded) finds the page by its label, its group's
@@ -2642,17 +2642,6 @@ export default function SettingsModal({
                     <WorktreesSettings lang={s.language} />
                   </Card>
 
-                  <GroupTitle>{T("settings.data.privacy")}</GroupTitle>
-                  <Card>
-                    <Row label={T("settings.data.usageStats")} desc={T("settings.data.usageStatsDesc")}>
-                      <Switch
-                        label={T("settings.data.usageStats")}
-                        checked={s.usage_stats !== false}
-                        onChange={(v) => set("usage_stats", v)}
-                      />
-                    </Row>
-                  </Card>
-
                   <GroupTitle>{T("settings.data.scratch.title")}</GroupTitle>
                   <Card>
                     <ScratchSettings lang={s.language} />
@@ -2785,7 +2774,7 @@ export default function SettingsModal({
                           try {
                             const d = await api.defaultSettings();
                             // what the person built stays: folders' settings and checks, scheduled tasks, workflows;
-                            // so do the usage counts choice (off stays off) and the finished first-run tour
+                            // so do counts turned off in an earlier version (they stay off) and the finished first-run tour
                             const next = {
                               ...d,
                               projects: s.projects,

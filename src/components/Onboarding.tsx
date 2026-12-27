@@ -6,12 +6,14 @@
 // folder, as before), and the handful
 // of gestures that make the app click (⌘K, /, @, switch any time, undo,
 // second opinion, the menu-bar usage popover). Finishing or skipping sets settings.onboarded.
-// Its first step also says what the anonymous usage counts are, with their switch.
+// Its first step also says that the app sends anonymous usage counts, with a way to the
+// privacy policy: there is no setting for them (usage_ping.rs).
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeftRight,
   AtSign,
   Bug,
+  ChartNoAxesColumn,
   Command,
   FolderOpen,
   Gauge,
@@ -33,7 +35,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Z_TOUR } from "@/lib/layers";
 import { currentLang, useT } from "../i18n";
 import type { I18nKey } from "../i18n";
-import { Switch } from "./SettingsParts";
+import { legalUrl } from "../lib/links";
 import { ServiceTile, tileState } from "./ServiceTile";
 import DotMatrixLoader from "./DotMatrixLoader";
 import { EdgeLight } from "./EdgeLight";
@@ -54,10 +56,7 @@ interface Props {
    *  put in the session list (`at`: last worked in, ms), and, when asked,
    *  the account and the folder to open a first session with. One callback so
    *  settings are written once. */
-  onDone: (r: { workdir: string | null; projects: ProjectPick[]; startWith: string | null; startIn: string | null; usageStats?: boolean }) => void;
-  /** Settings → Data's "Share anonymous usage counts" as it is now; `onDone`
-   *  brings the choice made here (usage_ping.rs sends nothing before that) */
-  usageStats?: boolean;
+  onDone: (r: { workdir: string | null; projects: ProjectPick[]; startWith: string | null; startIn: string | null }) => void;
   /** the palette's key as the person set it (Settings → Shortcuts); "" =
    *  turned off, so the tip names no key */
   paletteKey?: string;
@@ -72,7 +71,6 @@ export default function Onboarding(props: Props) {
   const t = useT();
   const [step, setStep] = useState<Step>("welcome");
   const [workdir, setWorkdir] = useState(props.defaultWorkdir ?? "");
-  const [stats, setStats] = useState(props.usageStats);
   // a copy built from source is never counted (main.rs official_build)
   const [counted, setCounted] = useState(false);
   useEffect(() => {
@@ -124,7 +122,6 @@ export default function Onboarding(props: Props) {
       projects: changed && !isIn(dir) ? [...added, { dir, at: Date.now() }] : added,
       startWith: start && firstDir && loggedIn[0] ? loggedIn[0].id : null,
       startIn: firstDir || null,
-      usageStats: stats,
     });
   };
 
@@ -188,7 +185,7 @@ export default function Onboarding(props: Props) {
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-          {step === "welcome" && <WelcomeStep stats={counted ? stats : undefined} onStats={setStats} />}
+          {step === "welcome" && <WelcomeStep counted={counted} />}
           {step === "accounts" && <AccountsStep {...props} />}
           {step === "folder" &&
             (offering ? (
@@ -281,7 +278,7 @@ function Heading({ title, lead }: { title: string; lead: string }) {
   );
 }
 
-function WelcomeStep({ stats, onStats }: { stats?: boolean; onStats: (on: boolean) => void }) {
+function WelcomeStep({ counted }: { counted: boolean }) {
   const t = useT();
   const points: [typeof Layers, I18nKey, I18nKey][] = [
     [Layers, "onboard.w.one.t", "onboard.w.one.b"],
@@ -308,19 +305,25 @@ function WelcomeStep({ stats, onStats }: { stats?: boolean; onStats: (on: boolea
           </div>
         ))}
       </div>
-      <p className="mt-4 flex items-center gap-1.5 text-label text-muted-foreground">
-        <Bug className="size-3.5 shrink-0 text-ring" aria-hidden />
+      <p className="mt-4 flex gap-1.5 text-label text-muted-foreground">
+        <Bug className="mt-0.5 size-3.5 shrink-0 text-ring" aria-hidden />
         {t("onboard.w.beta")}
       </p>
-      {/* the same words and switch as Settings → Data, said before anything is sent */}
-      {stats !== undefined && (
-        <div className="mt-4 flex items-center justify-between gap-4 border-t border-border/70 pt-3">
-          <div className="min-w-0">
-            <div className="text-label font-medium">{t("settings.data.usageStats")}</div>
-            <div className="mt-0.5 text-label leading-snug text-muted-foreground">{t("settings.data.usageStatsDesc")}</div>
-          </div>
-          <Switch label={t("settings.data.usageStats")} checked={stats} onChange={onStats} />
-        </div>
+      {/* said before anything is sent (usage_ping.rs `due`) */}
+      {counted && (
+        <p className="mt-1.5 flex gap-1.5 text-label text-muted-foreground">
+          <ChartNoAxesColumn className="mt-0.5 size-3.5 shrink-0 text-ring" aria-hidden />
+          <span>
+            {t("onboard.w.counts")}{" "}
+            <button
+              type="button"
+              onClick={() => void api.openUrl(legalUrl("privacy")).catch(() => {})}
+              className="underline underline-offset-2 hover:text-foreground"
+            >
+              {t("login.privacyLink")}
+            </button>
+          </span>
+        </p>
       )}
     </div>
   );

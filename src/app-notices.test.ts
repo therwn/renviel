@@ -67,10 +67,8 @@ describe("the sessions folder", () => {
 });
 
 describe("the main window", () => {
-  it("shows the notices, and the tour's switch for the counts", () => {
+  it("shows the notices", () => {
     expect(app).toContain("useAppNotices(!!settings)");
-    expect(app).toContain("usageStats={settings.usage_stats !== false}");
-    expect(app).toContain("usage_stats: counts,");
   });
 });
 
@@ -106,11 +104,11 @@ it("the window is asked by the event the backend sends", () => {
   expect(mainRs).toContain("store::app_notices,");
 });
 
-it("the tour's first step has the usage counts' own words and switch, only where they are counted", () => {
+it("the tour's first step says there are usage counts, only where they are counted, and nothing sets them", () => {
   expect(tour).toContain("setCounted(b.built > 0)");
-  expect(tour).toContain('<Switch label={t("settings.data.usageStats")} checked={stats} onChange={onStats} />');
-  expect(tour).toContain('{t("settings.data.usageStatsDesc")}');
-  expect(tour).toContain("usageStats: stats,");
+  expect(tour).toContain('{t("onboard.w.counts")}');
+  expect(tour).toContain('legalUrl("privacy")');
+  for (const src of [tour, app, settings]) expect(src.replace("usage_stats: s.usage_stats,", "")).not.toMatch(/usageStats|usage_stats/);
 });
 
 it("a copy built from source says how to update instead of offering a check", () => {

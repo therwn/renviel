@@ -142,7 +142,7 @@ describe("reviewImport", () => {
     const no = reviewImport(f, false);
     for (const k of IMPORT_ASK) expect(k in no, k).toBe(false);
     expect(no.theme).toBe("dark");
-    // the usage counts choice is this copy's own: an import never changes it
+    // counts turned off in an earlier version are this copy's own: an import never changes that
     expect("usage_stats" in reviewImport(f, true)).toBe(false);
   });
 

@@ -12552,7 +12552,7 @@ fn main() {
             // unused clean branch folders go when Settings → Data says so
             worktrees::start_cleanup(app.handle().clone());
 
-            // anonymous usage counts (Settings → Data turns them off)
+            // anonymous usage counts (no setting; the privacy policy says what they hold)
             usage_ping::start(
                 app.state::<AppState>().store.clone(),
                 app.package_info().version.to_string(),

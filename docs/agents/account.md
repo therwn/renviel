@@ -97,12 +97,12 @@ An account is OPTIONAL and unlocks nothing in the app; there is no guest mode
 (`official_build`); a debug build or one made from source sends nothing (only
 with `RENVIEL_USAGE_PING=1`). Nothing goes out before the first-run tour is
 finished or skipped (`usage_ping::due`, `settings.onboarded`): the tour's first
-step has the setting's words and switch, in a build that is counted. **The person can turn it off** in Settings →
-Data ("Share anonymous usage counts", `usage_stats`, on by default) and it is
-described there, on the docs' Your data page and in the privacy policy
-(2026-12-23): what is sent and what those three texts say must stay the same.
-Settings → Reset keeps the choice, and an import never changes it
-(`IMPORT_NEVER`). No id, IP address or user agent is
+step has one line about them with the privacy policy's link, in a build that is
+counted. **There is no setting for them** (removed 2026-12-27): they are described in the
+privacy policy and on the docs' Your data page, and what is sent and what those texts
+say must stay the same. `usage_stats: false` is a choice from versions up to 0.0.73, which had
+a switch: it is kept (Settings → Reset too, and an import never changes it, `IMPORT_NEVER`), and
+that copy sends nothing. No id, IP address or user agent is
 stored; the server only adds to counters. `INTERVAL` never gets shorter: every
 ping costs the server a request and a write.
 The time of the last ping stays in `usage-ping.json` (`at`, never sent): a
