@@ -105,6 +105,9 @@ Settings → Reset keeps the choice, and an import never changes it
 (`IMPORT_NEVER`). No id, IP address or user agent is
 stored; the server only adds to counters. `INTERVAL` never gets shorter: every
 ping costs the server a request and a write.
+The time of the last ping stays in `usage-ping.json` (`at`, never sent): a
+restart waits for the rest of the 15 minutes (`left`), so one app is not
+counted as open twice.
 `usage_ping::tests::pings_local_worker` (ignored) runs it against a local worker.
 
 Conversations stay local; the account backend only handles identity +

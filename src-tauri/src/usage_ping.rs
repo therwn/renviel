@@ -34,6 +34,11 @@ struct PingState {
     /// server month bucket (YYYY-MM, UTC)
     #[serde(default)]
     month: String,
+    /// when the last counted ping was sent (Unix seconds). It stays on this
+    /// computer: a restart or an update waits for the rest of the 15 minutes,
+    /// or one app would be "open now" twice
+    #[serde(default)]
+    at: u64,
 }
 
 #[derive(Deserialize)]
@@ -68,6 +73,11 @@ pub fn start(store: Arc<Mutex<store::Store>>, version: String) {
     std::thread::spawn(move || loop {
         let (send, wait) = store.lock().map(|s| due(&s.settings)).unwrap_or((false, INTERVAL));
         if send {
+            let left = left(load().at, now());
+            if !left.is_zero() {
+                std::thread::sleep(left);
+                continue;
+            }
             ping(&version);
         }
         std::thread::sleep(wait);
@@ -82,12 +92,29 @@ fn due(s: &Settings) -> (bool, Duration) {
     (s.usage_stats, INTERVAL)
 }
 
-fn ping(version: &str) {
-    let path = state_path();
-    let mut st: PingState = std::fs::read_to_string(&path)
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// What is left of the 15 minutes since the last ping. A time in the future
+/// (the clock was set back) holds nothing up.
+fn left(at: u64, now: u64) -> Duration {
+    if at > now {
+        return Duration::ZERO;
+    }
+    INTERVAL.saturating_sub(Duration::from_secs(now - at))
+}
+
+fn load() -> PingState {
+    std::fs::read_to_string(state_path())
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn ping(version: &str) {
+    let path = state_path();
+    let mut st = load();
     let body = serde_json::json!({
         "v": version,
         "os": os(),
@@ -107,6 +134,7 @@ fn ping(version: &str) {
     st.first_sent = true;
     st.day = reply.day;
     st.month = reply.month;
+    st.at = now();
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
@@ -119,6 +147,17 @@ mod tests {
     #[test]
     fn the_interval_is_one_slot() {
         assert_eq!(super::INTERVAL.as_secs(), 900);
+    }
+
+    /// A restart inside the 15 minutes waits for the rest of them.
+    #[test]
+    fn a_restart_does_not_ping_again() {
+        use super::{left, Duration, INTERVAL};
+        assert_eq!(left(0, 1_800_000_000), Duration::ZERO); // never sent, or an older version's file
+        assert_eq!(left(1_800_000_000, 1_800_000_000), INTERVAL);
+        assert_eq!(left(1_800_000_000, 1_800_000_300), Duration::from_secs(600));
+        assert_eq!(left(1_800_000_000, 1_800_000_900), Duration::ZERO);
+        assert_eq!(left(1_800_000_000, 1_700_000_000), Duration::ZERO); // the clock was set back
     }
 
     /// Nothing goes out before the person was told in the tour, nor after
