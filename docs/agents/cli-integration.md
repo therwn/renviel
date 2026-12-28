@@ -304,7 +304,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   Renviel, never written into the CLI. What asks is each CLI's own rule:
   OpenCode's default asks for `.env` reads and steps outside the folder only;
   on Grok the web and the MCP servers in the account's config stay
-  pre-approved. The model and the effort of a resumed Grok session go through
+  pre-approved, and commands that only read, `mkdir` and `touch` never ask. The model and the effort of a resumed Grok session go through
   `session/set_model`; an effort it refuses is an info row, not an error.
   **Modes without asking**: Copilot `read` =
   `--available-tools=view,grep,glob`; Grok `read` = `--tools
@@ -313,8 +313,11 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   Copilot, Grok or Pi. An asking mode can't run an automation
   (`automations::asks_for_approval`) and holds back the automatic check
   (`check::confirms_commands`, Grok `edits` too). Tried offline on OpenCode
-  1.19.6, Copilot 1.0.129, Grok 1.0.116 and 2.0.25 against a stand-in model;
-  no signed-in account, nothing on Windows.
+  1.19.6, Copilot 1.0.129, Grok 1.0.116 and 2.0.25 against a stand-in model,
+  and with signed-in accounts on OpenCode and Grok 2.0.25 (allow, decline, a
+  resumed Grok session). Copilot's account was refused by GitHub (a 403:
+  `COPILOT_NOT_ALLOWED`), so its cards have only met the stand-in. Nothing on
+  Windows.
 - **Live text from Copilot and Grok Build** (`live_text.rs`, 2026-12-28):
   Copilot's `assistant.message_delta` / `reasoning_delta` and Grok's
   `--include-partial-messages` (passed from 1.0.116 on, `known_version`) are
@@ -332,8 +335,10 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   on a model that lists it, over the app-server; never as a Settings default,
   through `exec`, in an unattended run, a side run or a fork, and an import
   can't turn it on. Switched off, the next turn is back at the model's default
-  (0.180.0, offline). How long a real one runs was not tried. A wait Codex
-  chooses (`sleep` item) is a row, "Codex is waiting 12 min".
+  (0.180.0, offline and with a Plus account). There a one-line request ended
+  in 7 s like any other, and an interrupt ended a `sleep` at once; how long a
+  large one runs was not tried. A wait Codex chooses (`sleep` item) is a row,
+  "Codex is waiting 12 min".
 - **Live web search for Codex**: `Session.web_search` → `-c
   web_search="live"` (exec: after `-m` / effort, so `exec resume` has it
   too; app-server: at start). NOT the top-level `--search` (`codex --search

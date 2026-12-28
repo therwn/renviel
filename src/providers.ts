@@ -405,17 +405,17 @@ export const PROVIDERS: ProviderSpec[] = [
     effortFallback: ["low", "medium", "high"],
     model: true,
     // `default` and `edits` ask over ACP on a turn a person watches
-    // (acp_agents.rs): commands that only read, the web and the MCP tools
+    // (acp_agents.rs): commands that only read, `mkdir`, `touch`, the web and the MCP tools
     // Renviel pre-approves in its config.toml run unasked. Where nobody can
     // answer, what needs an approval is refused
     perm: [
       READ,
-      { ...ASK, desc: "Asks in the chat before edits and commands", descKey: "provider.permDesc.grokDefault" },
+      { ...ASK, desc: "Asks in the chat before edits and most commands", descKey: "provider.permDesc.grokDefault" },
       {
         id: "edits",
         label: "Accept edits",
         labelKey: "provider.perm.acceptEdits",
-        desc: "File edits in the folder run; commands ask",
+        desc: "File edits in the folder run; most commands ask",
         descKey: "provider.permDesc.grokEdits",
         icon: PencilLine,
       },

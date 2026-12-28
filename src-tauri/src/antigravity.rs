@@ -747,6 +747,7 @@ impl Driver {
             a if message.contains("Authentication required") => StreamEvent::Error {
                 message: format!("This {} account isn't signed in any more. Sign it in again in Settings → Provider accounts (Sign in again), then send the message again.", a.name()),
             },
+            Agent::Copilot if message.contains(COPILOT_REFUSED) => StreamEvent::Error { message: format!("{COPILOT_NOT_ALLOWED}\n\n{message}") },
             _ => crate::engine::classify_error(message),
         }]
     }
@@ -1556,14 +1557,24 @@ fn request_key(id: &Value) -> String {
     }
 }
 
+/// GitHub's answer (a 403) to an account that may not use Copilot CLI. Over ACP
+/// that is all there is; `copilot -p` explains it (1.0.129), in these words.
+const COPILOT_REFUSED: &str = "not authorized to use this Copilot feature";
+const COPILOT_NOT_ALLOWED: &str = "GitHub doesn't let this account use Copilot CLI. Its Copilot plan may not include it, or an organization's policy may turn it off. See https://github.com/settings/copilot.";
+
 fn error_text(e: &Value) -> String {
     let msg = s(e, "message");
     let data = match e.get("data") {
         Some(Value::String(d)) => d.clone(),
         Some(d) if d.get("message").is_some() => s(d, "message"),
         Some(Value::Null) | None => String::new(),
+        // OpenCode's note on where it failed ({"errorName", "service"}): its
+        // message says the rest
+        Some(d) if d.get("errorName").is_some() && !msg.trim().is_empty() => String::new(),
         Some(d) => d.to_string(),
     };
+    // Copilot sends one sentence as both
+    let data = if msg.contains(data.trim()) { String::new() } else { data };
     match (msg.trim().is_empty(), data.trim().is_empty()) {
         (false, false) => format!("{msg}: {data}"),
         (false, true) => msg,
@@ -2770,6 +2781,30 @@ mod tests {
         assert!(matches!(end[1], StreamEvent::Context { used: 40, window: 1000 }));
         assert!(matches!(&end[2], StreamEvent::Error { message } if message.contains("PermissionRejected")));
         d.close();
+    }
+
+    /// Both as answered to a signed-in account (OpenCode 1.19.6, Copilot 1.0.129).
+    #[test]
+    fn a_refused_turn_says_why_once_and_plainly() {
+        let said = |agent, error: Value| {
+            let (tx, _rx) = unbounded_channel();
+            let mut d = Driver::start("acp-refused", of(agent), tx);
+            let text = error_text(&error);
+            let out = d.fail(text);
+            d.close();
+            match out.into_iter().next() {
+                Some(StreamEvent::Error { message }) => message,
+                other => panic!("{other:?}"),
+            }
+        };
+        let model = "Internal error: The 'm' model is not supported when using Codex with a ChatGPT account.";
+        assert_eq!(said(Agent::OpenCode, json!({"code": -32603, "message": model, "data": {"service": "session", "errorName": "APIError"}})), model);
+        let refused = "403 \"unauthorized: not authorized to use this Copilot feature\\n\"";
+        let copilot = said(Agent::Copilot, json!({"code": -32603, "message": refused, "data": {"message": refused}}));
+        assert!(copilot.starts_with(COPILOT_NOT_ALLOWED), "{copilot}");
+        assert_eq!(copilot.matches("403").count(), 1, "{copilot}");
+        // what the message doesn't say is kept
+        assert_eq!(error_text(&json!({"message": "failed", "data": {"reason": "QUOTA_EXHAUSTED"}})), "failed: {\"reason\":\"QUOTA_EXHAUSTED\"}");
     }
 
     /// An older CLI: the headless command takes the turn, silently.

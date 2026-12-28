@@ -340,8 +340,8 @@ export const app = {
     "provider.permDesc.copilotDefault": "Tools run without asking",
     "provider.permDesc.copilotPaths": "Tools run on any path without asking",
     "provider.permDesc.copilotYolo": "Allows everything, paths and URLs too",
-    "provider.permDesc.grokDefault": "Asks in the chat before edits and commands",
-    "provider.permDesc.grokEdits": "File edits in the folder run; commands ask",
+    "provider.permDesc.grokDefault": "Asks in the chat before edits and most commands",
+    "provider.permDesc.grokEdits": "File edits in the folder run; most commands ask",
     "provider.permDesc.readTools": "Reads files, changes nothing, no MCP servers",
   },
   tr: {
@@ -670,8 +670,8 @@ export const app = {
     "provider.permDesc.copilotDefault": "Araçlar sormadan çalışır",
     "provider.permDesc.copilotPaths": "Araçlar her yolda sormadan çalışır",
     "provider.permDesc.copilotYolo": "Yollar ve adresler dahil her şeye izin verir",
-    "provider.permDesc.grokDefault": "Düzenleme ve komutlardan önce sohbette sorar",
-    "provider.permDesc.grokEdits": "Klasördeki dosya düzenlemeleri çalışır; komutlar sorulur",
+    "provider.permDesc.grokDefault": "Düzenlemelerden ve çoğu komuttan önce sohbette sorar",
+    "provider.permDesc.grokEdits": "Klasördeki dosya düzenlemeleri çalışır; çoğu komut sorulur",
     "provider.permDesc.readTools": "Dosyaları okur, hiçbir şeyi değiştirmez, MCP sunucusu yok",
   },
 } as const;
