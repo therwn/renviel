@@ -38,7 +38,7 @@ use crate::model::{AgentOption, AgentQuestion, ModelInfo, PlanItem, Profile, Set
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};

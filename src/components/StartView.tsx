@@ -33,7 +33,7 @@ import { MicButton } from "./MicButton";
 import { useDictation } from "@/hooks/useDictation";
 import { enterKey } from "@/lib/ime";
 import { isMod, modKey, baseName } from "@/lib/platform";
-import { defaultModelFor, toggleFavorite, useModelsVersion, watchModels } from "@/lib/models";
+import { defaultModelFor, persistentAllowed, toggleFavorite, useModelsVersion, watchModels } from "@/lib/models";
 import { dirKey, folderAccount, sameDir, welcomeAccount } from "@/lib/folder-account";
 import { recentFolders } from "@/lib/new-session";
 import { mentionToken } from "@/lib/mention";
@@ -674,6 +674,7 @@ export default function StartView({
                   onEffort={setEffort}
                   favorites={settings?.model_favorites}
                   onToggleFavorite={onFavorites ? (p, slug) => onFavorites(toggleFavorite(settings?.model_favorites, p, slug)) : undefined}
+                  persistent={persistentAllowed(settings)}
                   fast={account.provider === "codex" && !account.endpoint ? { on: fast, onChange: setFast } : null}
                 />
               ) : (
