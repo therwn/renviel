@@ -217,10 +217,12 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   Claude's models (other providers: none, the typed-only state).
   `App.setModel(model, efforts)` (composer + ⌘K) drops a session effort
   the new model doesn't accept in the same step. The effort's
-  look: the name of the TOP level of a list of three or more (max / xhigh)
+  look: the name of the TOP level of a list of three or more (ultra / max / xhigh)
   shimmers violet-white with a glow in the menu and the composer chip
   (`.effort-ultra-text`; the chip only twice, see below); reduced motion
-  stills it. One effective effort
+  stills it. Codex's `persistent` (GPT-6.3 Astra: a
+  job of up to 24 hours) is no level here: `catalog::CODEX_PERSISTENT` is left
+  out of the list and never sent. One effective effort
   drives the chip, the Effort row and the tick — the session's if the model offers it,
   else Settings → provider default, else the model default. Message hover
   rows reveal on `group-hover` / `group-has-[:focus-visible]` (not `focus-within` — a mouse click left
@@ -270,7 +272,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   is newer) and NO `--effort` (a model that caps effort without thinking
   refuses a high one). Codex: `model_reasoning_effort="none"` / turn/start
   `effort: "none"`, offered only when `debug models` lists `none` for the
-  model (codex-cli 0.174.0's bundled catalog lists it for none; the CLI sends
+  model (codex-cli 0.180.0's bundled catalog lists it for none; the CLI sends
   any level as it is, even one the model lacks). Copilot `none` and Pi `off`
   were already levels. Claude's `off` is Renviel's own, so it is never
   guessed: a model the listing doesn't hold (typed, saved from an older
@@ -460,7 +462,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   event always wins. `ModelInfo.context_window` (serde default, skipped when
   None) is filled ONLY from the CLI catalogs: codex `debug models`
   `context_window` (what Codex runs the model with: 500k for gpt-6.1-sol /
-  -terra, 272k for the rest, checked 2026-11-15; no Codex model has 1M),
+  -terra and gpt-6.2-sol, 272k for the rest, checked 2026-12-28; none has 1M),
   opencode `models --verbose` `limit.context` (checked on the installed
   opencode). `ModelInfo.max_context_window` (same serde rules) is codex's
   `max_context_window` (872k), kept only when larger than `context_window`; not

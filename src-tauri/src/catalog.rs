@@ -952,6 +952,11 @@ fn codex_models(profile: Option<&Profile>, settings: &Settings) -> Vec<ModelInfo
     run_listing(cmd).map(|out| parse_codex_models(&out)).unwrap_or_default()
 }
 
+/// GPT-6.3 Astra lists this after "ultra" (codex 0.177.3 on), but it is a mode
+/// of work: a job of up to 24 hours that goes on past the request and can use
+/// up a plan. Never offered as a level or sent as one.
+pub(crate) const CODEX_PERSISTENT: &str = "persistent";
+
 fn parse_codex_models(out: &str) -> Vec<ModelInfo> {
     let Ok(v) = serde_json::from_str::<Value>(out) else {
         return vec![];
@@ -976,11 +981,11 @@ fn parse_codex_models(out: &str) -> Vec<ModelInfo> {
             let efforts = m
                 .get("supported_reasoning_levels")
                 .and_then(|e| e.as_array())
-                .map(|a| a.iter().filter_map(|e| e.get("effort")?.as_str().map(String::from)).collect())
+                .map(|a| a.iter().filter_map(|e| e.get("effort")?.as_str()).filter(|e| *e != CODEX_PERSISTENT).map(String::from).collect())
                 .unwrap_or_default();
             let mut i = info(slug, m.get("display_name").and_then(|x| x.as_str()), efforts);
             i.description = m.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string();
-            i.default_effort = m.get("default_reasoning_level").and_then(|x| x.as_str()).map(String::from);
+            i.default_effort = m.get("default_reasoning_level").and_then(|x| x.as_str()).filter(|e| *e != CODEX_PERSISTENT).map(String::from);
             i.context_window = m.get("context_window").and_then(|x| x.as_u64()).filter(|w| *w > 0);
             // what the model could take at most: only when it says more than the
             // window Codex runs it with (gpt-6.1-sol: 500k, up to 872k)
@@ -1507,6 +1512,9 @@ mod tests {
         assert_eq!(slugs(&m), ["gpt-6-codex", "plain"]);
         assert_eq!(m[0].efforts, ["low", "medium", "high"]);
         assert_eq!(m[0].default_effort.as_deref(), Some("medium"));
+        // GPT-6.3 Astra's day-long mode is not one of its levels
+        let astra = parse_codex_models(r#"{"models":[{"slug":"gpt-6.3-astra","default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"medium"},{"effort":"ultra"},{"effort":"persistent"}]}]}"#);
+        assert_eq!(astra[0].efforts, ["medium", "ultra"]);
         assert!(parse_codex_models("error: unknown command").is_empty());
     }
 

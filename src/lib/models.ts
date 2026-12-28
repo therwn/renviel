@@ -210,6 +210,8 @@ export function effortNameKey(level: string | null | undefined): I18nKey | null 
       return "chat.effort.name.xhigh";
     case "max":
       return "chat.effort.name.max";
+    case "ultra":
+      return "chat.effort.name.ultra";
     default:
       return null;
   }

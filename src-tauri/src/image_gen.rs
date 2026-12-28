@@ -820,6 +820,7 @@ fn run_codex(bin: &Path, profile: &Profile, settings: &Settings, prompt: &str, s
         // left them all running; codex 0.172.0)
         .args(crate::engine::codex_mcp_off_args(&crate::engine::profile_home(profile), None).into_iter().flat_map(|a| ["-c".to_string(), a]))
         .args(["-c", "model_reasoning_effort=\"low\""])
+        .args(["-c".to_string(), format!("approval_policy=\"{}\"", crate::engine::CODEX_EXEC_NEVER_ASKS)])
         .arg(maker_prompt("your image generation tool", prompt, size, count))
         .current_dir(&work)
         .stdin(Stdio::null())

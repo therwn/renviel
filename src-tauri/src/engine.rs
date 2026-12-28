@@ -323,6 +323,12 @@ pub fn detect_tools(settings: &Settings) -> ToolPaths {
         .collect()
 }
 
+/// The approval policy named on every `codex exec` that isn't Full auto. Codex
+/// chose it by itself until 0.174; since 0.180 an unnamed policy means
+/// "on-request" with its automatic reviewer, which may run a command outside
+/// the sandbox that "Workspace write" promises to stay in.
+pub(crate) const CODEX_EXEC_NEVER_ASKS: &str = "never";
+
 /// Build the per-turn command for a provider.
 /// image file extensions codex accepts via `-i/--image`
 const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "heic"];
@@ -740,7 +746,9 @@ fn effort_for_model(provider: Provider, session: &Session, settings: &Settings, 
     // since an always-thinking model keeps thinking with MAX_THINKING_TOKENS=0
     // and would lose its `--effort` (lib/models.ts onlyWhereListed)
     let guess_off = provider == Provider::Claude && levels.is_none();
-    let guessed = |e: &String| guess_off && e == crate::model::THINKING_OFF;
+    let guessed = |e: &String| {
+        (guess_off && e == crate::model::THINKING_OFF) || (provider == Provider::Codex && e == crate::catalog::CODEX_PERSISTENT)
+    };
     let chosen = session.effort.clone().filter(|e| crate::model::is_choice_id(e) && !guessed(e));
     pick_effort(chosen, settings.effort(provider).filter(|e| !guessed(e)), levels.as_deref())
 }
@@ -1086,17 +1094,11 @@ pub fn build_command_with(
                             // which rejects approval requests outright — so
                             // Full auto stopped working from turn 2 on.
                             cmd.arg("-c").arg("approvals_reviewer=\"auto_review\"");
-                            Some("on-request")
-                        } else if perm == "plan" || perm == "read-only" {
-                            // exec can't prompt — never ask instead of hanging
-                            Some("never")
+                            "on-request"
                         } else {
-                            None
+                            CODEX_EXEC_NEVER_ASKS
                         };
-                        if let Some(ap) = approval {
-                            cmd.arg("-c")
-                                .arg(format!("approval_policy=\"{}\"", ap));
-                        }
+                        cmd.arg("-c").arg(format!("approval_policy=\"{approval}\""));
                         // `exec resume` has no --add-dir: the session's extra
                         // folders ride along as writable roots, or a folder
                         // added after the first turn was never writable. Always
@@ -1127,6 +1129,7 @@ pub fn build_command_with(
                         cmd.arg("--approve-for-me");
                     } else {
                         cmd.arg("-s").arg(sbx);
+                        cmd.arg("-c").arg(format!("approval_policy=\"{CODEX_EXEC_NEVER_ASKS}\""));
                     }
                 }
             }
@@ -8784,12 +8787,11 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
             assert_eq!(config(&resumed, "sandbox_mode").as_deref(), Some(pol.sandbox), "{perm}");
             // exec never asks: "never" — except Full auto's on-request + reviewer
             let exec_approval = config(&resumed, "approval_policy");
-            match perm {
-                "full-auto" => assert_eq!(exec_approval.as_deref(), Some("on-request")),
-                "plan" | "read-only" => assert_eq!(exec_approval.as_deref(), Some("never")),
-                _ => assert!(exec_approval.is_none(), "{perm}: exec's own default (it can't ask) = never"),
+            assert_eq!(exec_approval.as_deref(), Some(if perm == "full-auto" { "on-request" } else { "never" }), "{perm}");
+            assert_eq!(exec_approval.as_deref(), Some(pol.approval), "{perm}");
+            if perm != "full-auto" {
+                assert_eq!(config(&fresh, "approval_policy").as_deref(), Some("never"), "{perm}: named on a first turn too");
             }
-            assert_eq!(pol.approval, exec_approval.as_deref().unwrap_or("never"), "{perm}");
         }
     }
 
@@ -10258,6 +10260,14 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
         let s = |x: &str| Some(x.to_string());
         assert_eq!(pick_effort(s("high"), s("ultra"), None), s("high"));
         assert_eq!(pick_effort(None, s("ultra"), None), s("ultra"), "unknown model: unchecked");
+        // Codex's persistent mode is no level, whoever names it
+        let mut long = test_session();
+        long.effort = s(crate::catalog::CODEX_PERSISTENT);
+        let mut saved = Settings::default();
+        saved.efforts.insert("codex".into(), crate::catalog::CODEX_PERSISTENT.into());
+        let levels = || Some(lv(&["low", "persistent"]));
+        assert_eq!(effort_for_model(Provider::Codex, &long, &saved, levels), None);
+        assert_eq!(effort_for_model(Provider::Codex, &long, &saved, || None), None);
         assert_eq!(pick_effort(None, s("ultra"), Some(&lv(&["low", "high"]))), None);
         assert_eq!(pick_effort(s("max"), s("low"), Some(&lv(&["low", "high"]))), s("low"));
         assert_eq!(pick_effort(None, s("low"), Some(&[])), None, "model without levels");

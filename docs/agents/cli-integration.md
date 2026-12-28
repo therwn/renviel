@@ -32,7 +32,11 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   `exec`'s flags mean (workspace-write → workspace-write + never; full-auto
   → + on-request + `auto_review` = `--approve-for-me`; plan / read-only →
   read-only + never; danger-full-access → never; supervised → untrusted +
-  user). Plan differs from Read only by the turn's text alone (2026-12-10:
+  user). `exec` is told `approval_policy="never"` in every mode but Full auto,
+  first turns and pictures too: left unnamed, codex 0.180 takes on-request with
+  its automatic reviewer, which can let a command out of the workspace. A
+  `codexErrorInfo` that ends in `LimitExceeded` is a usage limit whatever its
+  text says. Plan differs from Read only by the turn's text alone (2026-12-10:
   they were the same turn): `main::with_plan_note` puts `CODEX_PLAN_NOTE`
   (change nothing, answer with a plan) in front of each Plan turn, `exec`'s
   too, never a `/compact`. Codex's own Plan collaboration mode is an
@@ -333,8 +337,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   flag (the request's tools: exec_command, write_stdin, request_user_input,
   view_image, multi_agent_v1, the goal tools, web_search), so the card is
   reachable whenever the model chooses to ask; `exec` never offers it
-  ("not supported in exec mode"). `thread/sample` is not in 0.172's
-  app-server protocol (`generate-ts`): nothing to use for side questions.
+  ("not supported in exec mode"). `thread/sample` is in the app-server
+  protocol only as experimental (`generate-ts --experimental`, 0.180.0): nothing to use for side questions.
   When Codex offers the tool (probed on 0.160.0 against fake-responses.py
   `ASK:`): only in its Plan collaboration mode (`turn/start`
   `collaborationMode: {mode: "plan", …}`, needs `experimentalApi`) or with
