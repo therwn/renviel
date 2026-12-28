@@ -11,7 +11,7 @@
 // --describe prints each skill's own frontmatter (name, description) instead of
 // writing the file: what the short descriptions in skills-curated.mjs are
 // written from. Read-only against GitHub; writes only the JSON.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { SOURCES, PICKS } from "./skills-curated.mjs";
 
@@ -61,14 +61,13 @@ const trees = new Map();
 const repos = new Map();
 const out = [];
 const manifest = {};
+const before = JSON.parse(readFileSync(new URL("../src-tauri/skills-manifest.json", import.meta.url), "utf8"));
 for (const [id, src, path, cat, desc] of PICKS) {
-  const s = SOURCES[src];
-  if (!s) throw new Error(`${id}: unknown source ${src}`);
-  if (!trees.has(src)) {
-    trees.set(src, (await gh(`repos/${s.repo}/git/trees/${s.commit}?recursive=1`)).tree);
-    repos.set(src, await gh(`repos/${s.repo}`));
-  }
-  const tree = trees.get(src);
+  if (!SOURCES[src]) throw new Error(`${id}: unknown source ${src}`);
+  const s = { ...SOURCES[src], ...(desc?.commit ? { commit: desc.commit } : {}) };
+  if (!trees.has(s.commit)) trees.set(s.commit, (await gh(`repos/${s.repo}/git/trees/${s.commit}?recursive=1`)).tree);
+  if (!repos.has(src)) repos.set(src, await gh(`repos/${s.repo}`));
+  const tree = trees.get(s.commit);
   const dir = tree.find((e) => e.path === path && e.type === "tree");
   if (!dir) throw new Error(`${id}: ${path} is not a folder at ${s.commit}`);
   const files = tree.filter((e) => e.type === "blob" && e.path.startsWith(path + "/"));
@@ -99,8 +98,10 @@ for (const [id, src, path, cat, desc] of PICKS) {
   const name = fm.name || path.split("/").pop();
   if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(name)) throw new Error(`${id}: odd skill name ${name}`);
   const listed = [];
-  for (const f of files) {
-    const b = await rawBytes(s.repo, s.commit, f.path);
+  const got = [];
+  for (let i = 0; i < files.length; i += 12) got.push(...(await Promise.all(files.slice(i, i + 12).map((f) => rawBytes(s.repo, s.commit, f.path)))));
+  for (const [i, f] of files.entries()) {
+    const b = got[i];
     if (gitBlob(b) !== f.sha) throw new Error(`${id}: ${f.path} does not match its git hash`);
     const rel = f.path.slice(path.length + 1);
     if (rel.split("/").some((c) => !c || c === "." || c === ".." || c.includes("\\"))) throw new Error(`${id}: odd path ${rel}`);
@@ -118,9 +119,14 @@ for (const [id, src, path, cat, desc] of PICKS) {
       licenseFile = [f.path, createHash("sha256").update(b).digest("hex"), b.length];
     }
   }
+  // the same files as in the list so far: it keeps its commit, or every account
+  // that has it would be offered an Update that changes nothing
+  const old = before[id];
+  const same = old?.repo === s.repo && old.path === path && JSON.stringify([old.files, old.license_file?.slice(1)]) === JSON.stringify([listed, licenseFile?.slice(1)]);
+  const commit = same ? old.commit : s.commit;
   manifest[id] = {
     repo: s.repo,
-    commit: s.commit,
+    commit,
     path,
     name: fm.name || path.split("/").pop(),
     files: listed,
@@ -131,7 +137,7 @@ for (const [id, src, path, cat, desc] of PICKS) {
     id,
     source: src,
     repo: s.repo,
-    commit: s.commit,
+    commit,
     path,
     name,
     title: desc.title ?? name,

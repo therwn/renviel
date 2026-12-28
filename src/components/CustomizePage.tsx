@@ -39,6 +39,7 @@ import {
   filterSkills,
   fmtStars,
   holders,
+  installedRow,
   skillAccounts,
   skillDesc,
   splitEmptyAccounts,
@@ -280,7 +281,7 @@ function SkillsYours({
   accounts: Profile[];
   installed: Installed;
   busyKey: string | null;
-  onRemove: (s: CatalogSkill, id: string) => Promise<void>;
+  onRemove: (s: Pick<CatalogSkill, "title" | "name">, id: string) => Promise<void>;
   onUpdate: (s: CatalogSkill, id: string) => Promise<void>;
   query: string;
   onDiscover: () => void;
@@ -324,7 +325,7 @@ function SkillsYours({
                 </div>
               ) : (
                 shown.map((s) => {
-                  const entry = s.catalog_id ? SKILLS.find((c) => c.id === s.catalog_id) : undefined;
+                  const { entry, ours, title } = installedRow(s);
                   const key = `${p.id}:${s.name}`;
                   const busy = busyKey === key;
                   // the catalog moved on, or the copy predates the licence travelling with it
@@ -335,15 +336,15 @@ function SkillsYours({
                       {entry ? <Tile category={entry.category} size={28} /> : <IconTile icon={Sparkles} size={28} />}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="truncate text-body font-medium">{entry?.title ?? s.name}</span>
+                          <span className="truncate text-body font-medium">{title}</span>
                           <span
                             className={cn(
                               "shrink-0 rounded-full px-1.5 py-px text-caption",
-                              entry ? "bg-primary/10 text-primary" : "bg-secondary text-muted-foreground"
+                              ours ? "bg-primary/10 text-primary" : "bg-secondary text-muted-foreground"
                             )}
-                            title={entry ? undefined : t("custom.skills.ownTip")}
+                            title={ours ? undefined : t("custom.skills.ownTip")}
                           >
-                            {entry ? t("custom.skills.byRenviel") : t("custom.skills.own")}
+                            {ours ? t("custom.skills.byRenviel") : t("custom.skills.own")}
                           </span>
                         </div>
                         {(entry || s.description) && (
@@ -372,7 +373,7 @@ function SkillsYours({
                       >
                         <FolderOpen />
                       </Button>
-                      {entry && (
+                      {ours && (
                         <Button
                           variant="ghost"
                           size="icon-sm"
@@ -380,7 +381,7 @@ function SkillsYours({
                           title={t("custom.skills.remove")}
                           aria-label={t("custom.skills.remove")}
                           disabled={busy}
-                          onClick={() => void onRemove(entry, p.id)}
+                          onClick={() => void onRemove({ title, name: s.name }, p.id)}
                         >
                           {busy ? <Loader2 className="animate-spin" /> : <Trash2 />}
                         </Button>
@@ -485,7 +486,7 @@ export default function CustomizePage({
     [profiles, reload, t]
   );
   const remove = useCallback(
-    async (s: CatalogSkill, id: string) => {
+    async (s: Pick<CatalogSkill, "title" | "name">, id: string) => {
       if (!(await confirmDialog(`${s.title}`, t("custom.skills.remove"), { yes: "remove" }))) return;
       setBusy(`${id}:${s.name}`);
       try {

@@ -102,6 +102,13 @@ export function holders(
   return { ours, theirs };
 }
 
+/** An installed skill's row in Yours. `ours` = Renviel installed it, also when
+ *  the entry has left the catalog since: it keeps its Remove, under its own name. */
+export function installedRow(x: { name: string; catalog_id: string | null }, catalog: readonly CatalogSkill[] = SKILLS) {
+  const entry = x.catalog_id ? catalog.find((c) => c.id === x.catalog_id) : undefined;
+  return { entry, ours: !!x.catalog_id, title: entry?.title ?? x.name };
+}
+
 /** "skill:exists:x" → the locale key of its explanation. */
 export function skillErrorKey(err: unknown): string {
   const code = String(err).replace(/^Error:\s*/, "").split(":").slice(0, 2).join(":");

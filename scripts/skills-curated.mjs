@@ -4,31 +4,36 @@
 // collections and a community collection, each pinned to a commit. Only
 // skills under an open license are listed: Anthropic's docx / pdf / pptx /
 // xlsx ("all rights reserved") and the Figma skills in openai/skills (Figma's
-// developer terms) are left out on purpose. To update: bump a commit, run
+// developer terms) are left out on purpose, and so are skills that stop unless
+// the whole plugin around them is installed (Trail of Bits' C and Rust
+// reviews). An entry's own `commit` holds it at another version than its
+// source. To update: bump a commit, run
 // `node scripts/skills-catalog.mjs --describe`, re-read what changed, then
 // regenerate.
 
 export const SOURCES = {
-  anthropic: { repo: "anthropics/skills", commit: "dbd4588f9e1033efb41dad4bef2f7947c8993d44", label: "Anthropic", license: "Apache-2.0" },
+  anthropic: { repo: "anthropics/skills", commit: "719bc4d770751e89b8937629f83a2f87bcdef070", label: "Anthropic", license: "Apache-2.0" },
   openai: { repo: "openai/skills", commit: "49f948faa9258a0c61caceaf225e179651397431", label: "OpenAI", license: "Apache-2.0" },
-  superpowers: { repo: "obra/superpowers", commit: "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b", label: "Superpowers", license: "MIT" },
-  vercel: { repo: "vercel-labs/agent-skills", commit: "063bee94c3f4df8453406c830b0a7df0f2860278", label: "Vercel", license: "MIT" },
-  huggingface: { repo: "huggingface/skills", commit: "c3ff942be3e07116b475253f0a8fc4f54682c1a8", label: "Hugging Face", license: "Apache-2.0" },
-  cloudflare: { repo: "cloudflare/skills", commit: "86505e44f87d801aa1864a3c4109e9a8ae5c409f", label: "Cloudflare", license: "Apache-2.0" },
+  superpowers: { repo: "obra/superpowers", commit: "522986dabe61efd8bee711a6ffe30df679cf6195", label: "Superpowers", license: "MIT" },
+  vercel: { repo: "vercel-labs/agent-skills", commit: "18e8440f8e9eebe072fe1617bf19af957e942a97", label: "Vercel", license: "MIT" },
+  huggingface: { repo: "huggingface/skills", commit: "a36995947892afcd42e27f168c9d9962f54ff273", label: "Hugging Face", license: "Apache-2.0" },
+  cloudflare: { repo: "cloudflare/skills", commit: "632f781b4a1f889050af7dbf70e83375135ba1ad", label: "Cloudflare", license: "Apache-2.0" },
   supabase: { repo: "supabase/agent-skills", commit: "c9be0e931b7930f7d02126d04774d904c381e7d7", label: "Supabase", license: "MIT" },
-  trailofbits: { repo: "trailofbits/skills", commit: "f0dd11d2b1da17a1ff8c403741fbe1f6bca0f871", label: "Trail of Bits", license: "CC-BY-SA-4.0" },
-  addyosmani: { repo: "addyosmani/agent-skills", commit: "aeac41d4d005999432bb7312f7ff06383a91d59d", label: "Addy Osmani", license: "MIT" },
-  sentry: { repo: "getsentry/skills", commit: "f57ada2d0b640406ea7e25b11d636c530e77c58b", label: "Sentry", license: "Apache-2.0" },
-  expo: { repo: "expo/skills", commit: "3d1ca4e2a3c5ffc14817a85dde0bf1b188e9753d", label: "Expo", license: "MIT" },
-  gemini: { repo: "google-gemini/gemini-skills", commit: "ee9da52195752ca83c2fca701d96bcb5a9c08d2d", label: "Google Gemini", license: "Apache-2.0" },
-  playwright: { repo: "microsoft/playwright-cli", commit: "b1a5903c5b633b8c9f843ad7b629c2a78437040c", label: "Playwright", license: "Apache-2.0" },
-  firebase: { repo: "firebase/agent-skills", commit: "92eed24c0976a79a66d5b8038e9eda8b441ef92d", label: "Firebase", license: "Apache-2.0" },
+  trailofbits: { repo: "trailofbits/skills", commit: "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5", label: "Trail of Bits", license: "CC-BY-SA-4.0" },
+  addyosmani: { repo: "addyosmani/agent-skills", commit: "702dac3bb2282d8c88c003acb15070e21331cd08", label: "Addy Osmani", license: "MIT" },
+  sentry: { repo: "getsentry/skills", commit: "6bc9c0e69772c3511c424a063e78f396566927dd", label: "Sentry", license: "Apache-2.0" },
+  expo: { repo: "expo/skills", commit: "759923e0f388dbdab41d014a47fbf87a74bf6621", label: "Expo", license: "MIT" },
+  gemini: { repo: "google-gemini/gemini-skills", commit: "f4f25e3c8b55af599231b0a00f97dfd56d031cb2", label: "Google Gemini", license: "Apache-2.0" },
+  playwright: { repo: "microsoft/playwright-cli", commit: "e21cc1fbaaff0f57dedc4e1a07f174978f729403", label: "Playwright", license: "Apache-2.0" },
+  firebase: { repo: "firebase/agent-skills", commit: "0cda37b501bfe644b95e821bbf872de4f6efe820", label: "Firebase", license: "Apache-2.0" },
+  // held back: the newer text has the agent talk a person into a paid plan and
+  // back to reset the free limits
   neon: { repo: "neondatabase/agent-skills", commit: "d814689cbba1506b7a25a7a6df5346258ba8ccf8", label: "Neon", license: "Apache-2.0" },
-  pulumi: { repo: "pulumi/agent-skills", commit: "2517e28e4bc029424e9c9ee48016394296be0f6a", label: "Pulumi", license: "Apache-2.0" },
-  mcollina: { repo: "mcollina/skills", commit: "c75d70dbfbe991d8cec42aeda0b64ff14fbb9ac7", label: "Matteo Collina", license: "MIT" },
+  pulumi: { repo: "pulumi/agent-skills", commit: "fe195529bcd970fcb0da6c8714baa50f6761dda1", label: "Pulumi", license: "Apache-2.0" },
+  mcollina: { repo: "mcollina/skills", commit: "80b0da77af6efaed18e8741d9905cac5b95ead08", label: "Matteo Collina", license: "MIT" },
   callstack: { repo: "callstackincubator/agent-skills", commit: "59e9d17446a248b21d86f078fcd0bd2d36db1ca4", label: "Callstack", license: "MIT" },
-  stripe: { repo: "stripe/ai", commit: "1bcd18aa0e69b0e4dad9e268b873c7e245d6da5e", label: "Stripe", license: "MIT" },
-  prisma: { repo: "prisma/skills", commit: "ba3f9d73200bbb62e49733ab93a961fd138a2c18", label: "Prisma", license: "MIT" },
+  stripe: { repo: "stripe/ai", commit: "335fe82ee80360ef58431ed621446dcc5ecad105", label: "Stripe", license: "MIT" },
+  prisma: { repo: "prisma/skills", commit: "2e495ae6e31ccd7cbca4433ef0a15b823653ca9a", label: "Prisma", license: "MIT" },
 };
 
 // [id, source, folder, category, { title?, en, tr, featured?, license? }]
@@ -133,8 +138,8 @@ export const PICKS = [
     en: "Breaks a task into a step-by-step plan another agent can follow.",
     tr: "Bir işi başka bir ajanın izleyebileceği adım adım bir plana böler." }],
   ["superpowers-executing-plans", "superpowers", "skills/executing-plans", "build", { title: "Executing plans",
-    en: "Carries out a written plan in this session, task by task, with a final review.",
-    tr: "Yazılı bir planı bu oturumda görev görev uygular, sonunda bir inceleme yapar." }],
+    en: "Carries out a written plan in this session, task by task. Add Subagent-driven development with it.",
+    tr: "Yazılı bir planı bu oturumda görev görev uygular. Subagent-driven development ile birlikte ekleyin." }],
   ["superpowers-verification", "superpowers", "skills/verification-before-completion", "quality", { title: "Verify before done",
     en: "Runs the checks and shows the proof before calling a task done.",
     tr: "Bir işe bitti demeden önce kontrolleri çalıştırır ve kanıtını gösterir." }],
@@ -191,13 +196,13 @@ export const PICKS = [
   ["hf-transformers-js", "huggingface", "skills/transformers-js", "data", { title: "Transformers.js",
     en: "Runs models in the browser or Node with Transformers.js.",
     tr: "Modelleri Transformers.js ile tarayıcıda veya Node'da çalıştırır." }],
-  ["hf-llm-trainer", "huggingface", "skills/huggingface-llm-trainer", "data", { title: "LLM trainer",
+  ["hf-llm-trainer", "huggingface", "skills/huggingface-llm-trainer", "data", { title: "LLM trainer", commit: "c3ff942be3e07116b475253f0a8fc4f54682c1a8",
     en: "Fine-tunes language models on Hugging Face infrastructure.",
     tr: "Dil modellerini Hugging Face altyapısında ince ayarlar." }],
   ["hf-spaces", "huggingface", "skills/huggingface-spaces", "deploy", { title: "Hugging Face Spaces",
     en: "Builds, deploys and fixes apps on Hugging Face Spaces, ZeroGPU included.",
     tr: "Hugging Face Spaces'te uygulama kurar, yayınlar ve düzeltir; ZeroGPU dahil." }],
-  ["hf-local-models", "huggingface", "skills/huggingface-local-models", "data", { title: "Local models",
+  ["hf-local-models", "huggingface", "skills/huggingface-local-models", "data", { title: "Local models", commit: "c3ff942be3e07116b475253f0a8fc4f54682c1a8",
     en: "Picks and runs GGUF models on your own machine with llama.cpp.",
     tr: "GGUF modellerini llama.cpp ile kendi bilgisayarınızda seçer ve çalıştırır." }],
 
@@ -205,8 +210,8 @@ export const PICKS = [
     en: "Workers, Pages, storage and AI on Cloudflare: which product, how.",
     tr: "Cloudflare'de Workers, Pages, depolama ve yapay zekâ: hangi ürün, nasıl." }],
   ["cloudflare-wrangler", "cloudflare", "skills/wrangler", "deploy", { title: "Wrangler",
-    en: "Uses the Wrangler CLI to develop, configure and deploy Workers.",
-    tr: "Workers geliştirmek, ayarlamak ve yayınlamak için Wrangler CLI'ı kullanır." }],
+    en: "Develops, configures and deploys Workers in projects that already use the Wrangler CLI.",
+    tr: "Wrangler CLI kullanan projelerde Workers geliştirir, ayarlar ve yayınlar." }],
   ["cloudflare-workers", "cloudflare", "skills/workers-best-practices", "build", { title: "Workers best practices",
     en: "Reviews and writes Workers code the way Cloudflare recommends.",
     tr: "Workers kodunu Cloudflare'in önerdiği şekilde yazar ve inceler." }],
@@ -254,12 +259,6 @@ export const PICKS = [
   ["tob-sharp-edges", "trailofbits", "plugins/sharp-edges/skills/sharp-edges", "security", { title: "Sharp edges",
     en: "Spots error-prone APIs and dangerous defaults in code.",
     tr: "Koddaki hataya açık API'leri ve tehlikeli varsayılanları yakalar." }],
-  ["tob-rust-review", "trailofbits", "plugins/rust-review/skills/rust-review", "security", { title: "Rust security review",
-    en: "Reviews Rust code for unsafe, FFI, concurrency and panic risks.",
-    tr: "Rust kodunu unsafe, FFI, eşzamanlılık ve panic riskleri için inceler." }],
-  ["tob-c-review", "trailofbits", "plugins/c-review/skills/c-review", "security", { title: "C and C++ security review",
-    en: "Hunts memory corruption, integer overflows and races in C and C++.",
-    tr: "C ve C++ kodunda bellek bozulması, tamsayı taşması ve yarış durumlarını arar." }],
   ["tob-variant-analysis", "trailofbits", "plugins/variant-analysis/skills/variant-analysis", "security", { title: "Variant analysis",
     en: "Finds the other instances of a bug you already found.",
     tr: "Bulduğunuz bir hatanın kod tabanındaki diğer örneklerini bulur." }],

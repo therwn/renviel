@@ -1,7 +1,7 @@
 import manifestRaw from "../src-tauri/skills-manifest.json?raw";
 import rust from "../src-tauri/src/skills.rs?raw";
 import { describe, expect, it } from "vitest";
-import { SKILLS, SKILL_PROVIDERS, SKILL_SOURCES, filterSkills, fmtStars, holders, skillAccounts, skillErrorKey, skillSourceUrl } from "./lib/skills";
+import { SKILLS, SKILL_PROVIDERS, SKILL_SOURCES, filterSkills, fmtStars, holders, installedRow, skillAccounts, skillErrorKey, skillSourceUrl } from "./lib/skills";
 import { dict } from "./i18n";
 import type { Profile } from "./api";
 
@@ -39,6 +39,13 @@ describe("skill directory", () => {
     expect(filterSkills(SKILLS, "playwright", "all").some((s) => s.name === "playwright")).toBe(true);
     expect(filterSkills(SKILLS, "GÜVENLİ", "all").some((s) => s.category === "security")).toBe(true);
     expect(filterSkills(SKILLS, "", "deploy").every((s) => s.category === "deploy")).toBe(true);
+  });
+
+  it("a skill that left the catalog is still ours to remove", () => {
+    const here = SKILLS[0];
+    expect(installedRow({ name: here.name, catalog_id: here.id })).toEqual({ entry: here, ours: true, title: here.title });
+    expect(installedRow({ name: "c-review", catalog_id: "tob-c-review" })).toEqual({ entry: undefined, ours: true, title: "c-review" });
+    expect(installedRow({ name: "release-notes", catalog_id: null }).ours).toBe(false);
   });
 
   it("formats, links and tells holders apart", () => {
