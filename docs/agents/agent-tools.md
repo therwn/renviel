@@ -231,9 +231,12 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   `renviel_tool_rows_carry_their_result_on_every_cli` (those lines), vitest
   `visuals.test.ts` / `agent-tools.test.ts`. **Not verified**: a show_visual
   card drawn in the app from these CLIs (the rows and results are what it
-  reads), Pi's and Antigravity's tool names. Left as they
-  were: Copilot's other lines the generic parser misreads
-  (`session.tools_updated` becomes a row, `user.message` the prompt as text).
+  reads), Pi's and Antigravity's tool names. Copilot's
+  lines have a parser with an allow-list since 2026-12-28
+  (`engine::parse_copilot`, read on 1.0.86 to 1.0.130 with a stand-in model):
+  the answer, the thinking, calls with live output and exit code, errors, and a
+  quiet line for an MCP server that didn't start; every other line is dropped,
+  a subagent's words too (they come back as the `task` call's result).
 - **What agents can read: terminals, the browser console, older rows, the
   servers they started** (2026-11-14; `term_buffer.rs`, `agent_servers.rs`,
   `src/lib/console-script.ts`, `locales/agent-tools.ts`,

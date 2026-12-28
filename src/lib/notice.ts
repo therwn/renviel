@@ -108,6 +108,8 @@ export function noticeText(message: string, detail: string | null | undefined, t
       return typeof d.n === "number" ? t("chat.notice.autoUnchecked", { n: d.n }) : message;
     case "import_dropped":
       return typeof d.n === "number" ? t("chat.notice.importDropped", { n: d.n }) : message;
+    case "mcp_failed":
+      return t("chat.notice.mcpFailed", { server: str("server") || "MCP", reason: str("reason") || "?" });
     case "mcp_declined": {
       const said = str("said") ? `: "${str("said")}"` : "";
       const server = str("server") || "MCP";

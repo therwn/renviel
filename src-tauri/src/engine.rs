@@ -3661,7 +3661,8 @@ fn parse_value(provider: Provider, v: &Value) -> Vec<StreamEvent> {
             out
         }
         // shared defensive parser for JSONL-streaming CLIs whose event
-        // schemas aren't stable across versions (opencode, copilot, grok).
+        // schemas aren't stable across versions (opencode, grok); copilot's
+        // lines have a parser of their own (parse_copilot).
         // The session id rides on every event — extract it AND the content
         // (an early return here would swallow every event after the first)
         Provider::OpenCode | Provider::Copilot | Provider::Grok => {
@@ -3685,9 +3686,12 @@ fn parse_value(provider: Provider, v: &Value) -> Vec<StreamEvent> {
                     cli_session_id: id,
                 });
             }
+            if provider == Provider::Copilot {
+                out.extend(parse_copilot(v));
+                return out;
+            }
             let own = match provider {
                 Provider::OpenCode => opencode_tool_call(v),
-                Provider::Copilot => copilot_tool_call(v),
                 _ => None,
             };
             match own {
@@ -3787,51 +3791,108 @@ fn opencode_tool_call(v: &Value) -> Option<Vec<StreamEvent>> {
     Some(out)
 }
 
-/// Copilot's tool lines (1.0.86 `--output-format json`), where the generic
-/// parser got them wrong: `assistant.tool_call_delta` is a piece of a call's
-/// input as the model writes it (`tool.execution_start` follows with the
-/// whole call), `tool.execution_complete` the result of the call of that
-/// `toolCallId` (the generic parser made a row named after the event). An MCP
-/// call starts a row with its id, named `mcp__<server>__<tool>`; other
-/// tools keep their generic row (the result of one finds no row and is
-/// dropped). None = a line for the generic parser.
-fn copilot_tool_call(v: &Value) -> Option<Vec<StreamEvent>> {
-    let d = v.get("data");
-    let s = |k: &str| d.and_then(|d| d.get(k)).and_then(|x| x.as_str()).filter(|x| !x.is_empty());
-    match v.get("type").and_then(|t| t.as_str())? {
-        "assistant.tool_call_delta" => Some(Vec::new()),
+/// Copilot's lines (`--output-format json`, read on 1.0.86 to 1.0.130): only
+/// the kinds named here count, everything else is dropped. The generic parser
+/// took any text-ish field, so the prompt (`user.message`), Copilot's own
+/// notes to the model (`instruction.update`, since 1.0.106) and a subagent's
+/// words came out as the answer, and an MCP server that didn't start (its
+/// `data.error`) failed the turn.
+/// - `assistant.message` has the whole text its deltas were pieces of;
+/// - a line with an `agentId` is a subagent's: its tool calls are rows, its
+///   words come back as the `task` call's result;
+/// - an MCP call is named `mcp__<server>__<tool>`;
+/// - `result` closes the stream (exit code: the process's own).
+fn parse_copilot(v: &Value) -> Vec<StreamEvent> {
+    let d = v.get("data").unwrap_or(&Value::Null);
+    let s = |k: &str| d.get(k).and_then(|x| x.as_str()).filter(|x| !x.trim().is_empty());
+    let sub = v.get("agentId").is_some_and(|a| !a.is_null());
+    match v.get("type").and_then(|t| t.as_str()).unwrap_or("") {
+        "assistant.message" if !sub => s("content").map(|t| StreamEvent::Text { text: t.into() }).into_iter().collect(),
+        "assistant.reasoning" if !sub => s("content").map(|t| StreamEvent::Reasoning { text: t.into() }).into_iter().collect(),
+        "session.error" if !sub => vec![classify_error(s("message").unwrap_or("turn failed").to_string())],
+        // the rest of the turn goes on without that server
+        "session.mcp_server_status_changed" if !sub && s("status") == Some("failed") => {
+            let (server, reason) = (s("serverName").unwrap_or("MCP"), one_line(s("error").unwrap_or("?"), 300));
+            vec![StreamEvent::Info {
+                message: format!("The MCP server {server} didn't start: {reason}"),
+                detail: Some(json!({"code": "mcp_failed", "server": server, "reason": reason}).to_string()),
+            }]
+        }
         "tool.execution_start" => {
-            let (id, server, tool) = (s("toolCallId")?, s("mcpServerName")?, s("mcpToolName")?);
-            let input = d.and_then(|d| d.get("arguments")).cloned().unwrap_or(Value::Null);
-            Some(vec![StreamEvent::ToolStart {
-                id: id.into(),
-                name: mcp_row_name(server, tool),
-                detail: tool_detail(&input),
-                body: tool_code_body(&input),
-            }])
+            let input = d.get("arguments").cloned().unwrap_or(Value::Null);
+            let name = match (s("mcpServerName"), s("mcpToolName")) {
+                (Some(server), Some(tool)) => mcp_row_name(server, tool),
+                _ => s("toolName").unwrap_or("tool").to_string(),
+            };
+            let (detail, body) = (tool_detail(&input), copilot_body(&input));
+            vec![match s("toolCallId") {
+                Some(id) => StreamEvent::ToolStart { id: id.into(), name, detail, body },
+                None => StreamEvent::Tool { name, detail, body },
+            }]
         }
+        // (until 1.0.111 `tool.execution_partial_result`: the end has it all)
+        "tool.shell_output" => match (s("toolCallId"), d.get("text").and_then(|t| t.as_str())) {
+            (Some(id), Some(t)) if !t.is_empty() => vec![StreamEvent::ToolOutput { id: id.into(), delta: t.into() }],
+            _ => Vec::new(),
+        },
         "tool.execution_complete" => {
-            let id = s("toolCallId")?;
-            let result = d.and_then(|d| d.get("result"));
-            let output = result.and_then(|r| r.get("content")).and_then(|c| c.as_str()).filter(|c| !c.is_empty()).map(String::from).or_else(|| {
-                let t: Vec<&str> = result
-                    .and_then(|r| r.get("contents"))
-                    .and_then(|c| c.as_array())
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|b| b.get("text").and_then(|t| t.as_str()))
-                    .collect();
-                (!t.is_empty()).then(|| t.join("\n"))
-            });
-            Some(vec![StreamEvent::ToolEnd {
+            let Some(id) = s("toolCallId") else { return Vec::new() };
+            let result = d.get("result");
+            let output = result
+                .and_then(|r| r.get("content"))
+                .and_then(|c| c.as_str())
+                .filter(|c| !c.is_empty())
+                .map(String::from)
+                .or_else(|| {
+                    let t: Vec<&str> = result
+                        .and_then(|r| r.get("contents"))
+                        .and_then(|c| c.as_array())
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|b| b.get("text").and_then(|t| t.as_str()))
+                        .collect();
+                    (!t.is_empty()).then(|| t.join("\n"))
+                })
+                .or_else(|| d.pointer("/error/message").and_then(|m| m.as_str()).map(String::from));
+            let (output, exit_code) = match output {
+                Some(o) => copilot_exit(o),
+                None => (None, None),
+            };
+            vec![StreamEvent::ToolEnd {
                 id: id.into(),
-                ok: d.and_then(|d| d.get("success")).and_then(|x| x.as_bool()) != Some(false),
+                ok: d.get("success").and_then(|x| x.as_bool()) != Some(false) && exit_code.unwrap_or(0) == 0,
                 output,
-                exit_code: None,
+                exit_code,
                 duration_ms: None,
-            }])
+            }]
         }
-        _ => None,
+        _ => Vec::new(),
+    }
+}
+
+/// What a Copilot call writes: `create` {path, file_text}, `edit` {path,
+/// old_str, new_str}, else as every CLI's.
+fn copilot_body(input: &Value) -> Option<String> {
+    ["file_text", "new_str"]
+        .iter()
+        .find_map(|k| input.get(*k).and_then(|t| t.as_str()))
+        .filter(|t| !t.is_empty())
+        .map(|t| t.chars().take(20_000).collect())
+        .or_else(|| tool_code_body(input))
+}
+
+/// A Copilot command's output without the line it ends with,
+/// `<shellId: 0 completed with exit code 0>`, and the code in it.
+fn copilot_exit(output: String) -> (Option<String>, Option<i64>) {
+    let (text, last) = output.trim_end().rsplit_once('\n').unwrap_or(("", output.trim_end()));
+    let code = last
+        .strip_prefix("<shellId: ")
+        .and_then(|l| l.strip_suffix('>'))
+        .and_then(|l| l.rsplit_once(" completed with exit code "))
+        .and_then(|(_, c)| c.parse::<i64>().ok());
+    match code {
+        Some(c) => (Some(text.to_string()).filter(|t| !t.trim().is_empty()), Some(c)),
+        None => (Some(output), None),
     }
 }
 
@@ -4075,9 +4136,8 @@ fn generic_usage(v: &Value) -> Option<StreamEvent> {
 }
 
 /// Generic JSONL event parser: looks for the common shapes used by
-/// opencode ({type, sessionID, part:{type,text,tool,state}}) and copilot
-/// ({type:"assistant.*", data:{content,toolName,…}}), then falls back to
-/// any text-ish field so unrecognised event types still surface.
+/// opencode ({type, sessionID, part:{type,text,tool,state}}), then falls back
+/// to any text-ish field so unrecognised event types still surface.
 fn parse_agent_json(v: &Value) -> Option<StreamEvent> {
     let ty = v.get("type").and_then(|t| t.as_str()).unwrap_or("");
 
@@ -4179,7 +4239,7 @@ fn parse_agent_json(v: &Value) -> Option<StreamEvent> {
         return Some(rate_or_error(msg));
     }
 
-    // copilot-style tool events: type contains "tool"
+    // tool events by name: type contains "tool"
     if ty.contains("tool") {
         let name = v
             .pointer("/data/toolName")
@@ -6636,7 +6696,53 @@ mod tests {
         assert!(e.iter().any(|x| matches!(x, StreamEvent::Reasoning { .. })));
     }
 
-    // ---------- copilot / generic ----------
+    // ---------- copilot ----------
+
+    /// Lines as copilot 1.0.129 printed them (offline, a stand-in model): only
+    /// the answer, the thinking, the calls and the errors reach the chat.
+    #[test]
+    fn copilot_shows_only_what_the_model_said_and_did() {
+        for quiet in [
+            r#"{"type":"user.message","data":{"content":"go","transformedContent":"<current_datetime>x</current_datetime>\n\ngo"}}"#,
+            r#"{"type":"instruction.update","data":{"content":"<system_reminder>\nYou are *not* operating in a sandboxed environment\n</system_reminder>","authority":"runtime"}}"#,
+            r#"{"type":"session.tools_updated","data":{"model":"m"},"ephemeral":true}"#,
+            r#"{"type":"assistant.message_delta","data":{"messageId":"1","deltaContent":"All "},"ephemeral":true}"#,
+            r#"{"type":"assistant.message","data":{"content":"","toolRequests":[{"toolCallId":"c","name":"bash"}]}}"#,
+            r#"{"type":"assistant.message","data":{"content":"sub says hi"},"agentId":"a1"}"#,
+            r#"{"type":"assistant.turn_retry","data":{"turnId":"0","reason":"transient_auth_error"}}"#,
+            r#"{"type":"model.call_failure","data":{"statusCode":401,"error":"x"}}"#,
+            r#"{"type":"session.info","data":{"infoType":"model_retry","message":"Request failed. Retrying..."}}"#,
+            r#"{"type":"session.mcp_server_status_changed","data":{"serverName":"broken","status":"pending"}}"#,
+            r#"{"type":"something.new","data":{"text":"not the answer","error":"nor a failure"}}"#,
+        ] {
+            assert!(ev(Provider::Copilot, quiet).is_empty(), "{quiet}");
+        }
+        assert!(matches!(&ev(Provider::Copilot, r#"{"type":"assistant.reasoning","data":{"content":"I think"}}"#)[..], [StreamEvent::Reasoning { text }] if text == "I think"));
+        // a server that didn't start doesn't fail the turn
+        let e = ev(Provider::Copilot, r#"{"type":"session.mcp_server_status_changed","data":{"serverName":"broken","status":"failed","error":"failed to spawn MCP server process","errorClassification":"os_not_found"}}"#);
+        assert!(matches!(&e[..], [StreamEvent::Info { message, detail: Some(d) }] if message.contains("broken") && d.contains("mcp_failed") && d.contains("failed to spawn")), "{e:?}");
+        let e = ev(Provider::Copilot, r#"{"type":"session.error","data":{"errorType":"query","message":"Auto is unavailable for this account"}}"#);
+        assert!(matches!(&e[..], [StreamEvent::Error { message }] if message == "Auto is unavailable for this account"), "{e:?}");
+        let e = ev(Provider::Copilot, r#"{"type":"result","sessionId":"s1","exitCode":0,"usage":{"premiumRequests":0}}"#);
+        assert!(matches!(&e[..], [StreamEvent::SessionStarted { cli_session_id }] if cli_session_id == "s1"), "{e:?}");
+    }
+
+    #[test]
+    fn copilot_calls_are_rows_with_their_output() {
+        let e = ev(Provider::Copilot, r#"{"type":"tool.execution_start","data":{"toolCallId":"c1","toolName":"create","arguments":{"path":"a.ts","file_text":"let a"}}}"#);
+        assert!(matches!(&e[..], [StreamEvent::ToolStart { id, name, body: Some(b), .. }] if id == "c1" && name == "create" && b == "let a"), "{e:?}");
+        let e = ev(Provider::Copilot, r#"{"type":"tool.shell_output","data":{"toolCallId":"c2","stream":"stdout","text":"line 1\n","sequence":0}}"#);
+        assert!(matches!(&e[..], [StreamEvent::ToolOutput { id, delta }] if id == "c2" && delta == "line 1\n"), "{e:?}");
+        let end = |content: &str| {
+            let line = json!({"type": "tool.execution_complete", "data": {"toolCallId": "c2", "success": true, "result": {"content": content}}});
+            ev(Provider::Copilot, &line.to_string()).remove(0)
+        };
+        assert!(matches!(end("a\nb\n<shellId: 0 completed with exit code 0>"), StreamEvent::ToolEnd { ok: true, output: Some(o), exit_code: Some(0), .. } if o == "a\nb"));
+        assert!(matches!(end("<shellId: 0 completed with exit code 2>"), StreamEvent::ToolEnd { ok: false, output: None, exit_code: Some(2), .. }));
+        assert!(matches!(end("File a.ts updated"), StreamEvent::ToolEnd { ok: true, output: Some(o), exit_code: None, .. } if o == "File a.ts updated"));
+        let e = ev(Provider::Copilot, r#"{"type":"tool.execution_complete","data":{"toolCallId":"c3","success":false,"error":{"message":"No match found","code":"failure"}}}"#);
+        assert!(matches!(&e[..], [StreamEvent::ToolEnd { ok: false, output: Some(o), .. }] if o == "No match found"), "{e:?}");
+    }
 
     #[test]
     fn copilot_content_text() {
