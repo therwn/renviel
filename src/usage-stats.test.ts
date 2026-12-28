@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ChatMsg, Session } from "./api";
+import type { ChatMsg, Session, UsageStats } from "./api";
 import {
   accountAttribution,
   accountKey,
@@ -11,8 +11,8 @@ import {
   type Attribute,
 } from "./lib/usage-stats";
 import { dailyActivity } from "./lib/usage-heatmap";
-import { fmtQuota, resetIn, windowExpired, windowLeft } from "./components/usage-ui";
-import { setCurrentLanguage } from "./i18n";
+import { fmtQuota, quotaSourceNote, resetIn, windowExpired, windowLabel, windowLeft } from "./components/usage-ui";
+import { setCurrentLanguage, t as tr } from "./i18n";
 
 const DAY = 86400_000;
 /** by provider only (what usage-stats does when no accounts are given) */
@@ -275,6 +275,15 @@ describe("quota windows", () => {
     expect(windowExpired(live)).toBe(false);
     expect(windowLeft(live)).toBe(30);
     expect(resetIn(future)).not.toBeNull();
+  });
+
+  it("names a window by its length, a plan's own limit where the CLI gives none", () => {
+    const label = (window_minutes: number) => windowLabel({ window_minutes, used_percent: 1, resets_at: null }, (k) => tr("en", k));
+    expect([0, 1440, 10080, 43200].map(label)).toEqual(["Plan limit", "Daily", "Weekly", "Monthly"]);
+    const q = [{ window_minutes: 300, used_percent: 5, resets_at: null }];
+    const stats = { quota: q, quota_live: false } as UsageStats;
+    expect(quotaSourceNote(stats, "grok", (k) => k)).toBe("usage.stale");
+    expect(quotaSourceNote(stats, "claude", (k) => k)).toBe("usage.fromLastTurn");
   });
 
   it("leaves reset windows out of the account menu and dates far resets", () => {

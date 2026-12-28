@@ -4882,6 +4882,49 @@ pub fn codex_usage_windows(api: &Value) -> Vec<Quota> {
         .collect()
 }
 
+/// The Grok Build plan's limit, asked of the CLI itself: `grok usage --json`
+/// (its bundled guide; ~5 s on a signed-in 2.0.25, and nothing left running).
+/// None = an older CLI (there the command only prints a session's usage),
+/// signed out, or an answer without a percentage.
+pub fn fetch_grok_usage(bin: &Path, home: &Path) -> Option<(Quota, Option<String>)> {
+    if cli_version(bin)? < (1, 0, 116) {
+        return None;
+    }
+    let mut cmd = base_std_command(bin);
+    cmd.args(["usage", "--json"]).env("GROK_HOME", home);
+    // the CLI's own switch: a read must not replace the program
+    cmd.env("GROK_DISABLE_AUTOUPDATER", "1");
+    for var in Provider::Grok.auth_env_vars() {
+        cmd.env_remove(var);
+    }
+    pin_to_app_dir(&mut cmd);
+    no_console_window_std(&mut cmd);
+    let out = output_within(cmd, std::time::Duration::from_secs(20))?;
+    grok_usage_window(&serde_json::from_slice(&out).ok()?)
+}
+
+/// {status: "ok", plan, period: "weekly" | "monthly" | null, usedPercent,
+/// resetsAt (ISO)} → the plan's one window; a period the CLI doesn't name has
+/// length 0 ("Plan limit" in the views, a free plan's).
+fn grok_usage_window(v: &Value) -> Option<(Quota, Option<String>)> {
+    if v.get("status").and_then(|s| s.as_str()) != Some("ok") {
+        return None;
+    }
+    let used_percent = v.get("usedPercent")?.as_f64().filter(|u| u.is_finite() && *u >= 0.0)?;
+    let window_minutes = match v.get("period").and_then(|p| p.as_str()) {
+        Some("weekly") => 7 * 1440,
+        Some("monthly") => 30 * 1440,
+        _ => 0,
+    };
+    let resets_at = v
+        .get("resetsAt")
+        .and_then(|r| r.as_str())
+        .and_then(|r| chrono::DateTime::parse_from_rfc3339(r).ok())
+        .map(|t| t.timestamp().to_string());
+    let plan = v.get("plan").and_then(|p| p.as_str()).map(|p| one_line(p, 40)).filter(|p| !p.is_empty());
+    Some((Quota { window_minutes, used_percent, resets_at }, plan))
+}
+
 /// Maps a wham/usage window {used_percent, limit_window_seconds, reset_at}
 /// into the rollout-style shape parse_quota_window expects. A missing
 /// window (null) stays null — its defaults would read as a real, empty
@@ -7168,6 +7211,20 @@ mod tests {
     fn null_error_field_is_not_a_failure() {
         let e = ev(Provider::OpenCode, r#"{"type":"text","error":null,"part":{"text":"hi"}}"#);
         assert!(!e.iter().any(|x| matches!(x, StreamEvent::Error { .. } | StreamEvent::UsageLimit { .. })));
+    }
+
+    /// the shape a signed-in 2.0.25 printed (a free plan names no period)
+    #[test]
+    fn grok_usage_becomes_the_plans_window() {
+        let read = |s: &str| grok_usage_window(&serde_json::from_str(s).unwrap());
+        let (q, plan) = read(r#"{"status":"ok","plan":"Free","period":null,"usedPercent":12.5,"resetsAt":"2027-01-03T15:40:53Z","payAsYouGo":{"mode":"disabled"},"partialFailure":null}"#).unwrap();
+        assert_eq!((q.window_minutes, q.used_percent, q.resets_at.as_deref(), plan.as_deref()), (0, 12.5, Some("1798990853"), Some("Free")));
+        let (q, plan) = read(r#"{"status":"ok","plan":null,"period":"weekly","usedPercent":100,"resetsAt":null}"#).unwrap();
+        assert_eq!((q.window_minutes, q.resets_at, plan), (10080, None, None));
+        assert_eq!(read(r#"{"status":"ok","period":"monthly","usedPercent":1}"#).unwrap().0.window_minutes, 43200);
+        // no number = no bar; never a made-up 0 %
+        assert!(read(r#"{"status":"ok","plan":"Free","usedPercent":null}"#).is_none());
+        assert!(read(r#"{"status":"signed_out","usedPercent":3}"#).is_none());
     }
 
     #[test]

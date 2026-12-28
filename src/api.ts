@@ -1141,7 +1141,7 @@ export interface UsagePeriods {
 
 export interface UsageStats {
   quota?: Quota[] | null;
-  /** `quota` was read from the provider just now (codex); false = the
+  /** `quota` was read from the provider just now (codex, grok); false = the
    *  snapshot the last turn / last live read stored */
   quota_live?: boolean;
   plan_type?: string | null;

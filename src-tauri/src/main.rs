@@ -4264,6 +4264,18 @@ fn build_usage_stats(profile: &Profile, settings: &Settings) -> Result<UsageStat
         }
     }
 
+    // Grok Build's plan (an API key or an own endpoint has none)
+    if profile.provider == Provider::Grok && profile.endpoint.is_none() && profile.auth_kind.as_deref() != Some("apikey") {
+        let home = profile.home_dir.clone().unwrap_or_else(|| profile.provider.default_home());
+        let cli_use = installer::use_cli(Provider::Grok).ok();
+        let bin = engine::resolve_binary(Provider::Grok, settings).filter(|_| cli_use.is_some());
+        if let Some((window, name)) = bin.and_then(|b| engine::fetch_grok_usage(&b, &home)) {
+            quota = Some(vec![window]);
+            quota_live = true;
+            plan = name.or(plan);
+        }
+    }
+
     // no live read and no stored snapshot yet: the newest rollout's tail (the
     // same data a turn's post-scrape stores, so a snapshot wins). Codex only
     // — no other CLI writes rate limits to its session files, and a claude

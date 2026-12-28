@@ -196,6 +196,8 @@ export const app = {
     // usage
     "usage.noProfiles": "No signed-in accounts yet.",
     "usage.creditsValue": "{n} credits",
+    "usage.window.plan": "Plan limit",
+    "usage.window.monthly": "Monthly",
     "usage.window.weekly": "Weekly",
     "usage.window.daily": "Daily",
     "usage.window.session": "Session ({h}h)",
@@ -529,6 +531,8 @@ export const app = {
 
     "usage.noProfiles": "Henüz giriş yapılmış hesap yok.",
     "usage.creditsValue": "{n} kredi",
+    "usage.window.plan": "Plan limiti",
+    "usage.window.monthly": "Aylık",
     "usage.window.weekly": "Haftalık",
     "usage.window.daily": "Günlük",
     "usage.window.session": "Oturum ({h}sa)",

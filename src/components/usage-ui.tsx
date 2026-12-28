@@ -47,6 +47,9 @@ export function resetIn(resets_at?: string | null, tr: Tr = tt): string | null {
 }
 
 export function windowLabel(w: Quota, tr: Tr = tt): string {
+  // no length named (Grok Build's free plan)
+  if (w.window_minutes <= 0) return tr("usage.window.plan");
+  if (w.window_minutes >= 28 * 1440) return tr("usage.window.monthly");
   if (w.window_minutes >= 10080) return tr("usage.window.weekly");
   if (w.window_minutes >= 1440) return tr("usage.window.daily");
   return tr("usage.window.session", { h: Math.round(w.window_minutes / 60) });
@@ -58,11 +61,11 @@ export function barColor(remaining: number): string {
   return "var(--ok)";
 }
 
-/** what a non-live quota is: codex's live read failed, or (every other
+/** what a non-live quota is: a live read (Codex, Grok Build) failed, or (every other
  *  provider) the snapshot the last turn left behind */
 export function quotaSourceNote(stats: UsageStats, provider: string, tr: Tr = tt): string | null {
   if (!stats.quota?.length || stats.quota_live) return null;
-  return tr(provider === "codex" ? "usage.stale" : "usage.fromLastTurn");
+  return tr(provider === "codex" || provider === "grok" ? "usage.stale" : "usage.fromLastTurn");
 }
 
 /** Quota → "5h %42 · 04:33" for the account menu. Windows that reset since
@@ -76,7 +79,9 @@ export function fmtQuota(q?: Quota[] | null, now = Date.now()): string | null {
   return live
     .map((w) => {
       const win =
-        w.window_minutes >= 1440
+        w.window_minutes <= 0
+          ? tt("usage.window.plan")
+          : w.window_minutes >= 1440
           ? tt("chat.quota.days", { n: Math.round(w.window_minutes / 1440) })
           : w.window_minutes >= 60
             ? tt("chat.quota.hours", { n: Math.round(w.window_minutes / 60) })
