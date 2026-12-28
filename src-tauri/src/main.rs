@@ -57,6 +57,7 @@ mod prompt_input;
 mod keep_awake;
 mod linear;
 mod link_walk;
+mod live_text;
 mod mcp_secrets;
 mod lossy_lines;
 mod model;
@@ -6347,6 +6348,10 @@ async fn send_message(
     let found = target.as_ref().map(|p| {
         let bin = engine::resolve_binary(p.provider, &early_settings);
         let gap = bin.as_deref().and_then(installer::node_gap);
+        // which version it is, for the flags that need one (asked once per file)
+        if let Some(bin) = bin.as_deref().filter(|_| p.provider == Provider::Grok || (p.provider == Provider::Claude && armed.is_some())) {
+            engine::cli_version(bin);
+        }
         (p.id.clone(), bin, gap)
     });
     let (profile, session, settings, bin) = {
@@ -8116,6 +8121,7 @@ async fn run_attempt(
     let mut grok_refused = false;
     let grok_yolo = provider == Provider::Grok && cmd.as_std().get_args().any(|a| a == "--yolo");
     let mut opencode_refused = engine::OpencodeRefusal::default();
+    let mut live_text = live_text::LiveText::default();
     let opencode_reads = cmd.as_std().get_args().collect::<Vec<_>>().windows(2).any(|w| w[0] == "--agent" && w[1] == "plan");
     // latest main-thread context fill (claude-shaped streams)
     let mut fill: Option<u64> = None;
@@ -8218,7 +8224,8 @@ async fn run_attempt(
                         if provider == Provider::OpenCode {
                             opencode_refused.see(&line);
                         }
-                        engine::parse_event(provider, &line)
+                        let evs = engine::parse_event(provider, &line);
+                        if matches!(provider, Provider::Copilot | Provider::Grok) { live_text.on_line(&line, evs) } else { evs }
                     }
                 };
                 let evs = if provider == Provider::Claude { claude_tools.on_line(&line, evs) } else { evs };

@@ -274,6 +274,40 @@ pub(crate) fn grok_2_installed() -> Option<bool> {
     is_grok_2(&known.filter(|b| b.exists()).or_else(|| resolve_binary(Provider::Grok, &Settings::default()))?)
 }
 
+/// program → (its file's time, its version)
+type Asked = std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, Option<crate::installer::Ver>)>;
+static VERSIONS: std::sync::Mutex<Option<Asked>> = std::sync::Mutex::new(None);
+
+fn version_key(bin: &Path) -> (PathBuf, Option<std::time::SystemTime>) {
+    let real = std::fs::canonicalize(bin).unwrap_or_else(|_| bin.to_path_buf());
+    let stamp = std::fs::metadata(&real).and_then(|m| m.modified()).ok();
+    (real, stamp)
+}
+
+/// The version `bin` says it is, asked once per file. Runs the program: never
+/// under a lock (a turn asks before it takes any, `known_version` reads it).
+pub(crate) fn cli_version(bin: &Path) -> Option<crate::installer::Ver> {
+    let (real, stamp) = version_key(bin);
+    if let Some((_, v)) = VERSIONS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().get(&real).filter(|(t, _)| *t == stamp) {
+        return *v;
+    }
+    let v = version_answer(bin).and_then(|a| version_in(&a));
+    VERSIONS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(real, (stamp, v));
+    v
+}
+
+/// [`cli_version`] if it was asked already: a flag that needs a version is
+/// left out otherwise.
+fn known_version(bin: &Path) -> Option<crate::installer::Ver> {
+    let (real, stamp) = version_key(bin);
+    VERSIONS.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&real).filter(|(t, _)| *t == stamp)?.1
+}
+
+/// "1.19.6", "opencode v2.6.7", "grok 2.0.25 (…)", "2.1.352 (Claude Code)"
+fn version_in(answer: &str) -> Option<crate::installer::Ver> {
+    answer.split_whitespace().find_map(crate::installer::parse_ver)
+}
+
 /// Whether `bin` is OpenCode 2, another program under the same command name
 /// (npm `@opencode/cli`; Homebrew and opencode.ai's installer give it too).
 /// Renviel runs 1.x: 2.x has none of its `run --dir`, `models --verbose` and
@@ -281,22 +315,9 @@ pub(crate) fn grok_2_installed() -> Option<bool> {
 /// rules (checked on 2.6.7). Told by where the file lives, else by asking it
 /// for its version, once per file.
 pub(crate) fn is_opencode_2(bin: &Path) -> bool {
-    /// program → (its file's time, whether it is 2.x)
-    type Asked = std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, bool)>;
-    static ASKED: std::sync::Mutex<Option<Asked>> = std::sync::Mutex::new(None);
-    let real = std::fs::canonicalize(bin).unwrap_or_else(|_| bin.to_path_buf());
-    let target = crate::installer::shim_target(bin).unwrap_or_else(|| real.clone());
-    if let Some(known) = opencode_2_by_path(&target) {
-        return known;
-    }
-    let stamp = std::fs::metadata(&real).and_then(|m| m.modified()).ok();
-    if let Some((_, v)) = ASKED.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().get(&real).filter(|(t, _)| *t == stamp) {
-        return *v;
-    }
+    let target = crate::installer::shim_target(bin).unwrap_or_else(|| version_key(bin).0);
     // no answer counts as 1.x: the turn then says what is wrong
-    let two = version_answer(bin).is_some_and(|a| opencode_major(&a).is_some_and(|m| m >= 2));
-    ASKED.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(real, (stamp, two));
-    two
+    opencode_2_by_path(&target).unwrap_or_else(|| cli_version(bin).is_some_and(|v| v.0 >= 2))
 }
 
 /// `is_opencode_2` from the file's place alone; None = the place says nothing.
@@ -311,11 +332,6 @@ fn opencode_2_by_path(real: &Path) -> Option<bool> {
     }
     let at = parts.iter().position(|p| *p == "Cellar")?;
     crate::installer::parse_ver(parts.get(at + 2)?).map(|v| v.0 >= 2)
-}
-
-/// "1.19.6" / "opencode v2.6.7" → 1 / 2
-fn opencode_major(answer: &str) -> Option<u64> {
-    crate::installer::parse_ver(answer.split_whitespace().last()?).map(|v| v.0)
 }
 
 /// What `bin --version` prints, given five seconds.
@@ -1505,6 +1521,11 @@ pub fn build_command_with(
                 cmd.arg(prompt);
             }
             cmd.arg("--output-format").arg("streaming-messages-json");
+            // the answer as it is written (live_text.rs). Tried on 1.0.116 and
+            // 2.0.25; an older one may refuse the turn over an unknown flag
+            if known_version(bin).is_some_and(|v| v >= (1, 0, 116)) {
+                cmd.arg("--include-partial-messages");
+            }
             if let Some(id) = &session.cli_session_id {
                 cmd.arg("-r").arg(id);
             }
@@ -3680,8 +3701,11 @@ fn parse_value(provider: Provider, v: &Value) -> Vec<StreamEvent> {
         Provider::Codex => codex_exec_tool(v).unwrap_or_else(|| parse_codex(v).into_iter().collect()),
         // claude --include-partial-messages: token deltas ride in
         // `stream_event`s (Anthropic API stream events); the full message
-        // still follows and the runner drops its duplicate text
-        Provider::Claude if v.get("type").and_then(|t| t.as_str()) == Some("stream_event") => {
+        // still follows and the runner drops its duplicate text (Grok's
+        // flag of the same name prints the same lines: live_text.rs)
+        // a subagent's own words aren't the answer
+        Provider::Grok if v.get("type").and_then(|t| t.as_str()) == Some("stream_event") && v.get("parent_tool_use_id").is_some_and(|p| !p.is_null()) => Vec::new(),
+        Provider::Claude | Provider::Grok if v.get("type").and_then(|t| t.as_str()) == Some("stream_event") => {
             let d = &v["event"]["delta"];
             match (v.pointer("/event/type").and_then(|t| t.as_str()), d.get("type").and_then(|t| t.as_str())) {
                 (Some("content_block_delta"), Some("text_delta")) => d
@@ -3859,7 +3883,11 @@ fn parse_copilot(v: &Value) -> Vec<StreamEvent> {
     let d = v.get("data").unwrap_or(&Value::Null);
     let s = |k: &str| d.get(k).and_then(|x| x.as_str()).filter(|x| !x.trim().is_empty());
     let sub = v.get("agentId").is_some_and(|a| !a.is_null());
+    let piece = || d.get("deltaContent").and_then(|t| t.as_str()).filter(|t| !t.is_empty()).map(String::from);
     match v.get("type").and_then(|t| t.as_str()).unwrap_or("") {
+        // the pieces, then the whole (live_text.rs leaves out what was shown)
+        "assistant.message_delta" if !sub => piece().map(|text| StreamEvent::TextDelta { text }).into_iter().collect(),
+        "assistant.reasoning_delta" if !sub => piece().map(|text| StreamEvent::ReasoningDelta { text }).into_iter().collect(),
         "assistant.message" if !sub => s("content").map(|t| StreamEvent::Text { text: t.into() }).into_iter().collect(),
         "assistant.reasoning" if !sub => s("content").map(|t| StreamEvent::Reasoning { text: t.into() }).into_iter().collect(),
         "session.error" if !sub => vec![classify_error(s("message").unwrap_or("turn failed").to_string())],
@@ -6822,7 +6850,7 @@ mod tests {
             r#"{"type":"user.message","data":{"content":"go","transformedContent":"<current_datetime>x</current_datetime>\n\ngo"}}"#,
             r#"{"type":"instruction.update","data":{"content":"<system_reminder>\nYou are *not* operating in a sandboxed environment\n</system_reminder>","authority":"runtime"}}"#,
             r#"{"type":"session.tools_updated","data":{"model":"m"},"ephemeral":true}"#,
-            r#"{"type":"assistant.message_delta","data":{"messageId":"1","deltaContent":"All "},"ephemeral":true}"#,
+            r#"{"type":"assistant.message_delta","data":{"messageId":"1","deltaContent":"sub says"},"agentId":"a1","ephemeral":true}"#,
             r#"{"type":"assistant.message","data":{"content":"","toolRequests":[{"toolCallId":"c","name":"bash"}]}}"#,
             r#"{"type":"assistant.message","data":{"content":"sub says hi"},"agentId":"a1"}"#,
             r#"{"type":"assistant.turn_retry","data":{"turnId":"0","reason":"transient_auth_error"}}"#,
@@ -6834,6 +6862,7 @@ mod tests {
             assert!(ev(Provider::Copilot, quiet).is_empty(), "{quiet}");
         }
         assert!(matches!(&ev(Provider::Copilot, r#"{"type":"assistant.reasoning","data":{"content":"I think"}}"#)[..], [StreamEvent::Reasoning { text }] if text == "I think"));
+        assert!(matches!(&ev(Provider::Copilot, r#"{"type":"assistant.message_delta","data":{"messageId":"1","deltaContent":"All "},"ephemeral":true}"#)[..], [StreamEvent::TextDelta { text }] if text == "All "));
         // a server that didn't start doesn't fail the turn
         let e = ev(Provider::Copilot, r#"{"type":"session.mcp_server_status_changed","data":{"serverName":"broken","status":"failed","error":"failed to spawn MCP server process","errorClassification":"os_not_found"}}"#);
         assert!(matches!(&e[..], [StreamEvent::Info { message, detail: Some(d) }] if message.contains("broken") && d.contains("mcp_failed") && d.contains("failed to spawn")), "{e:?}");
@@ -6929,10 +6958,36 @@ mod tests {
         ] {
             assert_eq!(opencode_2_by_path(Path::new(path)), want, "{path}");
         }
-        assert_eq!(opencode_major("1.19.6\n"), Some(1));
-        assert_eq!(opencode_major("opencode v2.6.7\n"), Some(2));
-        assert_eq!(opencode_major(""), None);
+        for (says, want) in [
+            ("1.19.6\n", Some((1, 19, 6))),
+            ("opencode v2.6.7\n", Some((2, 6, 7))),
+            ("grok 2.0.25 (d45bc0d81417, public 1.0.116) [unified]\n", Some((2, 0, 25))),
+            ("2.1.352 (Claude Code)", Some((2, 1, 352))),
+            ("", None),
+        ] {
+            assert_eq!(version_in(says), want, "{says}");
+        }
         assert!(explain_cli_error(Provider::OpenCode, "Unrecognized flag: --dir in command opencode run").is_some());
+    }
+
+    /// Grok's live text: the flag only for a version it was tried on, and
+    /// only once the turn asked which one this is
+    #[cfg(unix)]
+    #[test]
+    fn grok_writes_its_answer_live_from_the_version_it_was_tried_on() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("renviel-gv-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (says, want) in [("grok 1.0.41 (x)", false), ("grok 1.0.116 (x)", true), ("grok 2.0.25 (x, public 1.0.116) [unified]", true), ("?", false)] {
+            let bin = dir.join(uuid::Uuid::new_v4().to_string());
+            std::fs::write(&bin, format!("#!/bin/sh\necho '{says}'\n")).unwrap();
+            std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let live = || args_of(&turn_cmd_with(&bin, Provider::Grok, &dir, "go", "yolo", &|_| {})).contains(&"--include-partial-messages".to_string());
+            assert!(!live(), "{says}: not asked yet");
+            cli_version(&bin);
+            assert_eq!(live(), want, "{says}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// a copy whose place says nothing is asked, and only once
