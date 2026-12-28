@@ -580,11 +580,20 @@ pub fn command_of(how: &Method) -> Option<String> {
         // copy elsewhere), and admin rights where this user can't write there
         Method::NpmGlobal { pkg, prefix, writable } => {
             let sudo = if !writable && cfg!(not(target_os = "windows")) { "sudo " } else { "" };
-            Some(format!("{sudo}npm install -g --prefix \"{}\" {pkg}@latest", prefix.display()))
+            Some(format!("{sudo}npm install -g --prefix \"{}\" {}", prefix.display(), installer::npm_spec(pkg)))
         }
         Method::Brew { name, cask: false, .. } => Some(format!("brew upgrade {name}")),
         Method::Brew { name, cask: true, .. } => Some(format!("brew upgrade --cask {name}")),
         _ => None,
+    }
+}
+
+/// OpenCode 2 is no update of a 1.x copy (`engine::is_opencode_2`): with
+/// Homebrew's newest a 2.x, the installed 1.x is the newest there is.
+fn same_line(p: Provider, latest: String, installed: Option<&str>) -> String {
+    match installed {
+        Some(i) if p == Provider::OpenCode && installer::parse_ver(&latest).is_some_and(|v| v.0 >= 2) => i.to_string(),
+        _ => latest,
     }
 }
 
@@ -594,7 +603,7 @@ pub fn status(p: Provider, bin: Option<&Path>, overridden: bool, force: bool) ->
     let installed = installed_of(&how, real.as_deref());
     let latest = match how {
         Method::Pinned => Some(installer::ANTIGRAVITY_VERSION.to_string()),
-        _ => source_of(p, &how).and_then(|s| latest(&s, force)).map(|(v, _)| v),
+        _ => source_of(p, &how).and_then(|s| latest(&s, force)).map(|(v, _)| v).map(|v| same_line(p, v, installed.as_deref())),
     };
     let available = match (&how, &latest, &installed) {
         (Method::None, ..) => false,
@@ -631,7 +640,7 @@ pub fn auto_due(p: Provider, how: &Method, real: Option<&Path>) -> bool {
     }
     if let Some(src) = source_of(p, how) {
         let Some((latest, true)) = latest(&src, false) else { return false };
-        if !installed_of(how, real).is_some_and(|i| newer(&latest, &i)) {
+        if !installed_of(how, real).is_some_and(|i| newer(&same_line(p, latest.clone(), Some(&i)), &i)) {
             return false;
         }
         // an own command already started for this newest version changes
@@ -731,6 +740,14 @@ mod tests {
 
     /// Messages of 2026-12-07 (a Node CLI's updater and Grok's after a wake
     /// from sleep) and npm's are offline; an update's other failures aren't.
+    #[test]
+    fn opencode_2_is_never_offered_as_an_update() {
+        let of = |p, latest: &str| same_line(p, latest.into(), Some("1.18.30"));
+        assert_eq!(of(Provider::OpenCode, "2.5.1"), "1.18.30");
+        assert_eq!(of(Provider::OpenCode, "1.19.6"), "1.19.6");
+        assert_eq!(of(Provider::Codex, "2.5.1"), "2.5.1");
+    }
+
     /// Antigravity's agent moves with Renviel's pin, without asking a registry;
     /// a copy the person named, or an `agy` from anywhere else, is theirs.
     #[test]
@@ -945,7 +962,7 @@ mod tests {
     fn the_command_names_the_prefix_and_admin_rights() {
         let ro = Method::NpmGlobal { pkg: "opencode-ai", prefix: PathBuf::from("/usr/local"), writable: false };
         let cmd = command_of(&ro).unwrap();
-        assert!(cmd.contains("--prefix \"/usr/local\" opencode-ai@latest"), "{cmd}");
+        assert!(cmd.contains("--prefix \"/usr/local\" opencode-ai@1"), "{cmd}");
         #[cfg(not(target_os = "windows"))]
         assert!(cmd.starts_with("sudo "));
         let rw = Method::NpmGlobal { pkg: "x", prefix: PathBuf::from("/u/.nvm/versions/node/v22"), writable: true };

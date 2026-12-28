@@ -183,6 +183,17 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   must stop the whole tree from both places that do it (`child.kill()` alone
   ended the npm shim first and the CLI under it went on), and a CLI may take
   over a minute to say its first word (`START`).
+- **OpenCode is 1.x** (2026-12-28). OpenCode 2 is a rewrite with the same
+  command name (npm `@opencode/cli`; Homebrew's `opencode` and opencode.ai's
+  installer give it since September 2026), and Renviel can't run it: no `run
+  --dir` / `--variant`, no `models --verbose`, no `serve --pure`, sign-ins in a
+  database instead of auth.json, no `OPENCODE_PERMISSION` (a Plan run wrote a
+  file), and a turn goes to the person's running background server, on that
+  server's account. `engine::is_opencode_2` (by path, else `--version`) makes a
+  2.x on PATH count as none, so Renviel installs its own 1.x beside it;
+  `npm_spec` asks for `opencode-ai@1`; Homebrew's 2.x is never offered over a
+  1.x (`cli_updates::same_line`). 1.x gets critical fixes only, no end date
+  found. A 1.x can't open a data folder a 2.x began.
 - **OpenCode can't ask** (measured offline on 1.19.6, 2026-12-25): without
   `--auto`, `opencode run` answers its own permission question with no and ends
   the turn there, exit code 0 and not a word from the model (a file outside the

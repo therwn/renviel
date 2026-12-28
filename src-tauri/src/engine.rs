@@ -274,6 +274,68 @@ pub(crate) fn grok_2_installed() -> Option<bool> {
     is_grok_2(&known.filter(|b| b.exists()).or_else(|| resolve_binary(Provider::Grok, &Settings::default()))?)
 }
 
+/// Whether `bin` is OpenCode 2, another program under the same command name
+/// (npm `@opencode/cli`; Homebrew and opencode.ai's installer give it too).
+/// Renviel runs 1.x: 2.x has none of its `run --dir`, `models --verbose` and
+/// `serve --pure`, keeps its sign-ins elsewhere and ignores the read-only
+/// rules (checked on 2.6.7). Told by where the file lives, else by asking it
+/// for its version, once per file.
+pub(crate) fn is_opencode_2(bin: &Path) -> bool {
+    static ASKED: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, bool)>>> = std::sync::Mutex::new(None);
+    let real = std::fs::canonicalize(bin).unwrap_or_else(|_| bin.to_path_buf());
+    let target = crate::installer::shim_target(bin).unwrap_or_else(|| real.clone());
+    if let Some(known) = opencode_2_by_path(&target) {
+        return known;
+    }
+    let stamp = std::fs::metadata(&real).and_then(|m| m.modified()).ok();
+    if let Some((_, v)) = ASKED.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().get(&real).filter(|(t, _)| *t == stamp) {
+        return *v;
+    }
+    // no answer counts as 1.x: the turn then says what is wrong
+    let two = version_answer(bin).is_some_and(|a| opencode_major(&a).is_some_and(|m| m >= 2));
+    ASKED.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(real, (stamp, two));
+    two
+}
+
+/// `is_opencode_2` from the file's place alone; None = the place says nothing.
+fn opencode_2_by_path(real: &Path) -> Option<bool> {
+    let parts: Vec<&str> = real.components().filter_map(|c| c.as_os_str().to_str()).collect();
+    if let Some(at) = parts.iter().rposition(|p| *p == "node_modules") {
+        return match parts.get(at + 1) {
+            Some(&"@opencode") => Some(true),
+            Some(p) if p.starts_with("opencode-") => Some(false),
+            _ => None,
+        };
+    }
+    let at = parts.iter().position(|p| *p == "Cellar")?;
+    crate::installer::parse_ver(parts.get(at + 2)?).map(|v| v.0 >= 2)
+}
+
+/// "1.19.6" / "opencode v2.6.7" → 1 / 2
+fn opencode_major(answer: &str) -> Option<u64> {
+    crate::installer::parse_ver(answer.split_whitespace().last()?).map(|v| v.0)
+}
+
+/// What `bin --version` prints, given five seconds.
+fn version_answer(bin: &Path) -> Option<String> {
+    use std::io::Read;
+    let mut c = base_std_command(bin);
+    c.arg("--version").current_dir(std::env::temp_dir()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut child = c.spawn().ok()?;
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while child.try_wait().ok()?.is_none() {
+        if std::time::Instant::now() > until {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let mut out = String::new();
+    child.stdout.take()?.take(4096).read_to_string(&mut out).ok()?;
+    Some(out)
+}
+
 pub fn resolve_binary(provider: Provider, settings: &Settings) -> Option<PathBuf> {
     let found = find_binary(provider, settings);
     if provider == Provider::Grok {
@@ -303,6 +365,9 @@ fn find_binary(provider: Provider, settings: &Settings) -> Option<PathBuf> {
                 .binary_candidates()
                 .iter()
                 .find_map(|name| which(name))
+                // OpenCode 2 counts as none: Renviel then installs its own 1.x
+                // beside it
+                .filter(|b| provider != Provider::OpenCode || !is_opencode_2(b))
         })
         .or_else(|| vscode_ext_binary(provider))
 }
@@ -502,6 +567,10 @@ pub fn explain_cli_error(provider: Provider, output: &str) -> Option<&'static st
             "Pi has no service signed in on this account. Sign it in again (Settings → Provider accounts → Sign in again) and pick a service.",
         ),
         Provider::Claude if claude_other_sign_in(output) => Some(OTHER_SIGN_IN),
+        // a 2.x named in Settings, the one way it still gets here
+        Provider::OpenCode if output.contains("Unrecognized flag: --dir") => Some(
+            "Renviel works with OpenCode 1, and the path in Settings points to OpenCode 2. Clear that path and install OpenCode from Renviel.",
+        ),
         _ => None,
     }
 }
@@ -6625,6 +6694,42 @@ mod tests {
     }
 
     // ---------- helpers ----------
+
+    #[test]
+    fn opencode_2_is_told_from_1() {
+        for (path, want) in [
+            ("/opt/homebrew/lib/node_modules/@opencode/cli/bin/opencode", Some(true)),
+            ("/Users/u/.renviel/cli/lib/node_modules/opencode-ai/bin/opencode.exe", Some(false)),
+            ("/p/node_modules/opencode-ai/node_modules/opencode-darwin-arm64/bin/opencode", Some(false)),
+            ("/opt/homebrew/Cellar/opencode/2.5.1/bin/opencode", Some(true)),
+            ("/opt/homebrew/Cellar/opencode/1.19.6/bin/opencode", Some(false)),
+            ("/Users/u/.opencode/bin/opencode", None),
+        ] {
+            assert_eq!(opencode_2_by_path(Path::new(path)), want, "{path}");
+        }
+        assert_eq!(opencode_major("1.19.6\n"), Some(1));
+        assert_eq!(opencode_major("opencode v2.6.7\n"), Some(2));
+        assert_eq!(opencode_major(""), None);
+        assert!(explain_cli_error(Provider::OpenCode, "Unrecognized flag: --dir in command opencode run").is_some());
+    }
+
+    /// a copy whose place says nothing is asked, and only once
+    #[cfg(unix)]
+    #[test]
+    fn an_unplaced_opencode_is_asked_for_its_version() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("renviel-oc-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, says, want) in [("one", "1.19.6", false), ("two", "opencode v2.6.7", true)] {
+            let bin = dir.join(name);
+            std::fs::write(&bin, format!("#!/bin/sh\necho x >> \"{}\"\necho '{says}'\n", dir.join(format!("{name}.log")).display())).unwrap();
+            std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(is_opencode_2(&bin), want, "{name}");
+            assert_eq!(is_opencode_2(&bin), want, "{name}");
+            assert_eq!(std::fs::read_to_string(dir.join(format!("{name}.log"))).unwrap().lines().count(), 1);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_refused_resume_says_what_to_do() {

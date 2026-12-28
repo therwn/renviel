@@ -531,7 +531,8 @@ export const INSTALL: Record<Provider, { cmd?: string; url: string }> = {
     cmd: WIN ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash",
     url: "https://code.claude.com/docs/en/setup",
   },
-  opencode: { cmd: "npm i -g opencode-ai", url: "https://opencode.ai/docs" },
+  // 1.x: OpenCode 2 is another program under the same command (engine.rs is_opencode_2)
+  opencode: { cmd: "npm i -g opencode-ai@1", url: "https://opencode.ai/v1/docs/" },
   copilot: {
     cmd: "npm i -g @github/copilot",
     url: "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli",

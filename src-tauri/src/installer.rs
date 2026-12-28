@@ -62,6 +62,12 @@ pub fn npm_package(p: Provider) -> Option<&'static str> {
     }
 }
 
+/// What npm is asked for: the newest version, for OpenCode the newest 1.x
+/// (2.x is another package today; this keeps it so for Renviel's copies).
+pub fn npm_spec(pkg: &str) -> String {
+    format!("{pkg}@{}", if pkg == "opencode-ai" { "1" } else { "latest" })
+}
+
 /// Own install scripts a package can't work without. npm 11.19 only warns
 /// about scripts outside `allow-scripts`, npm 12 skips them: opencode-ai's
 /// postinstall puts the platform binary in place of a stub that just says
@@ -1104,7 +1110,7 @@ pub fn update_once(
             let argv: Vec<OsString> = ["install", "-g", "--no-fund", "--no-audit", "--prefix"]
                 .map(OsString::from)
                 .into_iter()
-                .chain([prefix.clone().into_os_string(), OsString::from(format!("{pkg}@latest"))])
+                .chain([prefix.clone().into_os_string(), OsString::from(npm_spec(pkg))])
                 .collect();
             let mut c = system_npm(&npm, &argv);
             c.current_dir(crate::store::app_dir());
@@ -1300,7 +1306,7 @@ fn install(app: &AppHandle, p: Provider) -> Result<(), String> {
     // (and nothing half-written is left in the person's own npm cache)
     let cache = crate::store::app_dir().join("tmp").join(format!("npm-cache-{}", uuid::Uuid::new_v4().simple()));
     argv.extend([OsString::from("--cache"), cache.clone().into_os_string()]);
-    argv.extend([OsString::from("--prefix"), prefix.into_os_string(), OsString::from(pkg)]);
+    argv.extend([OsString::from("--prefix"), prefix.into_os_string(), OsString::from(npm_spec(pkg))]);
     let cmd = match npm {
         Npm::Private => {
             let mut c = Command::new(private_node().ok_or("node-missing")?);
