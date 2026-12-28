@@ -1184,7 +1184,11 @@ impl Driver {
                     vec![StreamEvent::info(msg)]
                 } else {
                     self.last_error = Some(msg.clone());
-                    vec![engine::classify_error(msg)]
+                    // the kinds that are a limit whatever the text says (a
+                    // gateway words its own): usage, spend and rate limits
+                    // (codex 0.180.0's `codexErrorInfo`)
+                    let limit = p.pointer("/error/codexErrorInfo").and_then(Value::as_str).is_some_and(|k| k.ends_with("LimitExceeded"));
+                    vec![if limit { StreamEvent::UsageLimit { message: msg } } else { engine::classify_error(msg) }]
                 }
             }
             // answered — here, or by codex itself (the turn moved on)
@@ -1894,11 +1898,9 @@ impl Driver {
             // question isn't a permission: answering grants nothing, so any
             // turn a person watches shows the card, whatever its mode — only
             // approvals are Supervised-only (exec can't ask, and the other
-            // modes promise not to). Codex offers the tool only in its Plan
-            // collaboration mode (or with the `default_mode_request_user_input`
-            // feature), neither of which Renviel turns on, so today no turn
-            // gets here; nobody watches an unattended one, which gets no
-            // answers at once instead of waiting forever.
+            // modes promise not to). Codex has offered the tool in its default
+            // mode too since 0.172.0; nobody watches an unattended turn, which
+            // gets no answers at once instead of waiting forever.
             "item/tool/requestUserInput" => {
                 let questions = user_input_questions(p);
                 if self.spec.unattended || questions.is_empty() {
@@ -3030,6 +3032,13 @@ mod tests {
         assert_eq!(d.on_line(upd).len(), 1); // only the context again
         let ev = d.on_line(r#"{"method":"error","params":{"threadId":"th-1","turnId":"t","willRetry":false,"error":{"message":"You've hit your usage limit."}}}"#);
         assert!(matches!(&ev[0], StreamEvent::UsageLimit { .. }));
+        // a gateway's own words: the kind says it is a limit
+        for (kind, want) in [("gatewaySpendLimitExceeded", true), ("modelNotFound", false)] {
+            let line = json!({"method": "error", "params": {"threadId": "th-1", "turnId": "t", "willRetry": false,
+                "error": {"message": "Ask your admin.", "codexErrorInfo": kind}}});
+            assert_eq!(matches!(&d.on_line(&line.to_string())[0], StreamEvent::UsageLimit { .. }), want, "{kind}");
+        }
+        d.on_line(r#"{"method":"error","params":{"threadId":"th-1","turnId":"t","willRetry":false,"error":{"message":"You've hit your usage limit."}}}"#);
         // the failed turn repeats it: reported once
         let ev = d.on_line(r#"{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"t","items":[],"status":"failed","error":{"message":"You've hit your usage limit."}}}}"#);
         assert!(d.finished);
