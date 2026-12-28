@@ -22,9 +22,15 @@ pub struct LiveText {
 }
 
 /// The line that opens a block. The quotes keep an answer that talks about
-/// these events out: inside a JSON string they are escaped.
+/// these events out: inside a JSON string they are escaped. A subagent's
+/// (Copilot's `agentId`, Grok's `parent_tool_use_id`) opens none of ours: its
+/// pieces aren't shown, and the answer it came in the middle of goes on.
 fn opens_block(line: &str) -> bool {
-    line.contains("\"content_block_start\"") || line.contains("\"assistant.message_start\"") || line.contains("\"assistant.turn_start\"")
+    if !["\"content_block_start\"", "\"assistant.message_start\"", "\"assistant.turn_start\""].iter().any(|t| line.contains(t)) {
+        return false;
+    }
+    let v: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
+    ["agentId", "parent_tool_use_id"].iter().all(|k| v.get(k).is_none_or(|a| a.is_null()))
 }
 
 /// Whether `whole` is one of the blocks shown in pieces; that one is forgotten.
@@ -130,6 +136,34 @@ mod tests {
             json!({"type": "assistant.message_delta", "agentId": "x", "data": {"deltaContent": "inner"}}),
         ];
         assert_eq!(run(Provider::Copilot, &lines), ("hello there bye".into(), vec!["whole".into()], "let me think".into(), 1));
+    }
+
+    /// a subagent that starts to write while the answer comes doesn't cut it in two
+    #[test]
+    fn a_subagent_opens_no_block_of_the_answer() {
+        let l = |t: &str, d: serde_json::Value| json!({"type": t, "data": d});
+        let lines = [
+            l("assistant.message_start", json!({"messageId": "a"})),
+            l("assistant.message_delta", json!({"deltaContent": "The answer "})),
+            json!({"type": "assistant.turn_start", "agentId": "x", "data": {}}),
+            json!({"type": "assistant.message_start", "agentId": "x", "data": {"messageId": "s"}}),
+            json!({"type": "assistant.message_delta", "agentId": "x", "data": {"deltaContent": "inner"}}),
+            l("assistant.message_delta", json!({"deltaContent": "is 42."})),
+            l("assistant.message", json!({"content": "The answer is 42."})),
+        ];
+        assert_eq!(run(Provider::Copilot, &lines), ("The answer is 42.".into(), vec![], String::new(), 0));
+        let ev = |e: serde_json::Value, parent: serde_json::Value| json!({"type": "stream_event", "event": e, "parent_tool_use_id": parent});
+        let open = || json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text"}});
+        let text = |t: &str| json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": t}});
+        let lines = [
+            ev(open(), json!(null)),
+            ev(text("The answer "), json!(null)),
+            ev(open(), json!("c1")),
+            ev(text("inner"), json!("c1")),
+            ev(text("is 42."), json!(null)),
+            json!({"type": "assistant", "message": {"id": "m", "role": "assistant", "content": [{"type": "text", "text": "The answer is 42."}]}, "parent_tool_use_id": null}),
+        ];
+        assert_eq!(run(Provider::Grok, &lines), ("The answer is 42.".into(), vec![], String::new(), 0));
     }
 
     /// Grok 1.0.116 / 2.0.25: one line at the end holds the whole message

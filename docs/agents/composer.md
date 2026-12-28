@@ -224,8 +224,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   shimmers violet-white with a glow in the menu and the composer chip
   (`.effort-ultra-text`; the chip only twice, see below); reduced motion
   stills it. Codex's `persistent` (GPT-6.3 Astra: a
-  job of up to 24 hours) is no level here: `catalog::CODEX_PERSISTENT` is left
-  out of the list and never sent. One effective effort
+  job of up to 24 hours) is no level here: `catalog::CODEX_PERSISTENT` is a row
+  of its own, once turned on in Settings. One effective effort
   drives the chip, the Effort row and the tick — the session's if the model offers it,
   else Settings → provider default, else the model default. Message hover
   rows reveal on `group-hover` / `group-has-[:focus-visible]` (not `focus-within` — a mouse click left

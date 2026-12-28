@@ -10658,6 +10658,8 @@ fn switch_provider(
         // (maybe an API-key Codex, maybe a CLI with no such switch) starts off
         if cur_id != target_profile_id {
             sess.fast = false;
+            // so was Codex's persistent mode: it can use up that account's plan
+            sess.effort = sess.effort.take().filter(|e| e != catalog::CODEX_PERSISTENT);
             // what the old account's CLI ran says nothing of the new one's
             sess.last_model = None;
         }

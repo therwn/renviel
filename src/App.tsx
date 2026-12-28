@@ -181,7 +181,7 @@ import { bindingFor, bindingLabel, type BindingId } from "./lib/keybindings";
 import { ComputerUseAsk } from "./components/ComputerUseAsk";
 import { DeviceAsk } from "./components/DeviceAsk";
 import { captureErrorText, captureText, toastCaptureError } from "./lib/window-capture";
-import { defaultModelFor, forgetModels, persistentAllowed } from "./lib/models";
+import { defaultModelFor, forgetModels, PERSISTENT, persistentAllowed } from "./lib/models";
 import { forgetMade, leftBehind, terminalMayEnd } from "./lib/sign-in";
 import { toastFolderTrust } from "./components/FolderTrustCard";
 import { LoginLayer } from "./components/LoginScreen";
@@ -2435,6 +2435,8 @@ export default function App() {
           await api.setSessionResumeAt(f.id, null);
           toast(tt("chat.resume.fired", { title: f.title }));
           if (settingsRef.current?.notify_done) void notify(tt("chat.resume.fired", { title: f.title }), f.title);
+          // Codex's persistent mode needs the person near the Stop button
+          if (f.effort === PERSISTENT) await api.setSessionEffort(f.id, null);
           // the same road as "retry" on that message: the dead turn is cut off and the request goes again
           await sendTo(f.id, req.text, req.attachments, req.index);
           await refreshSessions();

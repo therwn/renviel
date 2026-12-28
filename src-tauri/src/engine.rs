@@ -291,7 +291,23 @@ pub(crate) fn cli_version(bin: &Path) -> Option<crate::installer::Ver> {
     if let Some((_, v)) = VERSIONS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().get(&real).filter(|(t, _)| *t == stamp) {
         return *v;
     }
-    let v = version_answer(bin).and_then(|a| version_in(&a));
+    // no answer in time (a cold start, a virus scan) says nothing of the
+    // program: asked again, though not by every turn of a program that hangs
+    const AGAIN: std::time::Duration = std::time::Duration::from_secs(120);
+    static SILENT: std::sync::Mutex<Vec<(PathBuf, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
+    if SILENT.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(p, at)| *p == real && at.elapsed() < AGAIN) {
+        return None;
+    }
+    let answer = version_answer(bin);
+    {
+        let mut silent = SILENT.lock().unwrap_or_else(|e| e.into_inner());
+        silent.retain(|(p, _)| *p != real);
+        if answer.is_none() {
+            silent.push((real, std::time::Instant::now()));
+            return None;
+        }
+    }
+    let v = answer.and_then(|a| version_in(&a));
     VERSIONS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(real, (stamp, v));
     v
 }

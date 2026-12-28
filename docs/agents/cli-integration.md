@@ -334,7 +334,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   `engine::effort_for_model` lets it through only as the session's own pick,
   on a model that lists it, over the app-server; never as a Settings default,
   through `exec`, in an unattended run, a side run or a fork, and an import
-  can't turn it on. Switched off, the next turn is back at the model's default
+  can't turn it on. It doesn't follow the chat to another account or into a
+  plan's new session, and "Continue automatically after the reset" clears it
+  before it sends. Switched off, the next turn is back at the model's default
   (0.180.0, offline and with a Plus account). There a one-line request ended
   in 7 s like any other, and an interrupt ended a `sleep` at once; how long a
   large one runs was not tried. A wait Codex chooses (`sleep` item) is a row,

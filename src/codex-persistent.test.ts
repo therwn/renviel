@@ -5,6 +5,8 @@ import { IMPORT_NEVER } from "./lib/settings-import";
 import { t as translate } from "./i18n";
 import catalogRs from "../src-tauri/src/catalog.rs?raw";
 import pickerTsx from "./components/AccountModelPicker.tsx?raw";
+import mainRs from "../src-tauri/src/main.rs?raw";
+import appTsx from "./App.tsx?raw";
 import settingsTsx from "./components/SettingsModal.tsx?raw";
 
 // Codex's Persistent: a day of work in one message, so it is offered only once
@@ -36,6 +38,14 @@ describe("Codex's Persistent", () => {
     expect(translate("en", "chat.effort.persistentDesc")).toMatch(/up to a day.*plan's limit.*Stop/);
     expect(pickerTsx).toContain('t("chat.effort.persistentDesc")');
     expect(settingsTsx).toContain('checked={s.codex_persistent === true}');
+  });
+
+  it("never goes on without the person: not after a limit's reset, not on another account", () => {
+    const resume = appTsx.slice(appTsx.indexOf("api.setSessionResumeAt(f.id, null)"));
+    expect(resume.indexOf("f.effort === PERSISTENT")).toBeGreaterThan(0);
+    expect(resume.indexOf("f.effort === PERSISTENT")).toBeLessThan(resume.indexOf("sendTo(f.id"));
+    const moved = mainRs.slice(mainRs.indexOf("fn switch_provider("));
+    expect(moved.slice(0, 6000)).toContain("sess.effort.take().filter(|e| e != catalog::CODEX_PERSISTENT)");
   });
 
   it("is never turned on by an imported file", () => {

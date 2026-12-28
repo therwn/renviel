@@ -15,7 +15,8 @@ fn seeded_from(src: &Session, title: String, seed: String) -> Session {
     let mut s = crate::new_session(src.profile_id.clone(), src.workdir.clone());
     s.title = title;
     s.model = src.model.clone();
-    s.effort = src.effort.clone();
+    // (Codex's persistent mode is picked in the chat it runs in)
+    s.effort = src.effort.clone().filter(|e| e != crate::catalog::CODEX_PERSISTENT);
     s.web_search = src.web_search;
     s.extra_dirs = src.extra_dirs.clone();
     s.worktree = src.worktree.clone();
@@ -195,6 +196,16 @@ mod tests {
         let mut m = ChatMsg::new(role, kind, text);
         m.ts = ts;
         m
+    }
+
+    /// Codex's persistent mode stays in the chat it was picked in
+    #[test]
+    fn a_seeded_session_takes_the_effort_but_not_persistent() {
+        let mut src = crate::new_session("p".into(), "/work/app".into());
+        for (picked, taken) in [("high", Some("high")), (crate::catalog::CODEX_PERSISTENT, None)] {
+            src.effort = Some(picked.into());
+            assert_eq!(seeded_from(&src, "t".into(), "seed".into()).effort.as_deref(), taken);
+        }
     }
 
     /// a source of two turns and a fork of its first that went on twice

@@ -951,9 +951,17 @@ mod saved {
         out
     }
 
-    /// a list saved before `placeholder_model` rows were left out drops them
-    fn runnable(models: Vec<ModelInfo>) -> Vec<ModelInfo> {
-        models.into_iter().filter(|m| !placeholder_model(&m.slug, &m.display_name)).collect()
+    /// a list saved before `placeholder_model` rows were left out drops them,
+    /// and one saved while `CODEX_PERSISTENT` was among the levels moves it out
+    pub(super) fn runnable(models: Vec<ModelInfo>) -> Vec<ModelInfo> {
+        let mut models: Vec<ModelInfo> = models.into_iter().filter(|m| !placeholder_model(&m.slug, &m.display_name)).collect();
+        for m in &mut models {
+            let all = m.efforts.len();
+            m.efforts.retain(|e| e != CODEX_PERSISTENT);
+            m.persistent |= m.efforts.len() < all;
+            m.default_effort = m.default_effort.take().filter(|e| e != CODEX_PERSISTENT);
+        }
+        models
     }
 
     pub fn forget(profile_id: &str) {
@@ -1384,6 +1392,15 @@ mod tests {
     /// provider: every account's saved list of the installed CLI build (one
     /// row per model), never another build's; with none, the hand-kept list,
     /// which is not the CLI's own.
+    /// a list an earlier version saved had it among the levels
+    #[test]
+    fn a_saved_list_keeps_persistent_out_of_the_levels() {
+        let raw = serde_json::json!({"slug": "gpt-6.3-astra", "display_name": "GPT-6.3 Astra", "description": "", "efforts": ["low", CODEX_PERSISTENT], "default_effort": CODEX_PERSISTENT});
+        let m: ModelInfo = serde_json::from_value(raw).unwrap();
+        let m = saved::runnable(vec![m]).remove(0);
+        assert_eq!((m.efforts, m.default_effort, m.persistent), (vec!["low".to_string()], None, true));
+    }
+
     #[test]
     fn known_offline_reads_the_saved_lists_of_this_cli_build() {
         let dir = std::env::temp_dir().join(format!("renviel-known-offline-{}", std::process::id()));
