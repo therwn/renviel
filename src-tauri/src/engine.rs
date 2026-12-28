@@ -501,8 +501,19 @@ pub fn explain_cli_error(provider: Provider, output: &str) -> Option<&'static st
         Provider::Pi if output.contains("No models available") => Some(
             "Pi has no service signed in on this account. Sign it in again (Settings → Provider accounts → Sign in again) and pick a service.",
         ),
+        Provider::Claude if claude_other_sign_in(output) => Some(OTHER_SIGN_IN),
         _ => None,
     }
+}
+
+const OTHER_SIGN_IN: &str = "Claude Code won't continue this conversation with this account's sign-in. Send your message again to carry on in a copy of it.";
+
+/// Claude Code refused to resume a conversation another sign-in began (2.1.341
+/// on, rolling out; an account signed in again as someone else, one moved to an
+/// API key). It names its own ways on, which are flags: the next turn takes the
+/// copy (`main::go_on_in_a_copy`), never `--allow-account-switch`.
+pub fn claude_other_sign_in(message: &str) -> bool {
+    message.contains("--fork-session") || message.contains("--allow-account-switch")
 }
 
 pub(crate) fn profile_home(profile: &Profile) -> PathBuf {
@@ -5623,7 +5634,16 @@ fn parse_claude(v: &Value) -> Vec<StreamEvent> {
                     json!({"code": "auto_unchecked", "n": unchecked}),
                 ));
             }
-            out.push(if is_err && unchecked == 0 { classify_error(result_error_text(v)) } else { StreamEvent::Done { ok: true } });
+            out.push(if is_err && unchecked == 0 {
+                let text = result_error_text(v);
+                if claude_other_sign_in(&text) {
+                    StreamEvent::Error { message: format!("{OTHER_SIGN_IN}\n\n{text}") }
+                } else {
+                    classify_error(text)
+                }
+            } else {
+                StreamEvent::Done { ok: true }
+            });
             out
         }
         _ => Vec::new(),
@@ -6605,6 +6625,16 @@ mod tests {
     }
 
     // ---------- helpers ----------
+
+    #[test]
+    fn a_refused_resume_says_what_to_do() {
+        let line = json!({"type": "result", "subtype": "error_during_execution", "is_error": true,
+            "errors": ["This session was started with another account. To continue in a copy on the current sign-in, add --fork-session."]});
+        let evs = parse_event(Provider::Claude, &line.to_string());
+        assert!(matches!(evs.last(), Some(StreamEvent::Error { message }) if message.starts_with(OTHER_SIGN_IN) && claude_other_sign_in(message)), "{evs:?}");
+        assert_eq!(explain_cli_error(Provider::Claude, "add --allow-account-switch (same session)"), Some(OTHER_SIGN_IN));
+        assert_eq!(explain_cli_error(Provider::Claude, "something else"), None);
+    }
 
     /// documented for claude 2.1.337 on: a `success` result with `is_error`,
     /// whose text is the answer (here one that talks about a rate limit)

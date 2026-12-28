@@ -47,7 +47,14 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   reasoning (Codex: encrypted) belongs to the account that wrote it, and whether
   a real backend accepts it for ANOTHER account was not established, so the
   dialog has "Resume the CLI's own session when the account is of the same
-  provider" (off = a handoff note instead). Verified offline on the real
+  provider" (off = a handoff note instead). Claude Code refuses to resume
+  another sign-in's conversation (2.1.341 on, rolling out), so an imported one
+  is resumed as the CLI's own copy (`fork_pending` → `--fork-session`), and an
+  API-key or endpoint account gets the note. A session refused later (the
+  account signed in again as someone else) goes on the same way with the next
+  message (`engine::claude_other_sign_in`, `main::go_on_in_a_copy`); never
+  `--allow-account-switch` or an env switch. Not seen with real accounts.
+  Verified offline on the real
   binaries: `import_sessions::tests::real_claude_resumes_an_installed_transcript`
   (fake-anthropic.py) and `real_codex_resumes_an_installed_rollout`
   (`python3 src-tauri/scripts/fake-responses.py 18931 - <log>`, which now logs

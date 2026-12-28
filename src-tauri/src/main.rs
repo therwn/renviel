@@ -4005,11 +4005,17 @@ fn import_terminal_session(provider: Provider, id: String, profile_id: String, n
     // session will run in; everything else carries on from a handoff note
     // a session of this account that still resumes the installed copy keeps it
     let in_use = state.store.lock().unwrap().sessions.values().any(|o| o.profile_id == profile.id && o.cli_session_id.as_deref() == Some(id.as_str()));
+    // a terminal chat of another sign-in: an API key can't resume it at all
+    let refused = provider == Provider::Claude && bills_per_token(&profile);
     let native = native.unwrap_or(true)
         && profile.provider == provider
+        && !refused
         && import_sessions::install_for_resume(&profile, provider, &path, &id, &workdir.to_string_lossy(), in_use);
     if native {
         s.cli_session_id = Some(id.clone());
+        // Claude Code resumes another sign-in's conversation only as a copy
+        // under a new id, and which one began this is not known
+        s.fork_pending = provider == Provider::Claude;
     } else {
         s.seed_context = handoff::import_seed(&s, Some(provider));
     }
@@ -4018,6 +4024,31 @@ fn import_terminal_session(provider: Provider, id: String, profile_id: String, n
     store.save_session(&s);
     import_sessions::remember_import(provider, &id, &s.id);
     Ok(s)
+}
+
+/// The account runs on an API key or an endpoint: Claude Code can't make its
+/// copy of another sign-in's conversation there ("a copy needs a sign-in with a
+/// known organization").
+fn bills_per_token(profile: &Profile) -> bool {
+    auth_kind(profile).as_deref() == Some("apikey")
+}
+
+/// After Claude Code refused to resume a conversation another sign-in began
+/// (`engine::claude_other_sign_in`): the next turn takes the CLI's own way on,
+/// a copy under a new id, or, where that can't be made (an API key, a copy
+/// refused too), starts afresh from a handoff note. `began` = the session as
+/// the refused turn found it.
+fn go_on_in_a_copy(sess: &mut Session, began: &Session, no_copy: bool) {
+    if no_copy || began.fork_pending {
+        sess.seed_context = handoff::resume_seed(sess, Some(Provider::Claude));
+        sess.cli_session_id = None;
+        sess.cli_cost = None;
+        sess.cli_instructions = None;
+        sess.fork_pending = false;
+    } else {
+        sess.cli_session_id = began.cli_session_id.clone();
+        sess.fork_pending = true;
+    }
 }
 
 fn tt_import_dropped(n: usize) -> String {
@@ -7579,6 +7610,9 @@ async fn run_turn(
                 turn_compacted(&typed, bare_command, codex_compact, &tool_lines),
                 sess.cli_instructions.take(),
             );
+            if provider == Provider::Claude && last_error.as_ref().is_some_and(|(m, _)| engine::claude_other_sign_in(m)) {
+                go_on_in_a_copy(sess, &session, bills_per_token(&profile));
+            }
             if let Some(m) = real_model {
                 sess.last_model = Some(m);
             }
@@ -15068,6 +15102,33 @@ mod tests {
         assert!(!never(false, true, false, false, None, true), "a stopped turn stays stopped");
     }
 
+    /// Claude Code won't resume another sign-in's conversation: the next turn
+    /// asks for its copy, and where that can't be made goes on from a note.
+    #[test]
+    fn a_conversation_of_another_sign_in_goes_on_in_a_copy() {
+        use super::go_on_in_a_copy;
+        let mut s = super::new_session("p".into(), std::env::temp_dir());
+        for (role, text) in [("user", "first request"), ("assistant", "first answer"), ("user", "second request")] {
+            s.messages.push(crate::model::ChatMsg::new(role, "text", text));
+        }
+        s.cli_session_id = Some("theirs".into());
+        let began = s.clone();
+        go_on_in_a_copy(&mut s, &began, false);
+        assert!(s.fork_pending && s.cli_session_id.as_deref() == Some("theirs") && s.seed_context.is_none());
+        // the copy was refused as well
+        let began = s.clone();
+        go_on_in_a_copy(&mut s, &began, false);
+        assert!(!s.fork_pending && s.cli_session_id.is_none());
+        let note = s.seed_context.unwrap();
+        assert!(note.contains("first request") && !note.contains("second request"), "{note}");
+        // an API key has no copy to ask for
+        let mut key = began.clone();
+        key.fork_pending = false;
+        let was = key.clone();
+        go_on_in_a_copy(&mut key, &was, true);
+        assert!(!key.fork_pending && key.cli_session_id.is_none() && key.seed_context.is_some());
+    }
+
     /// A turn's cost is the CLI's own number and is counted once: Claude's
     /// running total becomes what it grew by (the totals are the ones the real
     /// 2.1.289 printed over a session: 0.00064, resumed 0.00268, forked 0.00332),
@@ -15103,6 +15164,8 @@ mod tests {
         // before this was tracked): its history isn't this turn's, so no cost, but the
         // total is kept and the NEXT turn has one
         let (none, base) = turn_cost(Provider::Claude, Some("T"), None, &ran(4.2, true), Some("T"));
+        // (the same when the import's first turn makes the CLI's copy, under a new id)
+        assert_eq!(turn_cost(Provider::Claude, Some("T"), None, &ran(4.2, true), Some("T2")), (None, kept("T2", 4.2)));
         assert_eq!(none, None);
         assert!(close(turn_cost(Provider::Claude, Some("T"), base.as_ref(), &ran(4.5, true), Some("T")).0, 0.3));
         // the total kept belongs to another CLI session
