@@ -65,8 +65,7 @@ Moved verbatim from `AGENTS.md` (Release / CI) on 2026-11-26; the index is in `A
   the beta feed. GitHub's "latest" must be the new release (the stable feed
   and the site's downloads follow it): check `gh release view --json
   isLatest` afterwards and `gh release edit <tag> --latest` if needed.
-  The beta feed never moves backwards (`betaVerdict`), so the first 0.0.x
-  left it at 1.0.0 until it was uploaded by hand once. Rerunning for a tag
+  The beta feed never moves backwards (`betaVerdict`). Rerunning for a tag
   that is already published re-uploads with `--clobber` (no draft stage: its
   files change as they upload, `latest.json` last). Everything before
   the upload is local and fails closed (a failed build or notarization
@@ -131,7 +130,7 @@ Moved verbatim from `AGENTS.md` (Release / CI) on 2026-11-26; the index is in `A
   Use `GITHUB_TOKEN=$(gh auth token)`, or GitHub's limit leaves most repositories
   unchecked. Report in `scripts/out/catalog-watch.md`; tests in
   `src/catalog-watch.test.ts`.
-  **The first public release ran 2026-10-02** (`release.sh v1.0.0 --publish
+  **The first public release ran 2026-10-02** (`release.sh <tag> --publish
   --notes <file>`, 9 minutes start to finish with warm caches: both macOS
   targets build, sign and go to Apple, Windows cross-compiles while Apple
   works, both notarizations came back Accepted within minutes). Expected
@@ -170,7 +169,7 @@ Moved verbatim from `AGENTS.md` (Release / CI) on 2026-11-26; the index is in `A
   Verified: the render on stand-in files (ruby -c on the cask), 4 vitest. Not
   verified: `brew audit` / `brew install` and `winget validate` (neither tool was run).
   **Decided 2026-10-21**: nothing is submitted (no tap, no winget PR) while every
-  build was 1.0.0 — a published manifest whose hash stops matching at the next
+  build had the same version — a published manifest whose hash stops matching at the next
   upload is a broken package with Renviel's name on it. The drafts stay ready
   (versions move since 2026-10-25; submitting is still the owner's call).
   **2026-10-26**: still not submitted — `brew` isn't

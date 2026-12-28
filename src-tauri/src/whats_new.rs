@@ -103,7 +103,7 @@ pub fn pick(list: &Value) -> Vec<Release> {
             continue;
         }
         let tag = r.get("tag_name").and_then(Value::as_str).unwrap_or("");
-        // the 0.x line only: the rolling `beta` tag and the old 1.0.0 builds are not it
+        // the 0.x line only: the rolling `beta` tag is not it
         let Some(version) = tag.strip_prefix("v0.").map(|v| format!("0.{v}")) else { continue };
         let body = r.get("body").and_then(Value::as_str).unwrap_or("");
         let notes = notes_of(body);

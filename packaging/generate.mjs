@@ -4,7 +4,7 @@
 // uploads, submits or opens a pull request. See packaging/README.md.
 //
 //   node packaging/generate.mjs --dir <folder with Renviel_<v>_aarch64.dmg, _x64.dmg, _x64-setup.exe>
-//   node packaging/generate.mjs --mac-arm <sha256> --mac-intel <sha256> --win <sha256> [--version 1.0.0]
+//   node packaging/generate.mjs --mac-arm <sha256> --mac-intel <sha256> --win <sha256> [--version 0.0.76]
 //
 // The version defaults to src-tauri/tauri.conf.json's; --date sets winget's ReleaseDate.
 

@@ -16,7 +16,7 @@ Install lines once published: `brew install --cask therwn/renviel/renviel` and
 
 ```bash
 # from the folder release.sh built into (the .dmg files and the -setup.exe)
-node packaging/generate.mjs --dir <folder> [--version 1.0.0] [--date 2026-10-10]
+node packaging/generate.mjs --dir <folder> [--version 0.0.76] [--date 2026-10-10]
 # or with sums you already have
 node packaging/generate.mjs --mac-arm <sha256> --mac-intel <sha256> --win <sha256>
 ```

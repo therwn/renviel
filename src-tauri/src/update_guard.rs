@@ -2,7 +2,7 @@
 //! SIGNATURE instead of the feed.
 //!
 //! A release can be rebuilt under the same version (release.sh reruns over its
-//! tag; until 2026-10-25 every build was 1.0.0, now each release bumps 0.0.x),
+//! tag),
 //! so which of two builds is the later one used to rest on the feed's
 //! `pub_date` — an unsigned field of `latest.json`. Whoever can write the
 //! releases repository's assets could put an older, validly signed build of the

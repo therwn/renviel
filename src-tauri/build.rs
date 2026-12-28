@@ -1,7 +1,7 @@
 fn main() {
     // release.sh stamps every build of a release with one time: the updater
-    // compares it with the feed's `pub_date`, so a rebuilt 1.0.0 still
-    // reaches installed 1.0.0 copies while the version stays put (see
+    // compares it with the feed's `pub_date`, so a rebuilt release
+    // still reaches installed copies of the same version (see
     // main::update_is_newer). Local builds get 0 = only a higher version
     // counts as an update.
     println!("cargo:rerun-if-env-changed=RENVIEL_BUILD_TS");

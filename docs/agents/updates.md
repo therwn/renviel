@@ -10,7 +10,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   stable = `/releases/latest/download/latest.json`, beta =
   `/releases/download/beta/latest.json` (`main::update_endpoint`).
   **Versions: 0.0.x, one more per release, and the app is a beta** (owner,
-  2026-10-25; until then every build was 1.0.0, 2026-09-26 → 10-22). The
+  2026-10-25; until then every build had one and the same number). The
   first of the new line is 0.0.1; bump `tauri.conf.json`, `src-tauri/Cargo.toml`
   (+ Cargo.lock), `package.json` (+ package-lock.json) together before each
   release, then 0.0.2 and on (the usage worker takes 0.x.y with y ≤ 99: go to
@@ -18,9 +18,11 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   publish those as GitHub prereleases, which `releases/latest`, the stable
   feed and the site's downloads skip); "Beta" is said by the app (About:
   "Version 0.0.1 · Beta", the Beta report tab) and the site's badge ("Renviel
-  v0.0.1 beta is out"). The old v1.0.0 release stays in the releases repo; a
-  copy of 1.0.0 sees 0.0.x as older and is never offered it (only the owner
-  used it: reinstall by hand). release.sh still stamps every build with one
+  v0.0.1 beta is out"). The builds from before 0.0.1 carried a number the app
+  hasn't reached: their release is gone, and the usage worker counts such a copy
+  as unknown (`backend/src/usage.ts` `EARLY`). **Before a real 1.0.0** take that
+  out, and the 0.x-only filters in `whats_new.rs pick` and the site's
+  `pickReleases`. release.sh still stamps every build with one
   `RENVIEL_BUILD_TS` (build.rs → `env!`, local builds = 0) as the feed's
   `pub_date`; the updater's `version_comparator` (`update_is_newer`) takes a
   higher version, or the SAME version built later (a rerun over a tag). A
