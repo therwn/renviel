@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { t } from "../i18n";
+import { pickedAccounts, setReach } from "@/lib/mcp-access";
 import { envFieldText, envFieldValue, isMcpSecretRef } from "@/lib/mcp-secrets";
 import { useMissingMcpSecrets } from "@/hooks/useMissingMcpSecrets";
 
@@ -88,12 +89,14 @@ function McpAccounts({
   server: McpServer;
   accounts: Profile[];
   lang?: string;
-  onChange: (profiles: string[]) => void;
+  onChange: (reach: Pick<McpServer, "profiles" | "off">) => void;
 }) {
   const T = (k: Parameters<typeof t>[1], v?: Record<string, string | number>) => t(lang, k, v);
-  const picked = (server.profiles ?? []).filter((id) => accounts.some((a) => a.id === id));
+  // null = every account (lib/mcp-access.ts); the + menu switches it per account too
+  const picked = pickedAccounts(server, accounts);
+  const none = picked?.length === 0;
   // limited to accounts that are gone: it reaches nobody now
-  const orphaned = (server.profiles ?? []).length > 0 && picked.length === 0;
+  const orphaned = none && !!server.profiles?.length && !accounts.some((a) => server.profiles!.includes(a.id));
   const chip = (on: boolean) =>
     cn(
       "inline-flex h-6 items-center gap-1.5 rounded-md border px-2 text-label transition-colors",
@@ -103,11 +106,11 @@ function McpAccounts({
     <div className="mt-3">
       <FieldLabel>{T("settings.mcp.accounts")}</FieldLabel>
       <div className="flex flex-wrap gap-1.5">
-        <button type="button" className={chip(picked.length === 0 && !orphaned)} onClick={() => onChange([])}>
+        <button type="button" className={chip(picked === null)} onClick={() => onChange({ profiles: [], off: [] })}>
           {T("settings.mcp.allAccounts")}
         </button>
         {accounts.map((a) => {
-          const on = picked.includes(a.id);
+          const on = !!picked?.includes(a.id);
           return (
             <button
               key={a.id}
@@ -115,7 +118,12 @@ function McpAccounts({
               aria-pressed={on}
               title={accountLine(a, accounts)}
               className={chip(on)}
-              onClick={() => onChange(on ? picked.filter((id) => id !== a.id) : [...picked, a.id])}
+              onClick={() => {
+                // from "All accounts" the first pick limits it to that one
+                if (picked === null) return onChange({ profiles: [a.id], off: [] });
+                const { profiles, off } = setReach(server, a.id, !on);
+                onChange({ profiles, off });
+              }}
             >
               <ProviderLogo provider={a.provider} />
               {uniqueAccountName(a, accounts)}
@@ -124,7 +132,7 @@ function McpAccounts({
         })}
       </div>
       <p className={cn("mt-1 text-caption", orphaned ? "text-warn" : "text-muted-foreground")}>
-        {orphaned ? T("settings.mcp.accountsGone") : T("settings.mcp.accountsHint")}
+        {T(orphaned ? "settings.mcp.accountsGone" : none ? "settings.mcp.accountsNone" : "settings.mcp.accountsHint")}
       </p>
     </div>
   );
@@ -137,6 +145,7 @@ export function McpServerEditor({
   onRemove,
   lang,
   accounts = [],
+  arrive = false,
 }: {
   server: McpServer;
   errors: string[];
@@ -146,8 +155,23 @@ export function McpServerEditor({
   lang?: string;
   /** signed-in accounts the server can be limited to */
   accounts?: Profile[];
+  /** Settings was opened to give this server its key (the + menu's "Add key"):
+   *  the card in view, the caret in its first empty value */
+  arrive?: boolean;
 }) {
   const T = (k: Parameters<typeof t>[1], v?: Record<string, string | number>) => t(lang, k, v);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (!arrive || arrived.current) return;
+    const id = requestAnimationFrame(() => {
+      arrived.current = true;
+      cardRef.current?.scrollIntoView({ block: "center" });
+      const values = [...(cardRef.current?.querySelectorAll<HTMLInputElement>("input[type=password]") ?? [])];
+      values.find((x) => !x.value)?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [arrive]);
   const [args, setArgs] = useState<ArgRow[]>(() =>
     server.args.map((v) => ({ id: uid(), v, stored: isMcpSecretRef(v) ? v : undefined }))
   );
@@ -192,6 +216,7 @@ export function McpServerEditor({
 
   return (
     <div
+      ref={cardRef}
       className={cn(
         "rounded-xl border bg-secondary/30 p-3",
         errors.length ? "border-destructive/50" : "border-border"
@@ -246,7 +271,7 @@ export function McpServerEditor({
           server={server}
           accounts={accounts}
           lang={lang}
-          onChange={(profiles) => onChange({ ...server, profiles })}
+          onChange={(reach) => onChange({ ...server, ...reach })}
         />
       )}
 

@@ -1357,11 +1357,18 @@ pub struct McpServer {
     /// server only one account needs costs the others tokens for nothing.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub profiles: Vec<String>,
+    /// the accounts it is switched off for (the + menu's MCP servers): it wins
+    /// over `profiles`, whose empty list means every account and so can't say
+    /// "none". The server's command and keys stay.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub off: Vec<String>,
 }
 
 impl McpServer {
+    /// mirrored by `lib/mcp-access.ts reaches`
     pub fn applies_to(&self, profile_id: &str) -> bool {
-        self.profiles.is_empty() || self.profiles.iter().any(|p| p == profile_id)
+        let has = |ids: &[String]| ids.iter().any(|p| p == profile_id);
+        (self.profiles.is_empty() || has(&self.profiles)) && !has(&self.off)
     }
 }
 

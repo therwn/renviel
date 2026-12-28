@@ -45,6 +45,10 @@ export const MCP_BRAND_COLORS: Record<string, string> = {
   huggingface: "#FFD21E",
 };
 
+/** marks whose own colour is black or near it: on a dark surface they are drawn
+ *  in the text's colour, or they can't be seen */
+const DARK_MARKS = new Set(["github", "notion", "vercel", "posthog", "sentry"]);
+
 /** catalog id → logo path key, when they differ */
 const LOGO_ALIASES: Record<string, string> = {
   "figma-dev-mode": "figma",
@@ -72,10 +76,13 @@ export function McpLogo({
   className = "h-5 w-5",
   /** monochrome — inherit surrounding text color (for dark surfaces) */
   mono = false,
+  onTheme = false,
 }: {
   id: string;
   className?: string;
   mono?: boolean;
+  /** drawn straight on the app's surface (a menu row), not on a white tile */
+  onTheme?: boolean;
 }) {
   if (id === "playwright") {
     // its own picture is several colours: grey when the surroundings want one
@@ -87,7 +94,7 @@ export function McpLogo({
       <svg
         viewBox="0 0 24 24"
         className={className}
-        fill={mono ? "currentColor" : MCP_BRAND_COLORS[id] ?? MCP_BRAND_COLORS[LOGO_ALIASES[id] ?? ""] ?? "currentColor"}
+        fill={mono || (onTheme && DARK_MARKS.has(id)) ? "currentColor" : MCP_BRAND_COLORS[id] ?? MCP_BRAND_COLORS[LOGO_ALIASES[id] ?? ""] ?? "currentColor"}
       >
         <path d={d} />
       </svg>

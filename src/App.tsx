@@ -173,6 +173,8 @@ import { DiffReviewContext } from "./lib/diff-review-api";
 import { pruneDrafts, removeDraft } from "./lib/drafts";
 import { forgetProfile, pruneProfiles } from "./lib/browser-profile";
 import { SplitPane } from "./components/SplitPane";
+import type { McpMenuActions } from "./components/McpMenu";
+import { mcpEntryOf, setReach } from "@/lib/mcp-access";
 import { SplitButton } from "./components/SplitButton";
 import { useSplitDrag } from "./hooks/useSplitDrag";
 import { besideCandidates, besideFull, sameGeometry, SPLIT_MAX_BESIDE, splitGeometry, splitPaneId, splitShownCount, type SplitGeometry } from "./lib/split";
@@ -503,8 +505,11 @@ export default function App() {
   }, [showSettings]);
   // the Settings page to open on (the terminal's ▶ menu → Shortcuts)
   const [settingsCat, setSettingsCat] = useState<SettingsCat | undefined>();
+  const [settingsMcp, setSettingsMcp] = useState<string | undefined>();
   useEffect(() => {
-    if (!showSettings) setSettingsCat(undefined);
+    if (showSettings) return;
+    setSettingsCat(undefined);
+    setSettingsMcp(undefined);
   }, [showSettings]);
   // first-run tour — replayable from Settings → About
   const [tourOpen, setTourOpen] = useState(false);
@@ -882,7 +887,7 @@ export default function App() {
   // dialog); opening one of them, or any session, closes it
   const [scheduledOpen, setScheduledOpen] = useState(false);
   // Customize (skills + MCP servers): null = closed
-  const [customize, setCustomize] = useState<{ tab: CustomTab; view: CustomView } | null>(null);
+  const [customize, setCustomize] = useState<{ tab: CustomTab; view: CustomView; entry?: string } | null>(null);
   const showMcpDir = customize !== null;
   const setShowMcpDir = (on: boolean) => {
     if (on) {
@@ -3008,6 +3013,7 @@ export default function App() {
                 onOpenSession={(sid) => void pickSession(sid)}
                 onOpenUsage={openUsage}
                 onOpenCustomize={openCustomizeOn}
+                mcpActions={mcpActions}
               />
             </ResizablePanel>
           </Fragment>
@@ -3179,10 +3185,13 @@ export default function App() {
         ...cur,
         mcp_servers: [...(cur.mcp_servers ?? []).filter((x) => x.name !== s.name), s],
       }).catch((e) => toastError(e));
+      // a key the directory calls optional isn't missing (Context7's)
+      const entry = mcpEntryOf(s);
+      const optional = (k: string) => !!entry?.setup?.some((f) => f.key === k && !f.required);
       const missing = Object.entries(s.env)
-        .filter(([, v]) => !v.trim())
+        .filter(([k, v]) => !v.trim() && !optional(k))
         .map(([k]) => k);
-      toast.success(tt("app.mcp.installed", { name: s.name }), {
+      toast.success(tt("app.mcp.installed", { name: entry?.name ?? s.name }), {
         description: missing.length
           ? tt("app.mcp.emptyEnv", { keys: missing.join(", ") })
           : undefined,
@@ -3201,6 +3210,26 @@ export default function App() {
     },
     [saveSettings]
   );
+
+  /** the + menu's MCP servers, for every composer of this window */
+  const mcpActions: McpMenuActions = {
+    toggle: (name, profileId, on) => {
+      const cur = settingsRef.current;
+      if (!cur) return;
+      const mcp_servers = (cur.mcp_servers ?? []).map((s) => (s.name === name ? setReach(s, profileId, on) : s));
+      saveSettings({ ...cur, mcp_servers }).catch((e) => toastError(e));
+    },
+    add: installMcp,
+    manage: (entry) => {
+      closePages();
+      setCustomize({ tab: "mcp", view: entry || !settingsRef.current?.mcp_servers?.length ? "discover" : "yours", entry });
+    },
+    addKey: (name) => {
+      setSettingsMcp(name);
+      setSettingsCat("mcp");
+      setShowSettings(true);
+    },
+  };
 
   const setTheme = useCallback((t: Theme) => {
     setThemeOverride(t);
@@ -3699,6 +3728,7 @@ export default function App() {
         <SettingsModal
           visible={showSettings}
           initialCat={settingsCat}
+          mcpServer={settingsMcp}
           activeSessionId={active?.id ?? null}
           settings={settings}
           profiles={profiles}
@@ -3827,6 +3857,7 @@ export default function App() {
             <CustomizePage
               tab={customize.tab}
               view={customize.view}
+              entry={customize.entry}
               onNav={(tab, view) => setCustomize({ tab, view })}
               profiles={profiles}
               mcpInstalled={mcpInstalled}
@@ -4074,6 +4105,8 @@ export default function App() {
               onAddAccount={() => setSignIn({})}
               onOpenUsage={openUsage}
               onOpenCustomize={openCustomizeOn}
+              mcpServers={settings?.mcp_servers}
+              mcpActions={mcpActions}
               onReviewTurn={reviewTurn}
               onStop={stop}
               onSwitch={requestSwitch}
@@ -4216,10 +4249,7 @@ export default function App() {
                 if (cur) void saveSettings({ ...cur, projects: withFolderAccount(cur.projects, dir, profileId) }).catch((e) => toastError(e));
               }}
               onImportTerminal={() => setImportAsk(true)}
-              onOpenMcp={() => {
-                closePages();
-                setCustomize({ tab: "mcp", view: "yours" });
-              }}
+              mcpActions={mcpActions}
               brief={brief}
               onBriefOpen={openBrief}
               onBriefGotIt={() => markSeen(brief.items)}

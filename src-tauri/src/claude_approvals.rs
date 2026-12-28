@@ -1943,6 +1943,7 @@ for line in sys.stdin:
                 args: vec![root.join("stub.py").display().to_string()],
                 env: [("STUB_MARK".to_string(), mark.display().to_string())].into_iter().collect(),
                 profiles: vec![],
+                off: vec![],
             });
             let session: crate::model::Session = serde_json::from_value(json!({
                 "id": format!("s-{label}"), "title": "t", "workdir": work, "profile_id": "p-claude", "cli_session_id": null,
@@ -2090,6 +2091,7 @@ for line in sys.stdin:
                 args: vec![root.join("stub.py").display().to_string()],
                 env: env.into_iter().collect(),
                 profiles: vec![],
+                off: vec![],
             });
             let session: crate::model::Session = serde_json::from_value(json!({
                 "id": format!("s-{label}"), "title": "t", "workdir": work, "profile_id": "p-claude", "cli_session_id": null,

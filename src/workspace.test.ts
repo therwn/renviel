@@ -252,10 +252,10 @@ describe("live Tasks data", () => {
 
 describe("token use and account safety", () => {
   it("an MCP server keeps the accounts it was limited to through import and updates", () => {
-    const srv = { name: "fetch", command: "uvx", args: ["mcp-server-fetch"], env: {}, profiles: ["p1"] };
+    const srv = { name: "fetch", command: "uvx", args: ["mcp-server-fetch"], env: {}, profiles: ["p1"], off: ["p2"] };
     expect(parseSettingsImport({ theme: "dark", mcp_servers: [srv] }).mcp_servers).toEqual([srv]);
     const entry = MCP_CATALOG.find((e) => mcpToServer(e).args.length > 0)!;
-    const installed = { ...mcpToServer(entry), profiles: ["p1"] };
+    const installed = { ...mcpToServer(entry), profiles: ["p1"], off: ["p2"] };
     expect(mcpUpdated(entry, installed).profiles ?? ["p1"]).toEqual(["p1"]);
   });
 });

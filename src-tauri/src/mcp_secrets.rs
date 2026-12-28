@@ -490,6 +490,7 @@ mod tests {
             args: vec!["-y".into(), "srv".into()],
             env: env.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
             profiles: vec![],
+            off: vec![],
         }
     }
 
@@ -720,6 +721,7 @@ mod tests {
             args: vec!["-y".into(), "@modelcontextprotocol/server-postgres".into(), dsn.into()],
             env: HashMap::new(),
             profiles: vec![],
+            off: vec![],
         };
         let mut servers = vec![pg(dsn)];
         assert_eq!(stash_in(&vault, &mut servers, &[]).moved, 1);

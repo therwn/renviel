@@ -86,8 +86,8 @@ const record =
 // mirrors model.rs `McpServer` / `Shortcut` / `ProjectMeta` (serde defaults
 // = the optional fields here)
 const mcpServer = record(
-  { name: str, command: str, args: arrayOf(str), env: strMap, profiles: arrayOf(str) },
-  { args: [], env: {}, profiles: [] }
+  { name: str, command: str, args: arrayOf(str), env: strMap, profiles: arrayOf(str), off: arrayOf(str) },
+  { args: [], env: {}, profiles: [], off: [] }
 );
 const shortcut = record({ name: str, prompt: str });
 const customCli = record({ id: str, name: str, command: str, args: arrayOf(str), enabled: bool }, { args: [], enabled: false });

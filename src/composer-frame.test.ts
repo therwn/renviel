@@ -66,6 +66,6 @@ describe("the message box", () => {
     const plus = at(startSrc, 'data-testid="start-plus"', at(startSrc, 'data-testid="start-text"', box));
     const mic = at(startSrc, '<MicButton dictation={dictation} className="ml-auto" />', plus);
     const line = at(startSrc, "className={COMPOSER_LINE}", at(startSrc, "<SendButton", mic));
-    for (const part of ['testId="start-perm"', "start-folder", "start-branch", "start-tools", "<AccountModelPicker"]) at(startSrc, part, line);
+    for (const part of ['testId="start-perm"', "start-folder", "start-branch", "<AccountModelPicker"]) at(startSrc, part, line);
   });
 });

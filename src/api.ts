@@ -887,6 +887,9 @@ export interface McpServer {
   /** the accounts (profile ids) that get this server; absent / empty = all
    *  (its tool definitions ride along with every request a CLI makes) */
   profiles?: string[];
+  /** the accounts it is switched off for (the + menu); wins over `profiles`
+   *  (lib/mcp-access.ts) */
+  off?: string[];
 }
 
 /** sidebar "space" customization for a workdir — name/emoji/accent color */
@@ -2065,6 +2068,9 @@ export const api = {
    *  doesn't hold (copied settings, an item removed by hand) */
   mcpSecretsMissing: (refs: string[]) =>
     invoke<string[] | null>("mcp_secrets_missing", { refs }).then((r) => r ?? []),
+  /** the programs among `commands` (`npx`, `uvx`, a path) this computer doesn't have */
+  mcpMissingPrograms: (commands: string[]) =>
+    invoke<string[] | null>("mcp_missing_programs", { commands }).then((r) => r ?? []),
   /** factory defaults (Settings → Data "Reset to defaults") */
   defaultSettings: () => invoke<Settings>("default_settings"),
   /** open ~/.renviel ("data") or ~/.renviel/logs ("logs") in Finder/Explorer */

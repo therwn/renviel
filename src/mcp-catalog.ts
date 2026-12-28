@@ -37,6 +37,9 @@ export interface McpEntry {
   /** setups older directory versions installed under this id — only an
    *  install matching one of them is offered "Update" (see mcpOutdated) */
   legacy?: McpSignature[];
+  /** a remote server anyone may use: no sign-in on first use, unlike the rest
+   *  that go through `mcp-remote` */
+  noSignIn?: true;
   /** a featured group the directory shows at its top, with its own
    *  explanation, instead of among the other entries */
   group?: McpGroup;
@@ -521,6 +524,7 @@ export const MCP_CATALOG: McpEntry[] = [
   },
   {
     id: "deepwiki",
+    noSignIn: true,
     category: "docs",
     name: "DeepWiki",
     desc: "Ask about the code and docs of any public GitHub repository — no key needed",
@@ -532,6 +536,7 @@ export const MCP_CATALOG: McpEntry[] = [
   },
   {
     id: "microsoft-learn",
+    noSignIn: true,
     category: "docs",
     name: "Microsoft Learn",
     desc: "Microsoft and Azure documentation and code samples — no key needed",
@@ -657,6 +662,7 @@ function planUpdate(e: McpEntry, s: McpServer): McpServer | null {
     args: [...tpl.args, ...m.rest.filter((a) => !(a.startsWith("-") && tpl.args.includes(a)))],
     env,
     ...(s.profiles?.length ? { profiles: s.profiles } : {}),
+    ...(s.off?.length ? { off: s.off } : {}),
   };
 }
 

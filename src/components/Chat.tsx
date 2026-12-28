@@ -93,6 +93,7 @@ import { runModel, shownModel, useConfiguredModel, useModelsVersion, watchModels
 import { AccountModelPicker } from "./AccountModelPicker";
 import { attachmentLabel, claudeCommandDesc, ComposerAttachment, fileRow, isThumbable, keepImages, keepPasted, mentionFragment, slashFragment, SuggestList } from "./ComposerParts";
 import { DraftsMenu, TranscriptViewSwitch } from "./ComposerMenu";
+import { McpMenu, type McpMenuActions } from "./McpMenu";
 import { removeStashed, restoreInto, stashDraft, takeStashed, STASH_MAX } from "@/lib/stash";
 import { followUpAction, type FollowUp } from "@/lib/steer";
 import { viewOpenness, transcriptView, type ViewOpenness } from "@/lib/transcript-view";
@@ -282,6 +283,10 @@ interface Props {
   onOpenUsage?: () => void;
   /** open Customize on the MCP servers or the skills (the same panel); absent in a session window */
   onOpenCustomize?: (tab: "mcp" | "skills") => void;
+  /** Settings `mcp_servers`: the + menu's MCP servers */
+  mcpServers?: Settings["mcp_servers"];
+  /** what a row there does; absent in a session window (it writes no settings) */
+  mcpActions?: McpMenuActions;
   /** the model picker's "Add account…" (App's Add account dialog) */
   onAddAccount?: () => void;
   onStop: () => void;
@@ -5095,7 +5100,7 @@ export default function Chat(props: Props) {
               </DropdownMenuTrigger>
               {/* what goes into the message first, the rest in three submenus
                   (owner, 2026-12-24: the menu had grown to 17 rows) */}
-              <DropdownMenuContent align="start" side="top" className="w-max max-w-60 min-w-52">
+              <DropdownMenuContent align="start" side="top" className="w-max max-w-64 min-w-52">
                 <DropdownMenuItem
                   onClick={async () => {
                     const files = await pickFiles();
@@ -5136,6 +5141,12 @@ export default function Chat(props: Props) {
                   </DropdownMenuItem>
                 )}
                 <GoalMenuItem ctl={goalCtl} Item={DropdownMenuItem} />
+                <McpMenu
+                  servers={props.mcpServers}
+                  profileId={session.profile_id}
+                  actions={props.mcpActions}
+                  onReadOnly={() => toast.info(t("sw.mcpInMain"))}
+                />
                 <DraftsMenu canStash={canStash} onStash={stashNow} onRestore={restoreStashed} onRemove={removeStashed} />
                 {props.windowing?.kind !== "satellite" && (
                   <DropdownMenuSub>

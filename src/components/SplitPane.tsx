@@ -13,6 +13,7 @@ import { useSessionWindow } from "../lib/use-session-window";
 import { chatSettingsProps } from "@/lib/chat-settings-props";
 import { paneCounter } from "@/lib/split";
 import Chat from "./Chat";
+import type { McpMenuActions } from "./McpMenu";
 import { NoChromeClear, TopBar } from "./TopBar";
 
 const noop = () => {};
@@ -31,6 +32,7 @@ export function SplitPane({
   onOpenSession,
   onOpenUsage,
   onOpenCustomize,
+  mcpActions,
 }: {
   sessionId: string;
   settings: Settings | null;
@@ -47,6 +49,8 @@ export function SplitPane({
   onOpenUsage?: () => void;
   /** Customize's MCP servers or skills (the same panel) */
   onOpenCustomize?: (tab: "mcp" | "skills") => void;
+  /** the + menu's MCP servers: App writes the settings, as for its own chat */
+  mcpActions?: McpMenuActions;
 }) {
   const t = useT();
   const { host, state } = useSessionWindow(sessionId);
@@ -108,6 +112,7 @@ export function SplitPane({
             onOpenSession={openSession}
             onOpenUsage={onOpenUsage}
             onOpenCustomize={onOpenCustomize}
+            mcpActions={mcpActions}
             view="agent"
             onView={noop}
             dock={{ right: false, bottom: false }}

@@ -11526,6 +11526,13 @@ async fn mcp_secrets_missing(refs: Vec<String>) -> Vec<String> {
     tauri::async_runtime::spawn_blocking(move || mcp_secrets::missing(&refs)).await.unwrap_or_default()
 }
 
+/// The + menu's MCP servers: the programs among `commands` this computer
+/// doesn't have, so a row can say what it needs before a turn fails on it.
+#[tauri::command]
+async fn mcp_missing_programs(commands: Vec<String>) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || engine::mcp_missing_programs(commands)).await.unwrap_or_default()
+}
+
 /// Settings → MCP "Test": spawn the stdio server exactly as providers would
 /// and complete a JSON-RPC `initialize` handshake. Returns "name version".
 #[tauri::command]
@@ -12971,6 +12978,7 @@ fn main() {
             check_binary,
             mcp_test,
             mcp_secrets_missing,
+            mcp_missing_programs,
             default_settings,
             reveal_dir,
             disk_usage,

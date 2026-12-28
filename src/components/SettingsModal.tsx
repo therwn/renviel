@@ -160,6 +160,8 @@ interface Props {
   onEditEndpoint: (id: string) => void;
   /** the page to open on (e.g. Shortcuts from the terminal's ▶ menu) */
   initialCat?: Cat;
+  /** with "mcp": the server whose key is to be typed */
+  mcpServer?: string;
   /** the page is on screen (owner, 2026-11-27: Settings is a page of the main
    *  area, not a dialog). Hidden, it keeps its staged edits until Save or
    *  Cancel: opening a session doesn't throw them away. */
@@ -785,6 +787,7 @@ export default function SettingsModal({
   onLoginProfile,
   onEditEndpoint,
   initialCat,
+  mcpServer,
   visible = true,
   activeSessionId,
 }: Props) {
@@ -2386,6 +2389,7 @@ export default function SettingsModal({
                       <McpServerEditor
                         key={mcpKeys[i]}
                         server={srv}
+                        arrive={!!mcpServer && srv.name === mcpServer}
                         errors={mcpProblems[i]}
                         lang={s.language}
                         accounts={profiles.filter((p) => p.account_hint)}

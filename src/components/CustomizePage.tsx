@@ -416,6 +416,7 @@ function SkillsYours({
 export default function CustomizePage({
   tab,
   view,
+  entry,
   onNav,
   profiles,
   mcpInstalled,
@@ -427,6 +428,8 @@ export default function CustomizePage({
 }: {
   tab: CustomTab;
   view: CustomView;
+  /** an MCP server of the directory whose card opens with its form (the + menu) */
+  entry?: string;
   onNav: (tab: CustomTab, view: CustomView) => void;
   profiles: Profile[];
   mcpInstalled: McpServer[];
@@ -667,7 +670,7 @@ export default function CustomizePage({
                 />
               )
             ) : view === "discover" ? (
-              <McpDiscover installed={mcpInstalled} onInstall={onInstallMcp} onRemove={onRemoveMcp} query={q} />
+              <McpDiscover entry={entry} installed={mcpInstalled} onInstall={onInstallMcp} onRemove={onRemoveMcp} query={q} />
             ) : (
               <McpYours
                 installed={mcpInstalled}

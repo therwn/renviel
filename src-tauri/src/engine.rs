@@ -2107,6 +2107,21 @@ fn wrap_cmd_shim(cmd_exe: &str, command: &str, args: &[String], env: &std::colle
     McpLaunch { command: cmd_exe.to_string(), args: a, env }
 }
 
+/// The programs among an MCP server list's `commands` this computer doesn't
+/// have: `npx` without Node.js, `uvx` without uv, a path with no file. Looked
+/// up like the CLIs' own names, nothing is started.
+pub(crate) fn mcp_missing_programs(commands: Vec<String>) -> Vec<String> {
+    missing_programs(commands, |bin| which(bin).is_some())
+}
+
+fn missing_programs(mut commands: Vec<String>, found: impl Fn(&str) -> bool) -> Vec<String> {
+    commands.iter_mut().for_each(|c| *c = c.trim().to_string());
+    commands.sort();
+    commands.dedup();
+    commands.retain(|c| !c.is_empty() && !if c.contains(['/', '\\']) { Path::new(c).exists() } else { found(c) });
+    commands
+}
+
 /// The command, args and env every provider's MCP config gets — mcp_test
 /// spawns the command and args too ([`mcp_launch`]). Windows: `npx`, `uvx`… are
 /// `.cmd`/`.bat` shims that CreateProcess can't start by bare name — Claude
@@ -7273,7 +7288,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("renviel-tools-entry-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let mut settings = Settings::default();
-        settings.mcp_servers.push(crate::model::McpServer { name: "fs".into(), command: "npx".into(), args: vec![], env: Default::default(), profiles: vec![] });
+        settings.mcp_servers.push(crate::model::McpServer { name: "fs".into(), command: "npx".into(), args: vec![], env: Default::default(), profiles: vec![], off: vec![] });
         for provider in ["grok", "pi"] {
             let home = root.join(provider);
             std::fs::create_dir_all(&home).unwrap();
@@ -7822,6 +7837,7 @@ mod tests {
             args: vec![],
             env: Default::default(),
             profiles: vec![],
+            off: vec![],
         });
         assert!(mcp_servers_json(&s).is_none());
         s.mcp_servers.push(crate::model::McpServer {
@@ -7830,6 +7846,7 @@ mod tests {
             args: vec!["-y".into(), "server".into()],
             env: Default::default(),
             profiles: vec![],
+            off: vec![],
         });
         let doc = mcp_servers_json(&s).unwrap();
         let fs = &doc["mcpServers"]["fs"];
@@ -7993,6 +8010,7 @@ mod tests {
             args: vec!["-y".into(), "server".into()],
             env: [("TOKEN".to_string(), "a\"b".to_string())].into_iter().collect(),
             profiles: vec![],
+            off: vec![],
         });
         if let Some(p) = perm {
             st.permissions.insert(provider.as_str().to_string(), p.to_string());
@@ -8018,6 +8036,13 @@ mod tests {
         cmd.as_std().get_args().map(|a| a.to_string_lossy().into_owned()).collect()
     }
 
+    #[test]
+    fn missing_mcp_programs_are_named_once() {
+        let here = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+        let ask = ["uvx", " npx ", "npx", "", here.as_str(), "/no/such/server"].map(String::from).to_vec();
+        assert_eq!(missing_programs(ask, |b| b == "uvx"), ["/no/such/server", "npx"]);
+    }
+
     /// a server limited to other accounts never reaches this one — no config
     /// flag, and a file-based CLI's copy is cleaned out on the next sync
     #[test]
@@ -8040,6 +8065,19 @@ mod tests {
         st.mcp_servers[0].profiles = vec!["someone-else".into()];
         apply_mcp(&mut cmd, &k, &home, &st, McpApproval::PerMode, None);
         assert!(!std::fs::read_to_string(home.join("opencode/opencode.json")).unwrap().contains("\"fs\""));
+        // switched off for this account, though it is every account's: the same
+        st.mcp_servers[0].profiles = vec![];
+        apply_mcp(&mut cmd, &k, &home, &st, McpApproval::PerMode, None);
+        assert!(std::fs::read_to_string(home.join("opencode/opencode.json")).unwrap().contains("\"fs\""));
+        st.mcp_servers[0].off = vec![k.id.clone()];
+        apply_mcp(&mut cmd, &k, &home, &st, McpApproval::PerMode, None);
+        assert!(!std::fs::read_to_string(home.join("opencode/opencode.json")).unwrap().contains("\"fs\""));
+        // `off` wins over the list of accounts, and the others keep the server
+        st.mcp_servers[0].profiles = vec![k.id.clone(), "other".into()];
+        assert!(!st.mcp_servers[0].applies_to(&k.id) && st.mcp_servers[0].applies_to("other"));
+        // a settings file from before the switch reads as on
+        let old: crate::model::McpServer = serde_json::from_str(r#"{"name":"fs","command":"npx"}"#).unwrap();
+        assert!(old.applies_to(&k.id) && !serde_json::to_string(&old).unwrap().contains("off"));
         let _ = std::fs::remove_dir_all(&home);
     }
 
@@ -8228,6 +8266,7 @@ key = 1
             args: vec![],
             env: Default::default(),
             profiles: profiles.iter().map(|p| p.to_string()).collect(),
+            off: vec![],
         };
         st.mcp_servers = vec![
             server("GitHub", "npx", &[]),
@@ -8395,6 +8434,7 @@ key = 1
             args: args.iter().map(|a| a.to_string()).collect(),
             env: env.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
             profiles: vec![],
+            off: vec![],
         };
         // claude: `docs.search` exposes mcp__docs_search__*
         let (mut cmd, p, mut st) = mcp_fixture(Provider::Claude, &home, None);
@@ -11332,6 +11372,7 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
             args: vec![fixture.to_string_lossy().into_owned()],
             env: Default::default(),
             profiles: vec![],
+            off: vec![],
         }];
         let mut session = test_session();
         session.workdir = work.clone();

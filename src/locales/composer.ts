@@ -4,6 +4,23 @@
 // (src/smoke.test.ts enforces parity).
 export const composer = {
   en: {
+    // the + menu's MCP servers (components/McpMenu.tsx)
+    "composer.mcp": "MCP servers",
+    "composer.mcp.on": "{n} on",
+    "composer.mcp.keyMissing.one": "{n} needs a key",
+    "composer.mcp.keyMissing.many": "{n} need a key",
+    "composer.mcp.search": "Search servers",
+    "composer.mcp.none": "No servers found",
+    "composer.mcp.add": "Add {name}",
+    "composer.mcp.addKey": "Add key",
+    "composer.mcp.key": "Needs a key",
+    "composer.mcp.setup": "Needs setup",
+    "composer.mcp.signin": "Sign-in",
+    "composer.mcp.needsNode": "Needs Node.js",
+    "composer.mcp.needsUv": "Needs uv",
+    "composer.mcp.notFound": "Not found",
+    "composer.mcp.switchTip": "For all of this account's sessions, from the next message",
+    "composer.mcp.manage": "Manage MCP servers",
     // stash (lib/stash.ts)
     "composer.stash": "Stash draft",
     "composer.drafts": "Drafts",
@@ -59,6 +76,23 @@ export const composer = {
     "composer.view.answersDesc": "Answers and cards, no steps",
   },
   tr: {
+    // the + menu's MCP servers (components/McpMenu.tsx)
+    "composer.mcp": "MCP sunucuları",
+    "composer.mcp.on": "{n} açık",
+    "composer.mcp.keyMissing.one": "{n} anahtar eksik",
+    "composer.mcp.keyMissing.many": "{n} anahtar eksik",
+    "composer.mcp.search": "Sunucu ara",
+    "composer.mcp.none": "Sunucu bulunamadı",
+    "composer.mcp.add": "{name} ekle",
+    "composer.mcp.addKey": "Anahtar ekle",
+    "composer.mcp.key": "Anahtar ister",
+    "composer.mcp.setup": "Kurulum ister",
+    "composer.mcp.signin": "Giriş ister",
+    "composer.mcp.needsNode": "Node.js gerekiyor",
+    "composer.mcp.needsUv": "uv gerekiyor",
+    "composer.mcp.notFound": "Bulunamadı",
+    "composer.mcp.switchTip": "Bu hesabın bütün oturumlarında, sonraki mesajdan itibaren",
+    "composer.mcp.manage": "MCP sunucularını yönet",
     "composer.stash": "Taslağı kenara koy",
     "composer.drafts": "Taslaklar",
     "composer.stashedEmpty": "Kenarda taslak yok",

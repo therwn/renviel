@@ -32,14 +32,14 @@ describe("parseSettingsImport", () => {
       theme: "light",
       ui_scale: 1.1,
       tools_dir: null,
-      mcp_servers: [{ name: "fetch", command: "uvx", args: ["mcp-server-fetch"], env: {}, profiles: [] }],
+      mcp_servers: [{ name: "fetch", command: "uvx", args: ["mcp-server-fetch"], env: {}, profiles: [], off: [] }],
       projects: { "/w": { name: "Web", emoji: null, color: null } },
     });
   });
 
   it("fills serde-defaulted MCP fields", () => {
     expect(parseSettingsImport({ mcp_servers: [{ name: "m", command: "npx" }] }).mcp_servers).toEqual([
-      { name: "m", command: "npx", args: [], env: {}, profiles: [] },
+      { name: "m", command: "npx", args: [], env: {}, profiles: [], off: [] },
     ]);
   });
 

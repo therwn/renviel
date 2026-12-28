@@ -312,6 +312,16 @@ if (new URLSearchParams(location.search).has("twins")) {
     ],
   });
 }
+if (new URLSearchParams(location.search).has("mcp")) {
+  // the + menu's MCP servers in every state (?demo has two that are on): off here, a key
+  // missing, a program missing
+  const npx = (name: string, args: string[], over = {}) => ({ name, command: "npx", args: ["-y", ...args], env: {}, ...over });
+  settings.mcp_servers.push(
+    npx("notion", ["mcp-remote", "https://mcp.notion.com/mcp"], { off: ["p1", "p2"] }),
+    npx("figma", ["figma-developer-mcp", "--stdio"], { env: { FIGMA_API_KEY: "" } }),
+    { name: "team-docs-search", command: "uvx", args: ["team-docs"], env: {} },
+  );
+}
 if (new URLSearchParams(location.search).has("usage")) {
   // two installed MCP servers, so the sidebar's MCP group has rows
   settings.mcp_servers.push(
@@ -2051,6 +2061,8 @@ export function installDevMocks() {
           settings.trusted_folders = settings.trusted_folders.filter((f: string) => f !== a.folder);
           return structuredClone(settings.trusted_folders);
         }
+        case "mcp_missing_programs":
+          return (a.commands as string[]).filter((c) => c === "uvx");
         case "get_settings":
           return settings;
         case "update_settings": {

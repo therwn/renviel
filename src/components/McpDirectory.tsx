@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   MCP_CATALOG,
   McpEntry,
@@ -36,6 +36,7 @@ function EntryCard({
   e,
   isIn,
   expanded,
+  arrive = false,
   onExpand,
   onInstall,
   onRemove,
@@ -43,6 +44,8 @@ function EntryCard({
   e: McpEntry;
   isIn: boolean;
   expanded: boolean;
+  /** the page was opened for this one: in view, the caret in its first field */
+  arrive?: boolean;
   onExpand: (id: string | null) => void;
   onInstall: (s: McpServer) => void;
   onRemove: (name: string) => void;
@@ -63,8 +66,17 @@ function EntryCard({
     onExpand(expanded ? null : e.id);
   };
 
+  const cardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!arrive) return;
+    cardRef.current?.scrollIntoView({ block: "center" });
+    cardRef.current?.querySelector("input")?.focus({ preventScroll: true });
+    // once, as the page opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
-    <div className="flex flex-col rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/15">
+    <div ref={cardRef} className="flex flex-col rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/15">
       <div className="flex items-start gap-3">
         <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white p-1.5 text-zinc-800 shadow-sm ring-1 ring-black/10 dark:bg-zinc-100">
           <McpLogo id={e.id} className="size-full" />
@@ -285,9 +297,9 @@ export function McpYours({ installed, onInstall, onRemove, query, onOpenSettings
 
 /** "Discover": the directory, the browser group first while nothing is searched
  *  or picked; a category chip (CustomizePage) narrows it to that category. */
-export function McpDiscover({ installed, onInstall, onRemove, query }: Props) {
+export function McpDiscover({ installed, onInstall, onRemove, query, entry }: Props & { entry?: string }) {
   const t = useT();
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(entry ?? null);
   const remove = useRemove(onRemove);
   const names = new Set(installed.map((s) => s.name));
   const q = query.trim().toLowerCase();
@@ -306,6 +318,7 @@ export function McpDiscover({ installed, onInstall, onRemove, query }: Props) {
       e={e}
       isIn={names.has(e.id)}
       expanded={expandedId === e.id}
+      arrive={e.id === entry}
       onExpand={setExpandedId}
       onInstall={onInstall}
       onRemove={(name) => void remove(name)}

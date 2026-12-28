@@ -20,7 +20,6 @@ import {
   TriangleAlert,
   UserRound,
   BookOpen,
-  Plug,
 } from "lucide-react";
 import { toast } from "sonner";
 import { toastError } from "@/lib/error-text";
@@ -39,7 +38,7 @@ import { recentFolders } from "@/lib/new-session";
 import { mentionToken } from "@/lib/mention";
 import { isBuiltinCommand } from "@/lib/slash-commands";
 import { personOptions, type WorktreeOptions } from "@/lib/worktree-options";
-import { McpLogo } from "../mcp-logos";
+import { McpMenu, type McpMenuActions } from "./McpMenu";
 import { AccountModelPicker } from "./AccountModelPicker";
 import { NO_CHOICE, WorktreeOptionsFields, type WorktreeChoice } from "./WorktreeOptions";
 import { BriefPill, HelloFace } from "./BriefPill";
@@ -60,7 +59,7 @@ import {
 // The start view (owner, 2026-11-27, approved design): a new
 // session begins in the message box, not in a dialog. A greeting, the box
 // (the + menu, Start), the line under it (the provider's permission mode, the
-// folder, "On its own branch", the account's MCP servers, the composer's own
+// folder, "On its own branch", the composer's own
 // account and model picker) and a few starting points. The last folder and
 // that folder's account come ready, so most of the time typing and Enter is
 // all. Enter starts, ⌘Enter / Ctrl+Enter starts in the background (a first
@@ -121,7 +120,7 @@ export default function StartView({
   onPermChange,
   onRememberFolder,
   onImportTerminal,
-  onOpenMcp,
+  mcpActions,
   onFavorites,
   onAddAccount,
   brief,
@@ -137,7 +136,8 @@ export default function StartView({
   onPermChange: (provider: Provider, mode: string) => void;
   onRememberFolder?: (dir: string, profileId: string) => void;
   onImportTerminal?: () => void;
-  onOpenMcp?: () => void;
+  /** the + menu's MCP servers (App writes the settings) */
+  mcpActions?: McpMenuActions;
   onFavorites?: (next: NonNullable<Settings["model_favorites"]>) => void;
   /** the picker's "Add account…" (App's Add account dialog) */
   onAddAccount?: () => void;
@@ -354,7 +354,6 @@ export default function StartView({
     return k ? t(k) : o.label;
   };
   const curPerm = perms.find((o) => o.id === permMode);
-  const servers = (settings?.mcp_servers ?? []).filter((s) => !s.profiles?.length || (account && s.profiles.includes(account.id)));
 
   const ready = !!account && (noProject || !!workdir.trim()) && !(worktree && !noProject && choice.blocked);
   const start = async (background: boolean) => {
@@ -504,6 +503,7 @@ export default function StartView({
                     <Paperclip />
                     <span className="flex-1">{t("chat.menu.attach")}</span>
                   </DropdownMenuItem>
+                  {account && <McpMenu servers={settings?.mcp_servers} profileId={account.id} actions={mcpActions} />}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem disabled={!ready || !(text.trim() || attachments.length)} onClick={() => void start(true)}>
                     <ArrowUp />
@@ -609,42 +609,6 @@ export default function StartView({
             )}
             </div>
             <span className="ml-auto flex min-w-0 items-center gap-0.5">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button type="button" data-testid="start-tools" aria-label={t("start.tools")} className={LINE_CHIP}>
-                  <span className="@max-md/chat:hidden">{t("start.tools")}</span>
-                  {servers.length > 0 ? (
-                    <span className="flex -space-x-1">
-                      {servers.slice(0, 3).map((s) => (
-                        <span key={s.name} className="grid size-4 place-items-center rounded bg-background ring-1 ring-border">
-                          <McpLogo id={s.name} className="size-3" />
-                        </span>
-                      ))}
-                    </span>
-                  ) : (
-                    <Plug className="size-3.5" />
-                  )}
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-max max-w-64">
-                {servers.length === 0 && <div className="px-2.5 py-1.5 text-label text-muted-foreground">{t("start.tools.none")}</div>}
-                {servers.map((s) => (
-                  <DropdownMenuItem key={s.name} onSelect={(e) => e.preventDefault()}>
-                    <McpLogo id={s.name} className="size-4" />
-                    <span className="flex-1 truncate">{s.name}</span>
-                  </DropdownMenuItem>
-                ))}
-                {onOpenMcp && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={onOpenMcp}>
-                      <Plug />
-                      <span className="flex-1">{t("start.tools.manage")}</span>
-                    </DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
               {account ? (
                 <AccountModelPicker
                   key={account.provider}

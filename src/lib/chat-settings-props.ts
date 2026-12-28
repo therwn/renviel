@@ -28,6 +28,8 @@ export function chatSettingsProps(settings: Settings | null, profile: Profile | 
     memoryAutoKeep: !!settings?.memory_auto_accept,
     permMode: permModeFor(settings, provider, session),
     permModes: settings?.permissions,
+    // the + menu shows them; switching one is the main window's
+    mcpServers: settings?.mcp_servers,
     // shown; starring one is the main window's (it writes Settings)
     modelFavorites: settings?.model_favorites,
     // honoured; the header's switch is the main window's (it writes Settings)
