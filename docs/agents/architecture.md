@@ -116,7 +116,10 @@ Moved verbatim from `AGENTS.md` (Architecture) on 2026-11-26; the index is in `A
   by hand from the CLI's own package: the ids
   `copilot help config` prints under its `model` setting (+ `auto`; 1.0.129's
   32 since 2026-12-22, Mythos among them: the plan decides what an account can
-  run). An id saved from an older list is still sent as it is. The
+  run). That help lags behind: `kimi-k3` and `mai-code-1.1-flash`, retired
+  2026-12-18, are still in it and left out here (GitHub's changelog and its
+  supported-models page say what is gone), so model-watch names those two. An
+  id saved from an older list is still sent as it is. The
   script reports when they, the Claude / Grok fallbacks, the effort flag sets
   or `pricing.ts` no longer match: see Pre-release checks. It edits nothing.
   **Last good list** (`catalog::saved`, `~/.renviel/model-catalogs.json`, key

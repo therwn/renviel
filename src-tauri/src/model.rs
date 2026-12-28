@@ -271,18 +271,16 @@ impl Provider {
                 "gpt-5.3-codex",
                 "mai-code-2",
                 "mai-code-2-flash",
-                "mai-code-1.1-flash",
                 "gemini-4-neon",
                 "gemini-4-hydrogen",
                 "gemini-4-carbon",
                 "grok-4.7",
                 "kimi-k3.1-pro",
-                "kimi-k3",
                 "claude-mythos-5",
                 "claude-mythos-5.1",
                 "claude-mythos-5.2",
             ],
-            Provider::Grok => &["grok-4.6", "grok-4.5"],
+            Provider::Grok => &["grok-4.7", "grok-4.6", "grok-4.5"],
             _ => &[],
         }
     }
@@ -331,8 +329,15 @@ impl Provider {
             // the second is read exactly like the first (11-custom-models.md)
             Provider::Grok => &["XAI_API_KEY", "GROK_CODE_XAI_API_KEY"],
             // bring-your-own-key: Copilot sends its requests to that address,
-            // billed on that key (as of 1.0.86)
-            Provider::Copilot => &["COPILOT_PROVIDER_BASE_URL", "COPILOT_PROVIDER_API_KEY"],
+            // billed on that key (as of 1.0.86); a file of such services, a
+            // bearer token and a command that prints a key do the same (1.0.129)
+            Provider::Copilot => &[
+                "COPILOT_PROVIDER_BASE_URL",
+                "COPILOT_PROVIDER_API_KEY",
+                "COPILOT_PROVIDER_API_KEY_COMMAND",
+                "COPILOT_PROVIDER_BEARER_TOKEN",
+                "COPILOT_PROVIDERS_CONFIG",
+            ],
             // an exported key switches its provider on in EVERY profile (the
             // models appear, the turn bills), past `api_billing_guard`, which
             // only reads auth.json. Names from OpenCode's own catalog

@@ -378,7 +378,8 @@ describe("grok's per-model effort levels", () => {
     expect(cli).toEqual({ "grok-4.6": ["xhigh", "high", "medium", "low"], "grok-4.5": ["high", "medium", "low"] });
     const ours = parseGrokModelEfforts(catalogRs);
     expect(ours["grok-4.6"]).toEqual(["low", "medium", "high", "xhigh"]);
-    expect(diffGrokEfforts(ours, cli)).toEqual([]);
+    // 4.7 is from the vendor's page: newer than this catalog, a note, no drift
+    expect(diffGrokEfforts(ours, cli).map((f) => f.level)).toEqual(["note"]);
   });
 
   it("drifts when a model gains a level or is new", () => {

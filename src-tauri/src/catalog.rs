@@ -812,9 +812,11 @@ fn grok_name(slug: &str) -> Option<String> {
 
 /// The levels each Grok model takes, as grok 1.0.41's own catalog has them
 /// (`"reasoning_efforts"` per model, 2026-10-21; undocumented, may change; the
-/// CLI refuses a turn with a level its model doesn't advertise). Weakest
+/// CLI refuses a turn with a level its model doesn't advertise); 4.7's from
+/// docs.grok.com (2026-12-28). Weakest
 /// first; the model's default second. `npm run model-watch` compares this with the installed CLI.
 pub(crate) const GROK_MODEL_EFFORTS: &[(&str, &[&str], &str)] = &[
+    ("grok-4.7", &["low", "medium", "high", "xhigh"], "high"),
     ("grok-4.6", &["low", "medium", "high", "xhigh"], "high"),
     ("grok-4.5", &["low", "medium", "high"], "high"),
 ];
@@ -1857,7 +1859,7 @@ mod tests {
         for other in [json!({}), json!({"models": []}), json!({"models": {"grok-4.7": 1}}), json!(null)] {
             let mut m = listed();
             grok_details(&mut m, &other);
-            assert_eq!(m[0].efforts, ["low", "medium", "high"]);
+            assert_eq!(m[0].efforts, listed()[0].efforts);
         }
     }
 
