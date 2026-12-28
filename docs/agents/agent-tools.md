@@ -1129,8 +1129,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   `show_visual` / `update_visual` say it always
   (`proposal_tools_are_read_only_on_a_read_only_turn`: every tool of a
   read-only list carries it) — this also fixed notes and visuals for a
-  Claude account kept in plan mode. Pi loses the tools in its
-  read-only mode and Copilot, Grok and Antigravity have none: there the
+  Claude account kept in plan mode. Pi, Copilot and Grok lose the tools in their
+  read-only mode and Antigravity has none: there the
   turn runs in the account's own mode, the prompt says not to change files,
   and with `memory_auto_accept` on a mode that can act would keep the notes
   at once (transcript content — tool output, fetched pages — turned into

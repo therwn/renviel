@@ -154,8 +154,8 @@ means the topic of that name in these lists. Read only the file you need.
 - `docs/agents/agent-tools.md`: Renviel tools for agents · What agents can read: terminals, the browser console, older rows, the servers they started · The agent's browser · Device panel · Cron schedules and tasks proposed from a chat · Memory · Messages between sessions · Pictures for agents · Computer use · Visuals in the chat · Agent cursor
 - `docs/agents/browser.md`: Browser profiles · Browser developer tools · Dev servers · CSP · Agent markdown is untrusted · Navigation guard · `open_in_browser` · In-app browser · Pick an element
 - `docs/agents/customize.md`: Customize: skills + MCP servers · Customize → Plugins · MCP wiring · MCP values in the keychain
-- `docs/agents/usage.md`: Claude quota · Usage limit · Continue automatically after the reset · Storage · Settings → Usage · Turn costs · Own prices and model names
+- `docs/agents/usage.md`: Claude quota · Grok Build's plan limit · Usage limit · Continue automatically after the reset · Storage · Settings → Usage · Turn costs · Own prices and model names
 - `docs/agents/tray-island.md`: Tray + global hotkey · Notch island
-- `docs/agents/cli-integration.md`: Codex over `codex app-server` · Steering a Codex turn · Steering a Claude turn · Claude approvals — "Ask" · Live web search for Codex · Question card · Agent features beyond tool calls · Provider CLI facts · macOS PATH
+- `docs/agents/cli-integration.md`: Codex over `codex app-server` · Steering a Codex turn · Steering a Claude turn · Claude approvals — "Ask" · Asking over ACP: OpenCode, Copilot, Grok Build · Live text from Copilot and Grok Build · Codex's Persistent · Live web search for Codex · Question card · Agent features beyond tool calls · Provider CLI facts · macOS PATH
 - `docs/agents/settings.md`: Onboarding · Beta report tab · Settings as a page · Settings modal · Settings extras · The New Year look · Appearance beyond light / dark · i18n · Rules in one line, the rest on the site's FAQ · Settings
 - `docs/agents/updates.md`: Updater · Updates in the app · Public links

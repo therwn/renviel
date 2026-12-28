@@ -12,6 +12,15 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   The shape is undocumented and may change (`unifiedWindows` above all; as of
   Claude Code 2.1.289); NOT seen on a real account's stream: if a signed-in turn
   still shows nothing, capture a `rate_limit_event` line first.
+- **Grok Build's plan limit** (2026-12-28; `engine::fetch_grok_usage`, in
+  `profile_usage` like Codex's live read): `grok usage --json` (1.0.116 on, the
+  CLI's own command and sign-in, 20 s cap, `GROK_DISABLE_AUTOUPDATER=1` so a
+  read never replaces the program) → `{status, plan, period, usedPercent,
+  resetsAt, payAsYouGo}`. Read once on a signed-in free account (2.0.25): 5 s,
+  no background service left, `period` null, which is window length 0 = "Plan
+  limit" (`windowLabel`; 28 days and more = "Monthly"). Weekly and monthly
+  answers come from the CLI's guide, not seen. No API key, no own endpoint;
+  pay-as-you-go isn't shown.
 - **Usage limit** detection (`engine::is_limit_message`: limit phrases incl.
   `rate_limit_error`/`rate_limit_exceeded`, Codex 0.172's "Your API key /
   project / organization has reached its spend limit." (0.169 said "Quota
@@ -207,13 +216,14 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   and such turns show nothing (decision: never "$0.00"). The CLI already does
   the multiplication, so Renviel doesn't compute from the catalog rates itself.
   **Nothing found**: codex 0.160.0 (`turn.completed`, rollouts, `debug models`;
-  `credits` is the account's balance), qwen (removed 2026-11-26), copilot.
+  `credits` is the account's balance), qwen (removed 2026-11-26).
+  Copilot's `--usage-output-file` gives credits; not wired.
   **Leads NOT wired** because no real line was captured: `total_cost_usd` /
   `cost_is_partial` on grok (undocumented, as of 1.0.41). Claude's `list_models` "$in/$out per Mtok" text is only
   compared by model-watch, never used to compute. **The fallback table**: USD
   per 1M tokens for models read on the vendors' own pages (Anthropic, OpenAI
-  Standard, Gemini paid, xAI; `PRICES_CHECKED` 2026-12-22); anything else
-  (Copilot plans, Kimi, Qwen, retired ids) has none. Claude ids
+  Standard, Gemini paid, xAI; `PRICES_CHECKED` 2026-12-28); anything else
+  (Copilot's credits, Kimi, Qwen, retired ids) has none. Claude ids
   parse to family + version; a dated price (Gemini 3.6 and 3.8 Flash until
   2026-12-31, Gemini 4 Carbon and Argon until 2026-11-30) is picked by the
   turn's own date. Not counted there: cache writes,

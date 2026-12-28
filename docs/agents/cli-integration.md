@@ -242,10 +242,13 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   no prompt tool (`claude_asks` is false for it), so what Claude's check
   won't approve is refused, never asked: its description says so
   (`provider.permDesc.auto`, 2026-12-10; it promised that unusual actions
-  still ask). Grok's `default` mode can't ask in a headless turn either:
-  it is labelled "Default", not "Ask", and says edits and other commands
-  are refused and YOLO runs them (`provider.permDesc.grokDefault`, same id
-  so saved settings load). A
+  still ask). **What was refused is named** (2026-12-28): the result line's
+  `permission_denials` become one info row (`StreamEvent::DeniedCalls`,
+  `main::denied_calls_notice`, at most 12), and an Auto turn Claude says it
+  didn't check says so. A run nobody watches gets `--permission-prompts none`
+  from 2.1.259 on (`known_version`): the model hears at once that nobody can
+  allow it, instead of trying again. An account where Auto refuses or goes
+  unchecked was not seen. A
   `tools/call` (arguments `{tool_name, input, tool_use_id}`) becomes an
   `Approval` card (Bash = command + the model's description; Edit / MultiEdit
   / Write / NotebookEdit = a diff; anything else = kind `tool`: name + input
@@ -289,6 +292,48 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   (`--input-format stream-json` + `--permission-prompt-tool stdio` speaks the
   SDK's control protocol: `control_request` / `can_use_tool` on stdout, a
   `control_response` on stdin) — not built.
+- **Asking over ACP: OpenCode, Copilot, Grok Build** (`acp_agents.rs` over
+  Antigravity's driver, 2026-12-28). `opencode run`, `copilot -p` and `grok -p`
+  can't ask: a step that needs a yes ends the turn, is turned down or
+  cancelled. So a turn a person WATCHES in an asking mode (`Agent::of`:
+  OpenCode `default`, Copilot `ask`, Grok `default` and `edits`) runs over the
+  CLI's own ACP server (`opencode acp`, `copilot --acp --stdio`, `grok agent
+  stdio`) and the question is the same `Approval` card; every other turn,
+  unattended ones too, keeps the headless command. Both keep a conversation
+  under one id, so it moves between them. "Allow for this session" is kept by
+  Renviel, never written into the CLI. What asks is each CLI's own rule:
+  OpenCode's default asks for `.env` reads and steps outside the folder only;
+  on Grok the web and the MCP servers in the account's config stay
+  pre-approved. The model and the effort of a resumed Grok session go through
+  `session/set_model`; an effort it refuses is an info row, not an error.
+  **Modes without asking**: Copilot `read` =
+  `--available-tools=view,grep,glob`; Grok `read` = `--tools
+  read_file,grep,list_dir --deny MCPTool`, `edits` unattended = writes inside
+  the folder, no commands. Renviel's own tools don't reach a read-only turn of
+  Copilot, Grok or Pi. An asking mode can't run an automation
+  (`automations::asks_for_approval`) and holds back the automatic check
+  (`check::confirms_commands`, Grok `edits` too). Tried offline on OpenCode
+  1.19.6, Copilot 1.0.129, Grok 1.0.116 and 2.0.25 against a stand-in model;
+  no signed-in account, nothing on Windows.
+- **Live text from Copilot and Grok Build** (`live_text.rs`, 2026-12-28):
+  Copilot's `assistant.message_delta` / `reasoning_delta` and Grok's
+  `--include-partial-messages` (passed from 1.0.116 on, `known_version`) are
+  shown as they come; the whole copy of the same block that follows is
+  dropped, a subagent's pieces are ignored. `engine::cli_version` asks a CLI
+  its version once per file; `known_version` only reads that, so building a
+  command never waits.
+- **Codex's Persistent** (2026-12-28; `Settings.codex_persistent`, off by
+  default, Settings → Advanced → Codex): GPT-6.3 Astra lists `persistent`
+  beside its levels, one turn that goes on past the request with a 24-hour
+  budget. It is no level here (`ModelInfo.persistent`, never in `efforts`):
+  with the switch on it is a row of its own under the levels
+  (`AccountModelPicker`, `lib/models.ts persistentAllowed` / `runsPersistent`).
+  `engine::effort_for_model` lets it through only as the session's own pick,
+  on a model that lists it, over the app-server; never as a Settings default,
+  through `exec`, in an unattended run, a side run or a fork, and an import
+  can't turn it on. Switched off, the next turn is back at the model's default
+  (0.180.0, offline). How long a real one runs was not tried. A wait Codex
+  chooses (`sleep` item) is a row, "Codex is waiting 12 min".
 - **Live web search for Codex**: `Session.web_search` → `-c
   web_search="live"` (exec: after `-m` / effort, so `exec resume` has it
   too; app-server: at start). NOT the top-level `--search` (`codex --search
@@ -341,12 +386,12 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   reachable whenever the model chooses to ask; `exec` never offers it
   ("not supported in exec mode"). `thread/sample` is in the app-server
   protocol only as experimental (`generate-ts --experimental`, 0.180.0): nothing to use for side questions.
-  When Codex offers the tool (probed on 0.160.0 against fake-responses.py
-  `ASK:`): only in its Plan collaboration mode (`turn/start`
+  Before that (probed on 0.160.0 against fake-responses.py
+  `ASK:`) it came only in its Plan collaboration mode (`turn/start`
   `collaborationMode: {mode: "plan", …}`, needs `experimentalApi`) or with
   `--enable default_mode_request_user_input` (a Codex feature flag); in both
   the request arrives, `isBlocking: false`, and the turn waits for the
-  answer. Renviel turns on neither (a product decision, not made). Codex's
+  answer. Renviel turns on neither. Codex's
   MCP tool approvals do NOT come this way on the app-server: they are
   `mcpServer/elicitation/request` with `_meta.codex_approval_kind:
   "mcp_tool_call"` (probed with an MCP server and `CALL:

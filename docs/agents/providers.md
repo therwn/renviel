@@ -126,7 +126,7 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
 - **Grok 1 and Grok 2** (measured on 1.0.116 and 2.0.25, 2026-12-25; both
   work). Renviel installs 2.x since 2026-12-25 (`x.ai/cli/unified/install.sh` /
   `.ps1`; the address without `unified` still installs 1.x). `grok update` of a
-  1.x stays on 1.x, so such a copy gets a button of its own (`cli_updates::new_line`,
+  1.x without a channel stays on 1.x, so such a copy gets a button of its own (`cli_updates::new_line`,
   `Method::NewLine`: the same installer over it) in Settings → Models and one
   notice, never by itself, because every account signs in again; the end event's
   `sign_in` makes the window say so, also when the maker's own updater moved it.

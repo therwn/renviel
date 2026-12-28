@@ -3,8 +3,9 @@
 //! Its `streaming-messages-json` looks like Claude Code's, with tools and
 //! results of its own: `run_terminal_command`, `search_replace`, … and every
 //! result one JSON object in a string (`{"type":"Bash","output":[97,10],…}`).
-//! Read from real turns of 1.0.116 and 2.0.25, 2026-12-25; undocumented, may
-//! change, so a shape not listed here stays as Grok printed it.
+//! Read from real turns of 1.0.116 and 2.0.25, 2026-12-25; the CLI's guide
+//! describes the envelope, not the tool results, which may change: a shape not
+//! listed here stays as Grok printed it.
 
 use crate::model::StreamEvent;
 use serde_json::{json, Value};

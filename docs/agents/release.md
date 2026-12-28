@@ -95,11 +95,13 @@ Moved verbatim from `AGENTS.md` (Release / CI) on 2026-11-26; the index is in `A
   dropped) and throwaway homes that are removed afterwards. What it checks:
   (1) each CLI copy found where the app looks (`tools/node_modules/.bin`,
   `~/.renviel/cli/bin`, `~/.local/bin`, `~/.grok/bin`, PATH): `--version`
-  against the npm registry's latest for the packages `installer.rs` and
-  `tools/package.json` name (cursor, grok, antigravity: "not
-  checked", no public source wired); a copy behind its latest is a note, not
-  drift; (2) `Provider::static_models`: Claude against its own `list_models`
-  answer, Grok against `grok models`, Copilot against
+  against its newest release (npm for the packages `installer.rs` and
+  `tools/package.json` name, x.ai for Grok Build, the ACP registry for
+  Antigravity); a copy behind it is a note, not drift. `LOOKED_AT` in the
+  script holds the version of each CLI whose changes were last read through
+  and tried with Renviel: a release past it is listed under "To look at" (a
+  note too); raise the line once that is done; (2) `Provider::static_models`: Claude against its own `list_models`
+  answer, Grok against `grok models` (signed out, Grok 2 names none), Copilot against
   (a) `copilot help config` and (b) models.dev `github-copilot` (the Qwen
   check went with Qwen, 2026-11-26); drift = an id
   of ours nobody knows, or an id the CLI itself names that we lack (ids left

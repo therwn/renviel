@@ -219,7 +219,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   Claude's models (other providers: none, the typed-only state).
   `App.setModel(model, efforts)` (composer + ⌘K) drops a session effort
   the new model doesn't accept in the same step. The effort's
-  look: the name of the TOP level of a list of three or more (ultra / max / xhigh)
+  look: the name of the TOP level of a list of three or more (ultra / max / xhigh;
+  Codex's Persistent, on, looks like it: see cli-integration.md)
   shimmers violet-white with a glow in the menu and the composer chip
   (`.effort-ultra-text`; the chip only twice, see below); reduced motion
   stills it. Codex's `persistent` (GPT-6.3 Astra: a
@@ -265,7 +266,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   `supportsThinkingOff` per model, and `catalog::parse_claude_models` puts
   `off` (model.rs `THINKING_OFF`) in front of a model's levels when it is
   true and the model has levels (a lone Off would leave no way to say "on").
-  On 2.1.326 it is false for every Claude 5 model: their requests stay
+  On 2.1.326 and 2.1.358 it is false for every model listed without a sign-in: their requests stay
   `thinking: {type: "adaptive"}` with the switch (probed against
   fake-anthropic.py), so today Off shows for Claude only on an older model a
   listing offers; Claude's fallback flag set has no Off. A Claude turn at
