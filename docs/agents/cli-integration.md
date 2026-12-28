@@ -314,10 +314,10 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   (`automations::asks_for_approval`) and holds back the automatic check
   (`check::confirms_commands`, Grok `edits` too). Tried offline on OpenCode
   1.19.6, Copilot 1.0.129, Grok 1.0.116 and 2.0.25 against a stand-in model,
-  and with signed-in accounts on OpenCode and Grok 2.0.25 (allow, decline, a
-  resumed Grok session). Copilot's account was refused by GitHub (a 403:
-  `COPILOT_NOT_ALLOWED`), so its cards have only met the stand-in. Nothing on
-  Windows.
+  and with signed-in accounts on OpenCode, Copilot and Grok 2.0.25 (allow,
+  decline, a resumed session). An account GitHub doesn't let use Copilot CLI
+  gets a 403 (`COPILOT_NOT_ALLOWED`). On Windows with the stand-in model: the
+  same three, a stop while a card waits and while a command runs.
 - **Live text from Copilot and Grok Build** (`live_text.rs`, 2026-12-28):
   Copilot's `assistant.message_delta` / `reasoning_delta` and Grok's
   `--include-partial-messages` (passed from 1.0.116 on, `known_version`) are
