@@ -1427,10 +1427,11 @@ export interface CliInstallEvent {
 /** one CLI's update state (cli_updates.rs) */
 export interface CliUpdate {
   provider: Provider;
-  /** npm = Renviel's own copy · own = the vendor installer's copy (its update
+  /** npm = Renviel's own copy · pinned = the build this Renviel names
+   *  (Antigravity's agent) · own = the vendor installer's copy (its update
    *  command) · script = the vendor's installer again · npm-global = the
    *  person's own `npm i -g` · brew = Homebrew · none = not Renviel's */
-  method: "npm" | "own" | "script" | "npm-global" | "brew" | "none";
+  method: "npm" | "pinned" | "own" | "script" | "npm-global" | "brew" | "none";
   installed?: string | null;
   latest?: string | null;
   /** a newer version is known, or (own / script, no version known) an update can be tried */

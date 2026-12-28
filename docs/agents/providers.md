@@ -566,19 +566,23 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   account's one line (`addAccount.note.antigravity`) says the terms allow it,
   with a FaqLink to the site's `faq-antigravity` (both languages). It is NOT
   `interactive_only` (owner's call). **How it runs**: Google's
-  separate ACP agent `agy-acp-server` (not the `agy` CLI), the build the ACP
-  registry lists: 1.4.5, `dl.google.com/agy-extensions/…`,
+  separate ACP agent `agy-acp-server` (not the `agy` CLI), its last build:
+  1.5.2, `dl.google.com/agy-extensions/…` (the ACP registry listed it until
+  2026-12-11 and names the CLI itself, `antigravity acp`, since),
   SHA-256 per archive in `installer::AG_ASSETS` (macOS arm64 / x64, Windows
   x64 / arm64), downloaded by Renviel's own installer (`install_antigravity`:
   size + SHA-256 checked while streaming, `save_checked` refuses and deletes on
   a mismatch; both programs' sizes checked after unpacking; staged beside and
-  renamed into `~/.renviel/cli/antigravity-acp/1.4.5/`). `resolve_binary`
+  renamed into `~/.renviel/cli/antigravity-acp/1.5.2/`). `resolve_binary`
   takes only that copy (or a `bins` override), never an `agy` on PATH: `agy
   acp` (1.5+) ignores GEMINI_HOME and the file token switch (undocumented, as
   of 1.5.3; agy is reported to keep one login per machine, not
   seen here), so every account would be
   the same Google account. A new agent version = the pin and its four hashes
-  bumped in a Renviel release (`cli_updates` method: none). **Isolation**: each
+  bumped in a Renviel release, the version before it added to
+  `installer::ANTIGRAVITY_EARLIER`: that copy keeps running until the CLI
+  updates (`cli_updates::Method::Pinned`, automatic like Renviel's npm copies)
+  have downloaded the pinned one and removed it. **Isolation**: each
   account = its own `GEMINI_HOME` (the profile home) with
   `AGY_ACP_FORCE_FILE_STORAGE=1`, `PYTHONUNBUFFERED=1` and Renviel itself as
   `BROWSER` (`'<exe>' --renviel-browser-noop %s`: `main()` exits 0 at once, so
@@ -598,10 +602,10 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   `antigravity-acp/settings.json` `{"auth":{"type":"oauth-personal"}}` is
   written by `prepare`. **A turn** = ACP over stdio, driven like Codex's
   app-server (`main::Rpc::Acp`, `main::Driver`): `initialize` (Renviel's own
-  clientInfo, name `renviel` — 1.4.5 is reported to offer non-Gemini models
-  only to allowlisted editor clientInfo names, not seen here; Renviel doesn't
+  clientInfo, name `renviel` — 1.4.5 and 1.5.2 offer non-Gemini models
+  only to allowlisted editor clientInfo names, read in their source; Renviel doesn't
   spoof a client, so such models
-  may be missing until the pin moves past 1.5.1, an owner decision) →
+  may be missing: only `antigravity acp` offers them to every client) →
   `authenticate oauth-personal` → `session/resume` (the session's
   `cli_session_id`; refused with a plain error → `session/new` + an Info row,
   and that new session's prompt is `handoff::resume_seed` + the request
@@ -611,7 +615,7 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   (cwd, `additionalDirectories` = extra folders, `mcpServers` = the account's
   MCP servers as ACP stdio entries with an absolute command; nothing written
   to a file; both carry `_meta.antigravity.disabledTools: ["run_workflow"]`,
-  because agent builds 1.4.2–1.4.5 are reported to write
+  because agent builds from 1.4.2 on are reported to write
   `skills/system/run-workflow/SKILL.md` into the workspace otherwise, not
   seen here) →
   `session/set_mode` (the permission: `default` = Ask, every command / edit is
@@ -625,7 +629,9 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   WebP / BMP image blocks ≤ 10 MiB, the formats reported for this agent). `session/update` → text / thinking deltas,
   tool rows by `toolCallId` (execute = command, edit = file_change with a
   diff, read, search, fetch, MCP), plan, `usage_update` = the context ring;
-  the prompt's `usage` = tokens; `session/request_permission` = an approval
+  the prompt's `usage` = tokens (from 1.5.2 on `inputTokens` leaves the cached
+  ones out and `outputTokens` has the thinking inside: `NET_USAGE_SINCE`, by
+  the version `initialize` names); `session/request_permission` = an approval
   card answered with the agent's own option ids (allow_once / allow_always /
   reject_once; the allow-always option's `_meta["agy.security.warning"]` is
   the card's description, so "Allow for this session" isn't given unseen;
@@ -718,7 +724,7 @@ Moved verbatim from `AGENTS.md` (Gotchas (learned the hard way)) on 2026-11-26; 
   options / modes / update shapes of a signed-in account, permission requests,
   the model listing, MCP servers through ACP, Google's error texts, the
   sign-in in the Tauri window, Windows at runtime (the `.exe` agent, BROWSER
-  handling, TEMP), Intel Macs, whether 1.4.5 honours `disabledTools` and the
+  handling, TEMP), Intel Macs, whether 1.5.2 honours `disabledTools` and the
   `agy.security.warning` shape (neither seen on a real run), the
   per-launch temp folders with the real agent.
 - **Codex on native Windows** writes only through its own sandbox, which

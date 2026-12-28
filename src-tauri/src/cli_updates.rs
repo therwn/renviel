@@ -62,6 +62,10 @@ pub const TESTED: &[(Provider, &str)] = &[
 pub enum Method {
     /// the npm package in Renviel's prefix
     Npm(&'static str),
+    /// the build this Renviel names, downloaded and checked by Renviel itself
+    /// (Antigravity's agent): there is something newer only after an update of
+    /// Renviel
+    Pinned,
     /// the CLI's own update command (its binary, its arguments)
     Own(PathBuf, &'static [&'static str]),
     /// the vendor's install script again
@@ -83,6 +87,7 @@ impl Method {
     pub fn word(&self) -> &'static str {
         match self {
             Method::Npm(_) => "npm",
+            Method::Pinned => "pinned",
             Method::Own(..) => "own",
             Method::Script | Method::NewLine => "script",
             Method::NpmGlobal { .. } => "npm-global",
@@ -92,7 +97,7 @@ impl Method {
     }
     /// whether the automatic updates take this channel
     pub fn automatic(&self) -> bool {
-        matches!(self, Method::Npm(_) | Method::Own(..))
+        matches!(self, Method::Npm(_) | Method::Pinned | Method::Own(..))
     }
     /// whether "Update" can run it (else only the command is shown)
     pub fn runnable(&self) -> bool {
@@ -150,6 +155,10 @@ pub fn method_in(p: Provider, bin: &Path, real: &Path, script: Option<&Path>, pr
         if bin.starts_with(prefix) {
             return Method::Npm(pkg);
         }
+    }
+    if p == Provider::Antigravity {
+        let ours = bin.starts_with(installer::antigravity_root(prefix));
+        return if ours { Method::Pinned } else { Method::None };
     }
     // an editor extension's own copy belongs to the extension
     if real.components().any(|c| matches!(c, Component::Normal(s) if s == "extensions")) && !real.starts_with(prefix) {
@@ -519,7 +528,7 @@ pub fn seed(settings: &mut Settings) -> bool {
 #[derive(Debug, Clone, Serialize)]
 pub struct CliUpdate {
     pub provider: String,
-    /// npm | own | script | npm-global | brew | none (see `Method`)
+    /// npm | pinned | own | script | npm-global | brew | none (see `Method`)
     pub method: &'static str,
     pub installed: Option<String>,
     /// the newest version (None = not known)
@@ -557,6 +566,8 @@ pub fn installed_of(how: &Method, real: Option<&Path>) -> Option<String> {
     match how {
         Method::Npm(pkg) => installed_version(&installer::cli_prefix(), pkg),
         Method::NpmGlobal { pkg, prefix, .. } => installed_version(prefix, pkg),
+        // its folder is named after the version
+        Method::Pinned => Some(real?.parent()?.file_name()?.to_string_lossy().into_owned()).filter(|v| plain_version(v)),
         Method::Brew { version, .. } => Some(version.clone()),
         Method::Own(..) | Method::Script | Method::NewLine => real.and_then(version_from_path),
         Method::None => None,
@@ -581,7 +592,10 @@ pub fn status(p: Provider, bin: Option<&Path>, overridden: bool, force: bool) ->
     let how = method(p, bin, overridden);
     let real = bin.map(|b| std::fs::canonicalize(b).unwrap_or_else(|_| b.to_path_buf()));
     let installed = installed_of(&how, real.as_deref());
-    let latest = source_of(p, &how).and_then(|s| latest(&s, force)).map(|(v, _)| v);
+    let latest = match how {
+        Method::Pinned => Some(installer::ANTIGRAVITY_VERSION.to_string()),
+        _ => source_of(p, &how).and_then(|s| latest(&s, force)).map(|(v, _)| v),
+    };
     let available = match (&how, &latest, &installed) {
         (Method::None, ..) => false,
         (_, Some(l), Some(i)) => newer(l, i),
@@ -611,6 +625,9 @@ pub fn status(p: Provider, bin: Option<&Path>, overridden: bool, force: bool) ->
 pub fn auto_due(p: Provider, how: &Method, real: Option<&Path>) -> bool {
     if !how.automatic() || vendor_opted_out(p) {
         return false;
+    }
+    if *how == Method::Pinned {
+        return installed_of(how, real).is_some_and(|i| newer(installer::ANTIGRAVITY_VERSION, &i));
     }
     if let Some(src) = source_of(p, how) {
         let Some((latest, true)) = latest(&src, false) else { return false };
@@ -714,6 +731,21 @@ mod tests {
 
     /// Messages of 2026-12-07 (a Node CLI's updater and Grok's after a wake
     /// from sleep) and npm's are offline; an update's other failures aren't.
+    /// Antigravity's agent moves with Renviel's pin, without asking a registry;
+    /// a copy the person named, or an `agy` from anywhere else, is theirs.
+    #[test]
+    fn the_antigravity_agent_is_brought_to_the_version_renviel_names() {
+        let prefix = Path::new("/home/u/.renviel/cli");
+        let exe = |v: &str| installer::antigravity_root(prefix).join(v).join("agy_acp_server.par");
+        let of = |bin: &Path| method_in(Provider::Antigravity, bin, bin, None, prefix, None);
+        assert_eq!(of(&exe("1.4.5")), Method::Pinned);
+        assert_eq!(of(Path::new("/opt/homebrew/bin/agy")), Method::None);
+        assert_eq!(installed_of(&Method::Pinned, Some(&exe("1.4.5"))).as_deref(), Some("1.4.5"));
+        assert!(Method::Pinned.automatic() && Method::Pinned.runnable());
+        assert!(auto_due(Provider::Antigravity, &Method::Pinned, Some(&exe("1.4.5"))));
+        assert!(!auto_due(Provider::Antigravity, &Method::Pinned, Some(&exe(installer::ANTIGRAVITY_VERSION))));
+    }
+
     #[test]
     fn offline_errors_are_told_apart() {
         for e in [

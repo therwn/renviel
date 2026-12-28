@@ -119,16 +119,21 @@ pub struct AgAsset {
 
 /// The pinned agent version: a new one comes with a Renviel release (the pin
 /// and the four hashes change together, read from the registry's agent.json).
-pub const ANTIGRAVITY_VERSION: &str = "1.4.5";
+pub const ANTIGRAVITY_VERSION: &str = "1.5.2";
+
+/// Versions earlier releases pinned, newest first. A copy of one keeps running
+/// after an update of Renviel until the pinned one is downloaded
+/// (`cli_updates::Method::Pinned`), which removes it.
+const ANTIGRAVITY_EARLIER: &[&str] = &["1.4.5"];
 
 /// The `run-workflow` skill the pinned agent can write into a workspace
 /// (`skills/system/run-workflow/SKILL.md`), as (agent version, SHA-256 of the
 /// file with LF line ends). Folder trust ignores exactly that file and nothing
-/// else (folder_trust.rs `is_agent_skill`). 10,315 bytes in 1.4.5
-/// (2026-11-13); undocumented, may change. Bump it with the pin: a
+/// else (folder_trust.rs `is_agent_skill`). 10,315 bytes, the same in 1.4.5
+/// and 1.5.2 (2026-12-28); undocumented, may change. Bump it with the pin: a
 /// test fails while the version here isn't `ANTIGRAVITY_VERSION`.
 pub const ANTIGRAVITY_RUN_WORKFLOW_SKILL: (&str, &str) =
-    ("1.4.5", "4a524107cb6173d75a54c2a7de3addeb413d7bdb868c8279682ded74672beb1e");
+    ("1.5.2", "4a524107cb6173d75a54c2a7de3addeb413d7bdb868c8279682ded74672beb1e");
 
 const AG_ASSETS: &[(&str, &str, AgAsset)] = &[
     (
@@ -136,13 +141,13 @@ const AG_ASSETS: &[(&str, &str, AgAsset)] = &[
         "aarch64",
         AgAsset {
             version: ANTIGRAVITY_VERSION,
-            url: "https://dl.google.com/agy-extensions/releases/macos/agy-acp-server-1.4.5-darwin-arm64.zip",
-            sha256: "886fff7767d08994ca39eb02c3d01a7532c7325a94aa33aaf52d52068733284f",
-            archive_bytes: 97_923_855,
+            url: "https://dl.google.com/agy-extensions/releases/macos/agy-acp-server-1.5.2-darwin-arm64.zip",
+            sha256: "123a16d5c40a8ac99e20f01a62b68dd860fd96b1c528dfb8eaa37ca8733d4845",
+            archive_bytes: 100_309_778,
             exe: "agy_acp_server.par",
-            exe_bytes: 178_915_920,
+            exe_bytes: 179_921_328,
             harness: "localharness_external",
-            harness_bytes: 122_957_936,
+            harness_bytes: 129_208_672,
         },
     ),
     (
@@ -150,13 +155,13 @@ const AG_ASSETS: &[(&str, &str, AgAsset)] = &[
         "x86_64",
         AgAsset {
             version: ANTIGRAVITY_VERSION,
-            url: "https://dl.google.com/agy-extensions/releases/macos/agy-acp-server-1.4.5-darwin-x86_64.zip",
-            sha256: "b39f3573c03b9acb9df028853f647527f1f3133f32bd77e78b796e48a205114a",
-            archive_bytes: 103_577_295,
+            url: "https://dl.google.com/agy-extensions/releases/macos/agy-acp-server-1.5.2-darwin-x86_64.zip",
+            sha256: "92addb5580577b5356d35484d72d1a113d9c5312ad766bcb304983aa8e3fbb06",
+            archive_bytes: 106_351_992,
             exe: "agy_acp_server.par",
-            exe_bytes: 183_127_600,
+            exe_bytes: 184_312_784,
             harness: "localharness_external",
-            harness_bytes: 127_612_208,
+            harness_bytes: 134_350_320,
         },
     ),
     (
@@ -164,13 +169,13 @@ const AG_ASSETS: &[(&str, &str, AgAsset)] = &[
         "x86_64",
         AgAsset {
             version: ANTIGRAVITY_VERSION,
-            url: "https://dl.google.com/agy-extensions/releases/windows/agy-acp-server-1.4.5-windows-x86_64.zip",
-            sha256: "d24f4c73c9f96d4f44384e281c855a56c72d8eaa9c5b0fad7ccb1635c6b63f50",
-            archive_bytes: 100_423_655,
+            url: "https://dl.google.com/agy-extensions/releases/windows/agy-acp-server-1.5.2-windows-x86_64.zip",
+            sha256: "5cbadd4f4df698572473d8890fc26ec2dc1724501f06e3a963941daec2bd21d6",
+            archive_bytes: 105_407_645,
             exe: "agy_acp_server.exe",
-            exe_bytes: 55_839_864,
+            exe_bytes: 58_368_800,
             harness: "localharness_external.exe",
-            harness_bytes: 147_843_736,
+            harness_bytes: 155_357_336,
         },
     ),
     (
@@ -178,13 +183,13 @@ const AG_ASSETS: &[(&str, &str, AgAsset)] = &[
         "aarch64",
         AgAsset {
             version: ANTIGRAVITY_VERSION,
-            url: "https://dl.google.com/agy-extensions/releases/windows/agy-acp-server-1.4.5-windows-arm64.zip",
-            sha256: "ab0a9aac8349e08ef289be6d16da8f89e3abe60eba5158032ef78c4a1220261c",
-            archive_bytes: 102_703_121,
+            url: "https://dl.google.com/agy-extensions/releases/windows/agy-acp-server-1.5.2-windows-arm64.zip",
+            sha256: "8a4b2ea8df2ffefae33309348752e9119d21a6d36090c0eb48631c2e8f5781ab",
+            archive_bytes: 108_049_351,
             exe: "agy_acp_server.exe",
-            exe_bytes: 62_293_488,
+            exe_bytes: 65_130_848,
             harness: "localharness_external.exe",
-            harness_bytes: 139_322_008,
+            harness_bytes: 146_707_096,
         },
     ),
 ];
@@ -199,17 +204,28 @@ pub fn antigravity_asset() -> Option<&'static AgAsset> {
     antigravity_asset_for(std::env::consts::OS, std::env::consts::ARCH)
 }
 
-/// Where the pinned agent lives: `~/.renviel/cli/antigravity-acp/<version>`.
-pub fn antigravity_dir() -> PathBuf {
-    cli_prefix().join("antigravity-acp").join(ANTIGRAVITY_VERSION)
+/// Where the agent's versions live, one folder each.
+pub fn antigravity_root(prefix: &Path) -> PathBuf {
+    prefix.join("antigravity-acp")
 }
 
-/// The installed agent, when both of its programs are there.
+/// Where the pinned agent lives: `~/.renviel/cli/antigravity-acp/<version>`.
+pub fn antigravity_dir() -> PathBuf {
+    antigravity_root(&cli_prefix()).join(ANTIGRAVITY_VERSION)
+}
+
+/// The installed agent, when both of its programs are there: the pinned
+/// version, else one an earlier Renviel installed.
 pub fn antigravity_server() -> Option<PathBuf> {
-    let a = antigravity_asset()?;
-    let dir = antigravity_dir();
-    let exe = dir.join(a.exe);
-    (exe.is_file() && dir.join(a.harness).is_file()).then_some(exe)
+    antigravity_server_in(&antigravity_root(&cli_prefix()), antigravity_asset()?)
+}
+
+fn antigravity_server_in(root: &Path, a: &AgAsset) -> Option<PathBuf> {
+    std::iter::once(&ANTIGRAVITY_VERSION).chain(ANTIGRAVITY_EARLIER).find_map(|v| {
+        let dir = root.join(v);
+        let exe = dir.join(a.exe);
+        (exe.is_file() && dir.join(a.harness).is_file()).then_some(exe)
+    })
 }
 
 /// The harness the agent runs its sessions in, beside `exe` (a person's own
@@ -313,7 +329,15 @@ fn install_antigravity(app: &AppHandle) -> Result<(), String> {
     }
     std::fs::create_dir_all(dir.parent().ok_or("no parent")?).map_err(|e| e.to_string())?;
     std::fs::rename(&staging, &dir).map_err(|e| e.to_string())?;
-    antigravity_server().map(|_| ()).ok_or_else(|| "the Antigravity agent was not installed".into())
+    if antigravity_server().is_none_or(|exe| !exe.starts_with(&dir)) {
+        return Err("the Antigravity agent was not installed".into());
+    }
+    // the earlier versions, about 300 MB each (nothing runs them now: an
+    // update waits for that)
+    for v in ANTIGRAVITY_EARLIER {
+        let _ = std::fs::remove_dir_all(antigravity_root(&cli_prefix()).join(v));
+    }
+    Ok(())
 }
 
 /// Windows PowerShell 5.1, with its own modules. A Renviel started from
@@ -1050,7 +1074,7 @@ pub fn update_once(
     run_once(app, p, Some(auto), || match how {
         _ if in_use() => Err("cli-update:running".into()),
         // the package again: npm installs its newest version over the old one
-        Method::Npm(_) | Method::Script | Method::NewLine => install(app, p),
+        Method::Npm(_) | Method::Pinned | Method::Script | Method::NewLine => install(app, p),
         Method::Own(bin, args) => {
             emit(app, p, json!({ "stage": "update" }));
             // a Windows npm shim runs as the node script it wraps, as for a turn
@@ -1550,6 +1574,33 @@ mod tests {
     /// Downloads the pinned agent for this computer from dl.google.com and checks
     /// it the way an install does (hash, size, both programs inside). Network;
     /// nothing is installed: `cargo test real_antigravity_download -- --ignored`.
+    /// The version an earlier Renviel installed runs until the pinned one is
+    /// there, and half an install counts as none.
+    #[test]
+    fn an_earlier_antigravity_agent_runs_until_the_pinned_one_is_there() {
+        let root = std::env::temp_dir().join(format!("renviel-agy-{}", uuid::Uuid::new_v4()));
+        let a = antigravity_asset_for("macos", "aarch64").unwrap();
+        let put = |v: &str, name: &str| {
+            std::fs::create_dir_all(root.join(v)).unwrap();
+            std::fs::write(root.join(v).join(name), "x").unwrap();
+        };
+        assert!(!ANTIGRAVITY_EARLIER.contains(&ANTIGRAVITY_VERSION));
+        assert_eq!(antigravity_server_in(&root, a), None);
+        put("0.9.0", a.exe);
+        put("0.9.0", a.harness);
+        assert_eq!(antigravity_server_in(&root, a), None, "never a version Renviel didn't pin");
+        let old = ANTIGRAVITY_EARLIER[0];
+        put(old, a.exe);
+        assert_eq!(antigravity_server_in(&root, a), None);
+        put(old, a.harness);
+        assert_eq!(antigravity_server_in(&root, a), Some(root.join(old).join(a.exe)));
+        put(ANTIGRAVITY_VERSION, a.exe);
+        assert_eq!(antigravity_server_in(&root, a), Some(root.join(old).join(a.exe)));
+        put(ANTIGRAVITY_VERSION, a.harness);
+        assert_eq!(antigravity_server_in(&root, a), Some(root.join(ANTIGRAVITY_VERSION).join(a.exe)));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     #[ignore]
     fn real_antigravity_download_matches_the_pin() {
@@ -1723,7 +1774,7 @@ mod tests {
         for k in keep {
             std::fs::create_dir_all(tmp.join(k)).unwrap();
         }
-        std::fs::create_dir_all(agy.join("1.4.5")).unwrap();
+        std::fs::create_dir_all(agy.join(ANTIGRAVITY_VERSION)).unwrap();
 
         // everything above predates "this launch" (wide gaps: NTFS stamps
         // new entries from a ~15.6 ms system tick)
@@ -1742,7 +1793,7 @@ mod tests {
         for k in keep {
             assert!(tmp.join(k).exists(), "{k}");
         }
-        assert!(agy.join("1.4.5").exists());
+        assert!(agy.join(ANTIGRAVITY_VERSION).exists());
         assert!(tmp.join(&running).exists());
         // the launch sweep leaves an hour for an install the last run left going
         assert!(ORPHAN_GRACE >= Duration::from_secs(3600));

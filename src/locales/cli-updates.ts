@@ -5,7 +5,7 @@ export const cliUpdates = {
     "cliup.title": "CLI updates",
     "cliup.auto": "Update CLIs automatically",
     "cliup.autoDesc":
-      "CLIs Renviel installed with npm, and those with an update command of their own, are updated while nothing uses them. CLIs you installed yourself with npm or Homebrew are never changed without you: Renviel tells you when a new version is out.",
+      "CLIs Renviel installed, and those with an update command of their own, are updated while nothing uses them. CLIs you installed yourself with npm or Homebrew are never changed without you: Renviel tells you when a new version is out.",
     "cliup.check": "Check now",
     "cliup.checking": "Checking for updates…",
     "cliup.empty": "No CLI is installed yet.",
@@ -50,7 +50,7 @@ export const cliUpdates = {
     "cliup.title": "CLI güncellemeleri",
     "cliup.auto": "CLI'lar kendiliğinden güncellensin",
     "cliup.autoDesc":
-      "Renviel'in npm ile kurduğu CLI'lar ve kendi güncelleme komutu olanlar, onları kullanan bir şey yokken güncellenir. npm ya da Homebrew ile sizin kurduğunuz CLI'lar sizden habersiz değiştirilmez: yeni sürüm çıktığında Renviel size haber verir.",
+      "Renviel'in kurduğu CLI'lar ve kendi güncelleme komutu olanlar, onları kullanan bir şey yokken güncellenir. npm ya da Homebrew ile sizin kurduğunuz CLI'lar sizden habersiz değiştirilmez: yeni sürüm çıktığında Renviel size haber verir.",
     "cliup.check": "Şimdi denetle",
     "cliup.checking": "Güncellemeler denetleniyor…",
     "cliup.empty": "Henüz kurulu bir CLI yok.",

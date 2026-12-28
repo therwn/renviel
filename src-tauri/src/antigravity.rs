@@ -6,7 +6,7 @@
 //! acp_token.json`) instead of one keychain item every account would share.
 //!
 //! The agent is the pinned build Renviel downloads and hash-checks itself
-//! (installer.rs `install_antigravity`, the ACP registry's 1.4.5). An `agy` on
+//! (installer.rs `install_antigravity`, the ACP registry's 1.5.2). An `agy` on
 //! PATH is never used: it serves ACP too (`agy acp`, 1.5+), but it ignores
 //! GEMINI_HOME and the file token switch (neither string is in the 1.5.3
 //! binary; agy is reported to keep a single login per machine, not seen here),
@@ -23,7 +23,7 @@
 //! with a tool call id that starts `interaction_`). The runner (main.rs
 //! `run_attempt`) reads the lines and closes the agent once the prompt answered.
 //!
-//! What was seen of the real agent (1.4.5 on macOS arm64, a throwaway
+//! What was seen of the real agent (1.4.5, and the same again on 1.5.2, on macOS arm64, a throwaway
 //! GEMINI_HOME, no Google account): `initialize`'s answer (protocol 1, the four
 //! auth methods, `loadSession`, `sessionCapabilities.resume` and
 //! `additionalDirectories`, `auth.logout`), `session/new` refused with -32000
@@ -301,11 +301,11 @@ pub fn prepare(home: &Path) -> std::io::Result<()> {
 }
 
 /// `_meta` of every `session/new` and `session/resume`: the agent's
-/// `run_workflow` tool off. Agent builds 1.4.2 through 1.4.5 (Renviel pins
-/// 1.4.5) are reported to create or overwrite `skills/system/run-workflow/SKILL.md`
+/// `run_workflow` tool off. Agent builds from 1.4.2 on (Renviel pins
+/// 1.5.2) are reported to create or overwrite `skills/system/run-workflow/SKILL.md`
 /// in the workspace unless it is disabled (not seen here) — a file in the
 /// person's project on every turn.
-/// 1.4.5 takes `disabledTools` from `_meta.antigravity` and matches the exact
+/// 1.4.5 and 1.5.2 take `disabledTools` from `_meta.antigravity` and match the exact
 /// tool name (undocumented, may change, never run). Folder trust ignores
 /// a byte-for-byte copy of that file another client left (folder_trust.rs
 /// `AGENT_SKILL_PATH`, installer.rs `ANTIGRAVITY_RUN_WORKFLOW_SKILL`).
@@ -566,6 +566,11 @@ struct ToolState {
     detail: String,
 }
 
+/// From this agent version on, a prompt's `usage` leaves the cached tokens out
+/// of `inputTokens` and has the thinking inside `outputTokens` (read in 1.5.2's
+/// token_usage_tracker.py; 1.4.5 kept the thinking apart).
+const NET_USAGE_SINCE: &str = "1.5.2";
+
 /// One turn's conversation with the agent.
 pub struct Driver {
     key: String,
@@ -583,6 +588,8 @@ pub struct Driver {
     current_mode: Option<String>,
     modes: Vec<String>,
     tools: HashMap<String, ToolState>,
+    /// the agent's `usage` counts the way 1.5.2 does (`on_prompt_result`)
+    net_usage: bool,
     /// the turn's answer so far (an upstream error arrives as its text)
     text: String,
     /// the answer since the last tool call: what a refusal stop came with
@@ -609,6 +616,7 @@ impl Driver {
             current_mode: None,
             modes: Vec::new(),
             tools: HashMap::new(),
+            net_usage: false,
             text: String::new(),
             tail: String::new(),
             failed: false,
@@ -684,6 +692,8 @@ impl Driver {
         }
         match step {
             Step::Init => {
+                let version = result.pointer("/agentInfo/version").and_then(Value::as_str).unwrap_or("");
+                self.net_usage = crate::installer::parse_ver(version).is_some() && !crate::cli_updates::newer(NET_USAGE_SINCE, version);
                 // an http server (Renviel's own tools) only for an agent that
                 // says it takes one: a session request it can't read would
                 // fail the whole turn
@@ -870,9 +880,14 @@ impl Driver {
         let mut out = Vec::new();
         if let Some(u) = result.get("usage") {
             let n = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
-            let (input, output, cached) = (n("inputTokens"), n("outputTokens") + n("thoughtTokens"), n("cachedReadTokens"));
+            let cached = n("cachedReadTokens");
+            let (input, output) = if self.net_usage {
+                (n("inputTokens") + cached, n("outputTokens"))
+            } else {
+                (n("inputTokens").max(cached), n("outputTokens") + n("thoughtTokens"))
+            };
             if input + output > 0 {
-                out.push(StreamEvent::Usage { id: None, input: input.max(cached), output, cached, turn: true });
+                out.push(StreamEvent::Usage { id: None, input, output, cached, turn: true });
             }
         }
         match result.get("stopReason").and_then(Value::as_str).unwrap_or("end_turn") {
@@ -2295,6 +2310,23 @@ mod tests {
         assert!(matches!(end[1], StreamEvent::Done { ok: true }));
         assert!(d.finished);
         d.close();
+    }
+
+    /// The same turn as 1.4.5 and 1.5.2 report it comes to the same numbers.
+    #[test]
+    fn a_turns_tokens_are_read_the_way_the_agents_version_counts_them() {
+        for (version, usage) in [
+            ("1.4.5", json!({"inputTokens": 100, "cachedReadTokens": 80, "outputTokens": 10, "thoughtTokens": 5})),
+            ("1.5.2", json!({"inputTokens": 20, "cachedReadTokens": 80, "outputTokens": 15, "thoughtTokens": 5})),
+            ("1.6.0", json!({"inputTokens": 20, "cachedReadTokens": 80, "outputTokens": 15, "thoughtTokens": 5})),
+        ] {
+            let (tx, _rx) = unbounded_channel();
+            let mut d = Driver::start(&format!("ag-usage-{version}"), spec(), tx);
+            answer_to(&mut d, 1, json!({"protocolVersion": 1, "agentInfo": {"name": "antigravity-acp", "version": version}}));
+            let out = d.on_prompt_result(&json!({"stopReason": "end_turn", "usage": usage}));
+            assert!(matches!(out[0], StreamEvent::Usage { input: 100, output: 15, cached: 80, turn: true, .. }), "{version}: {out:?}");
+            d.close();
+        }
     }
 
     /// Renviel's own tools travel as an http `mcpServers` entry: sent to an
