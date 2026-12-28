@@ -329,13 +329,14 @@ export function nextRunFor(a: Automation, runs: AutomationRun[], now: number, tz
 /* --------------------------------------------------------------- what runs */
 
 /** the account's permission asks the person before each action — a branch
- *  run has nobody to answer (Claude and Copilot "Ask", Codex "Supervised", Antigravity's
+ *  run has nobody to answer (Claude, Copilot and Grok Build "Ask", Codex "Supervised", Antigravity's
  *  Ask and Auto-edit: its agent asks before commands) */
 export function asksForApproval(provider: Provider, perm: string): boolean {
   return (
     (provider === "claude" && perm === "default") ||
     (provider === "codex" && perm === "supervised") ||
     (provider === "copilot" && perm === "ask") ||
+    (provider === "grok" && perm === "default") ||
     (provider === "antigravity" && (perm === "default" || perm === "auto_edit"))
   );
 }

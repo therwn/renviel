@@ -226,13 +226,13 @@ fn upsert(list: &mut Vec<Automation>, mut a: Automation, now: i64) -> Result<(),
 /// Codex "Supervised"): a run nobody watches would wait for an answer that
 /// never comes.
 pub fn asks_for_approval(provider: Provider, perm: &str) -> bool {
-    // (OpenCode's and Grok Build's asking modes run headless here, by the rules
-    // the CLI has without anyone to ask.)
+    // (OpenCode's `default` follows OpenCode's own rules, which let commands and
+    // edits in the folder run)
     // Antigravity's default and auto_edit modes ask before commands (its ACP agent
     // sends a permission request; an unattended run declines every one of them)
     matches!(
         (provider, perm),
-        (Provider::Claude, "default") | (Provider::Codex, "supervised") | (Provider::Copilot, "ask") | (Provider::Antigravity, "default" | "auto_edit")
+        (Provider::Claude, "default") | (Provider::Codex, "supervised") | (Provider::Copilot, "ask") | (Provider::Grok, "default") | (Provider::Antigravity, "default" | "auto_edit")
     )
 }
 

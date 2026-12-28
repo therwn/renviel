@@ -169,18 +169,24 @@ pub enum Due {
     No,
 }
 
+/// The person sees each command of this mode before it runs.
+fn confirms_commands(provider: Provider, perm: &str) -> bool {
+    crate::automations::asks_for_approval(provider, perm) || (provider == Provider::Grok && perm == "edits")
+}
+
 /// Whether a turn is followed by its check, and which command: the project's
 /// check when it runs by itself (`auto`) or a goal loop forced it (`forced`),
 /// and only for a session that can change files at all (a read-only mode
 /// can't, so there is nothing to check).
 ///
 /// `gated` = the account's mode confirms each action (`automations::
-/// asks_for_approval`: Claude "Ask", Codex "Supervised"). There the person
+/// asks_for_approval`: Claude "Ask", Codex "Supervised"), or its commands
+/// alone (Grok Build's Accept edits, [`confirms_commands`]). There the person
 /// approved each edit card (or a standing "allow edits") but never the
 /// COMMAND, and a check runs whatever the agent wrote this turn (package.json
 /// scripts, test files, a Makefile, conftest.py), with Renviel's own shell and
 /// no card. So Renviel does not start it there, however the box is ticked:
-/// the manual "Run the check" stays. "Accept edits" and the unrestricted modes
+/// the manual "Run the check" stays. Claude's "Accept edits" and the unrestricted modes
 /// keep the automatic run (the dialog says what the command runs over).
 pub fn decide(cfg: Option<&ProjectCheck>, forced: bool, read_only: bool, gated: bool) -> Due {
     let Some(c) = cfg else { return Due::No };
@@ -214,7 +220,7 @@ pub fn due(store: &SharedStore, session: &Session, provider: Provider) -> Due {
         config_for(&st.settings, session).as_ref(),
         is_forced(&session.id),
         read_only,
-        crate::automations::asks_for_approval(provider, perm),
+        confirms_commands(provider, perm),
     )
 }
 
@@ -274,7 +280,7 @@ pub fn set_check_forced(session_id: String, on: bool, state: State<AppState>) ->
         return Err("check:read-only".into());
     }
     // the check would never be started there (see `decide`): the loop would have nothing to stop on
-    if crate::automations::asks_for_approval(profile.provider, settings.permission(profile.provider)) {
+    if confirms_commands(profile.provider, settings.permission(profile.provider)) {
         return Err("check:asks".into());
     }
     set_forced(&session_id, true);
@@ -1294,7 +1300,8 @@ mod tests {
         assert_eq!(decide(None, true, false, true), Due::No);
         assert_eq!(decide(Some(&auto), false, false, false), Due::Run("cargo test".into()));
         // exactly the modes the labels name
-        use crate::automations::asks_for_approval as asks;
+        use super::confirms_commands as asks;
+        assert!(asks(Provider::Copilot, "ask") && asks(Provider::Grok, "default") && asks(Provider::Grok, "edits"));
         assert!(asks(Provider::Claude, "default") && asks(Provider::Codex, "supervised"));
         for (p, perm) in [
             (Provider::Claude, "acceptEdits"),
@@ -1304,6 +1311,8 @@ mod tests {
             (Provider::Codex, "workspace-write"),
             (Provider::Codex, "danger-full-access"),
             (Provider::OpenCode, "default"),
+            (Provider::Copilot, "default"),
+            (Provider::Grok, "yolo"),
         ] {
             assert!(!asks(p, perm), "{p:?} {perm} keeps its automatic check");
         }
