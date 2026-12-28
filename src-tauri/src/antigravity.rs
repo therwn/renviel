@@ -1428,6 +1428,11 @@ impl Driver {
         let status = s(u, "status");
         let mut out = Vec::new();
         let known = self.tools.contains_key(&id);
+        // the end of a call this turn never saw, saying nothing: Copilot closes
+        // the one a stop cut off when the conversation is opened again
+        if !known && status == "failed" && u.get("title").is_none() && u.get("rawInput").is_none() && !has_diff(u) && tool_output(u).is_none() {
+            return out;
+        }
         // what the call is: its first report, or a later one that says more
         if !known || u.get("title").is_some() || u.get("rawInput").is_some() || has_diff(u) {
             let prev = self.tools.get(&id).cloned().unwrap_or_default();
@@ -2780,6 +2785,19 @@ mod tests {
         assert!(matches!(end[0], StreamEvent::Usage { input: 30, output: 10, turn: true, .. }));
         assert!(matches!(end[1], StreamEvent::Context { used: 40, window: 1000 }));
         assert!(matches!(&end[2], StreamEvent::Error { message } if message.contains("PermissionRejected")));
+        d.close();
+    }
+
+    /// Seen on Windows with Copilot 1.0.129: an empty row at the top of the turn
+    /// after a stopped command.
+    #[test]
+    fn the_end_of_a_call_from_before_the_turn_is_no_row() {
+        let (tx, _rx) = unbounded_channel();
+        let mut d = Driver::start("acp-earlier-call", of(Agent::Copilot), tx);
+        assert!(d.tool_update(&json!({"sessionUpdate": "tool_call_update", "toolCallId": "old", "status": "failed"})).is_empty());
+        // one that says what went wrong is still shown
+        let said = json!({"sessionUpdate": "tool_call_update", "toolCallId": "t", "status": "failed", "content": [{"type": "content", "content": {"type": "text", "text": "no such file"}}]});
+        assert!(!d.tool_update(&said).is_empty());
         d.close();
     }
 

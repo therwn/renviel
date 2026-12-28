@@ -1134,13 +1134,15 @@ pub fn build_command_with(
     cmd.stdin(Stdio::null());
     // a prompt no Windows command line holds: the CLI reads it from stdin
     // (prompt_input.rs) and the arms below leave the argument out. Should the
-    // file fail, the argument is still tried
+    // file fail, the argument is still tried. OpenCode's always goes this way:
+    // `opencode run` puts an argument with a space in it between quotes and
+    // escapes the ones inside, and the model reads that (1.19.6)
     // over ACP the prompt is a JSON-RPC request
     let agent = if guards.acp { crate::acp_agents::Agent::of(profile.provider, settings.permission(profile.provider), false) } else { None };
-    let by_stdin = !stdin_prompt
+    let by_stdin = !(stdin_prompt && profile.provider == Provider::Claude)
         && agent.is_none()
         && profile.provider != Provider::Antigravity
-        && crate::prompt_input::is_long(prompt)
+        && (profile.provider == Provider::OpenCode || crate::prompt_input::is_long(prompt))
         && match crate::prompt_input::open(prompt) {
             Ok(file) => {
                 cmd.stdin(Stdio::from(file));
@@ -6181,6 +6183,8 @@ mod tests {
                 Provider::Codex => assert_eq!((extra, gone), (vec![&"-".to_string()], vec![&"go".to_string()])),
                 Provider::Grok => assert_eq!((extra, gone), (vec![&"--verbatim".to_string()], vec![&"go".to_string()])),
                 Provider::Copilot => assert_eq!((extra, gone), (vec![], vec![&"-p".to_string(), &"go".to_string()])),
+                // never an argument: `opencode run` rewrites one with quotes
+                Provider::OpenCode => assert_eq!((extra, gone, short.contains(&"go".to_string())), (vec![], vec![], false)),
                 _ => assert_eq!((extra, gone), (vec![], vec![&"go".to_string()]), "{p:?}"),
             }
         }
@@ -10055,7 +10059,9 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
             let a = build(true);
             assert_eq!(a[0], first, "{provider:?}: {a:?}");
             assert!(!a.iter().any(|x| x == "the prompt" || x == "--allow-all-tools" || x == "--yolo"), "{provider:?}: {a:?}");
-            assert!(build(false).iter().any(|x| x == "the prompt"), "{provider:?}: its headless command otherwise");
+            // (OpenCode reads it from stdin there)
+            let headless = if provider == Provider::OpenCode { "run" } else { "the prompt" };
+            assert!(build(false).iter().any(|x| x == headless), "{provider:?}: its headless command otherwise");
         }
         // a mode that asks nothing stays headless whatever the guard says
         let mut settings = Settings::default();
@@ -10184,9 +10190,9 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
                     s.model = Some("fake/fake-model".into());
                     s.cli_session_id = r.clone();
                 });
-                // a turn runs without stdin, as in the app; nothing reaches the network but the fake model
+                // stdin is the prompt, as in the app; nothing reaches the network but the fake model
                 let out = rt
-                    .block_on(async { tokio::time::timeout(std::time::Duration::from_secs(90), cmd.stdin(std::process::Stdio::null()).output()).await })
+                    .block_on(async { tokio::time::timeout(std::time::Duration::from_secs(90), cmd.output()).await })
                     .expect("the turn finished in time")
                     .expect("the CLI started");
                 String::from_utf8_lossy(&out.stdout).into_owned()

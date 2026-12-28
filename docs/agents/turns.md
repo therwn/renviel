@@ -313,7 +313,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   restored with the attributes file taken away (`Shadow::keep_bytes`).
 - **Windows npm shims**: `engine::base_command` resolves `<bin>.cmd` to
   `node <script>` / the packaged exe — Rust refuses newline args through
-  cmd.exe and cmd caps lines at 8191 chars.
+  cmd.exe and cmd caps lines at 8191 chars. OpenCode's prompt always goes in
+  on stdin, on both systems: `opencode run` puts an argument with a space
+  between quotes and escapes the ones inside (1.19.6).
 - **Token counts**: every streaming line's own usage becomes an internal
   `StreamEvent::Usage` (`engine::request_usage`: claude-shaped assistant
   lines per request, deduped by message id — sidechain / `<synthetic>` /

@@ -702,7 +702,8 @@ mod tests {
             let a = args(&crate::engine::build_command(bin, &prof, &session, &settings, "same prompt", &[]));
             let b = args(&crate::engine::build_command_in(bin, &prof, &session, &settings, "same prompt", &[], true));
             assert_eq!(a, b, "{p}");
-            assert!(a.iter().any(|x| x.contains("same prompt")), "{p}: still on argv");
+            // (OpenCode always reads it from stdin)
+            assert_eq!(a.iter().any(|x| x.contains("same prompt")), p != "opencode", "{p}: still on argv");
         }
         // and the pure decision
         assert!(!enabled(Provider::Claude, &settings));
