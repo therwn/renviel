@@ -911,7 +911,9 @@ mod tests {
         // a checkout in a temp folder: nothing under it counts as a project
         let here = Path::new(env!("CARGO_MANIFEST_DIR"));
         let temps = [std::env::temp_dir(), "/tmp".into(), "/private/tmp".into(), "/var/folders".into(), "/private/var/folders".into()];
-        if temps.iter().any(|t| here.starts_with(t)) {
+        // (nor is a worktree inside `.claude`, where this checkout may be)
+        let agents = |c: std::path::Component| matches!(c.as_os_str().to_str(), Some(".renviel" | ".claude" | ".codex"));
+        if temps.iter().any(|t| here.starts_with(t)) || here.components().any(agents) {
             return;
         }
         // not under the temp dir, which is never a project: beside the build
