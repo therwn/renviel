@@ -212,8 +212,8 @@ describe("Suggest notes from this session", () => {
     // already read-only: its own mode, nothing sent
     expect(notesTurn("codex", false, "plan")).toEqual({ lower: undefined, perm: "plan" });
     expect(notesTurn("claude", false, "plan")).toEqual({ lower: undefined, perm: "plan" });
-    // Pi loses Renviel's tools in its read-only mode; Copilot, Grok,
-    // Antigravity have none: the account's own mode, and auto-accept still blocks it
+    // Pi, Copilot and Grok lose Renviel's tools in their read-only mode,
+    // Antigravity has none: the account's own mode, and auto-accept still blocks it
     expect(notesTurn("pi", true, "all")).toEqual({ lower: undefined, perm: "all" });
     for (const p of ["copilot", "grok", "antigravity"] as const) expect(notesTurn(p, true, "default").lower).toBeUndefined();
     expect(memoryAutoKeeps(true, "pi", notesTurn("pi", true, "all").perm)).toBe(true);

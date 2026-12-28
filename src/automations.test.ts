@@ -179,7 +179,7 @@ const profile = (id: string, provider: Profile["provider"], hint: string | null 
 const profiles = [
   profile("codex", "codex"),
   profile("claude", "claude"),
-  profile("copilot", "copilot"),
+  profile("antigravity", "antigravity"),
   profile("qwen", "opencode", "kimi-code-plan-global"),
   profile("oc-plan", "opencode", "zai-coding-plan"),
   profile("oc-go", "opencode", "openai, opencode-go"),
@@ -282,8 +282,8 @@ describe("when an automation is due", () => {
     expect(reason({ profile_id: "qwen" })).toBe("interactive");
     expect(reason({ profile_id: "oc-plan" })).toBe("interactive");
     expect(reason({ profile_id: "oc-go" })).toBe("run");
-    expect(reason({ profile_id: "copilot", mode: "readonly" })).toBe("readonly");
-    expect(reason({ profile_id: "copilot", mode: "branch" })).toBe("run");
+    expect(reason({ profile_id: "antigravity", mode: "readonly" })).toBe("readonly");
+    expect(reason({ profile_id: "antigravity", mode: "branch" })).toBe("run");
     // a branch run has nobody to answer an account that asks before each action
     const asks = (p: Profile) => asksForApproval(p.provider, p.id === "claude" ? "default" : "acceptEdits");
     expect(reason({ profile_id: "claude", mode: "branch" }, { asks })).toBe("asks");
@@ -338,12 +338,12 @@ describe("what can be saved", () => {
       expect(automationProblem({ ...ok, profile_id: id, mode: "branch" }, profiles), id).toBe("auto.err.interactive");
     }
     expect(automationProblem({ ...ok, profile_id: "oc-go" }, profiles)).toBeNull();
-    expect(automationAccounts(profiles).map((p) => p.id)).toEqual(["codex", "claude", "copilot", "oc-go"]);
+    expect(automationAccounts(profiles).map((p) => p.id)).toEqual(["codex", "claude", "antigravity", "oc-go"]);
   });
 
   it("read-only needs a provider that has such a mode; a branch needs an account that doesn't ask", () => {
-    expect(automationProblem({ ...ok, profile_id: "copilot" }, profiles)).toBe("auto.err.noReadOnly");
-    expect(automationProblem({ ...ok, profile_id: "copilot", mode: "branch" }, profiles)).toBeNull();
+    expect(automationProblem({ ...ok, profile_id: "antigravity" }, profiles)).toBe("auto.err.noReadOnly");
+    expect(automationProblem({ ...ok, profile_id: "antigravity", mode: "branch" }, profiles)).toBeNull();
     const asks = () => true;
     expect(automationProblem({ ...ok, mode: "branch" }, profiles, asks)).toBe("auto.err.asks");
     expect(automationProblem({ ...ok, mode: "readonly" }, profiles, asks)).toBeNull();

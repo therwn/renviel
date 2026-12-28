@@ -226,11 +226,13 @@ fn upsert(list: &mut Vec<Automation>, mut a: Automation, now: i64) -> Result<(),
 /// Codex "Supervised"): a run nobody watches would wait for an answer that
 /// never comes.
 pub fn asks_for_approval(provider: Provider, perm: &str) -> bool {
+    // (OpenCode's and Grok Build's asking modes run headless here, by the rules
+    // the CLI has without anyone to ask.)
     // Antigravity's default and auto_edit modes ask before commands (its ACP agent
     // sends a permission request; an unattended run declines every one of them)
     matches!(
         (provider, perm),
-        (Provider::Claude, "default") | (Provider::Codex, "supervised") | (Provider::Antigravity, "default" | "auto_edit")
+        (Provider::Claude, "default") | (Provider::Codex, "supervised") | (Provider::Copilot, "ask") | (Provider::Antigravity, "default" | "auto_edit")
     )
 }
 
@@ -929,8 +931,9 @@ mod tests {
             assert_eq!(refuse(&a, Some(&plan_account()), true, &st).unwrap_err(), INTERACTIVE_MSG);
         }
         assert!(go("codex", "readonly").is_ok() && go("claude", "branch").is_ok());
-        // copilot and grok have no read-only mode
-        assert!(go("copilot", "readonly").is_err() && go("grok", "readonly").is_err());
+        // antigravity has no read-only mode
+        assert!(go("antigravity", "readonly").is_err());
+        assert!(go("copilot", "readonly").is_ok() && go("grok", "readonly").is_ok());
         assert!(go("copilot", "branch").is_ok());
         // not signed in / no account
         let a = auto("a");
@@ -940,6 +943,7 @@ mod tests {
         let mut asking = Settings::default();
         asking.permissions.insert("claude".into(), "default".into());
         asking.permissions.insert("codex".into(), "supervised".into());
+        assert!(asks_for_approval(Provider::Copilot, "ask") && !asks_for_approval(Provider::Copilot, "default"));
         let mut branch = auto("a");
         branch.mode = "branch".into();
         assert_eq!(refuse(&branch, Some(&profile("claude")), true, &asking).unwrap_err(), ASKS_MSG);
@@ -954,7 +958,9 @@ mod tests {
         assert_eq!(check(&profile("claude"), &st, "readonly", "n").unwrap().perm, Some("plan"));
         assert_eq!(check(&profile("opencode"), &st, "readonly", "n").unwrap().perm, Some("plan"));
         assert_eq!(check(&profile("pi"), &st, "readonly", "n").unwrap().perm, Some("read"));
-        assert!(check(&profile("copilot"), &st, "readonly", "n").is_err());
+        assert_eq!(check(&profile("copilot"), &st, "readonly", "n").unwrap().perm, Some("read"));
+        assert_eq!(check(&profile("grok"), &st, "readonly", "n").unwrap().perm, Some("read"));
+        assert!(check(&profile("antigravity"), &st, "readonly", "n").is_err());
         // a branch run keeps the account's usual permission
         assert_eq!(check(&profile("claude"), &st, "branch", "n").unwrap().perm, None);
         assert!(check(&profile("claude"), &st, "weekly", "n").is_err());

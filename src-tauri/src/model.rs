@@ -134,9 +134,11 @@ impl Provider {
             // pi: only the reading tools (`--tools read,grep,find,ls`) and no MCP servers
             // (pi.rs exec_args): nothing it can call writes or runs a command
             Provider::Pi => Some("read"),
+            // copilot, grok: the same, by their own flags (engine::build_command_with)
+            Provider::Copilot | Provider::Grok => Some("read"),
             // antigravity: its ACP agent's modes are default / auto_edit / yolo, none
             // read-only (planning is its own `/plan` command, as reported for this agent)
-            Provider::Copilot | Provider::Grok | Provider::Antigravity => None,
+            Provider::Antigravity => None,
         }
     }
 

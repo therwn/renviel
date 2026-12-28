@@ -5,6 +5,7 @@ import { msgProvider } from "./lib/msg-provider";
 import { app } from "./locales/app";
 // the backend's provider facts, as text (Vite's ?raw)
 import modelRs from "../src-tauri/src/model.rs?raw";
+import acpRs from "../src-tauri/src/acp_agents.rs?raw";
 // the marks, as text
 import logoTsx from "./components/ProviderLogo.tsx?raw";
 import sidebarTsx from "./components/Sidebar.tsx?raw";
@@ -52,24 +53,28 @@ describe("provider permission options", () => {
   it("match the ids engine::build_command maps to flags", () => {
     const ids = (id: string) => PROVIDERS.find((p) => p.id === id)!.perm.map((o) => o.id);
     // copilot: "paths" → --allow-all-paths, "yolo" → --yolo; pi: "read" → --tools read,grep,find,ls
-    expect(ids("copilot")).toEqual(["default", "paths", "yolo"]);
+    // "ask" and grok's "default" / "edits" go over ACP (acp_agents.rs Agent::of)
+    expect(ids("copilot")).toEqual(["read", "ask", "default", "paths", "yolo"]);
+    expect(ids("grok")).toEqual(["read", "default", "edits", "yolo"]);
     expect(ids("pi")).toEqual(["all", "read"]);
   });
 
-  it("promise no asking where the headless CLI can't ask", () => {
+  it("promise asking only where a card can come", () => {
     const { en, tr } = app;
     const opt = (p: string, id: string) => PROVIDERS.find((x) => x.id === p)!.perm.find((o) => o.id === id)!;
     const said = (p: string, id: string) => {
       const o = opt(p, id);
       return [o.label, o.desc, en[o.labelKey as keyof typeof en], en[o.descKey as keyof typeof en], tr[o.descKey as keyof typeof tr]].join(" | ");
     };
-    // Claude's Auto never gets the approval tool (main.rs claude_asks); grok's
-    // default refuses what needs an approval. Same id, so saved settings load
+    // Claude's Auto never gets the approval tool (main.rs claude_asks)
     expect(said("claude", "auto")).not.toMatch(/ones (still )?ask|sorulur/i);
     expect(said("claude", "auto")).toMatch(/refused/);
-    expect(opt("grok", "default").labelKey).toBe("provider.perm.grokDefault");
-    expect(said("grok", "default")).not.toMatch(/\bAsk\b|asks|before each|sorar/);
-    expect(said("grok", "default")).toMatch(/YOLO/);
+    // these come to the chat as cards (acp_agents.rs); Copilot's own default doesn't ask
+    for (const [p, id] of [["grok", "default"], ["copilot", "ask"], ["opencode", "default"]] as const) {
+      expect(opt(p, id).labelKey, p).toBe("provider.perm.ask");
+      expect(acpRs, p).toMatch(new RegExp(`Provider::\\w+, "${id}"`));
+    }
+    expect(said("copilot", "default")).not.toMatch(/\basks\b/);
     expect(PROVIDERS.find((x) => x.id === "grok")!.defaultPerm).toBe("default");
   });
 });

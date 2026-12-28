@@ -1334,7 +1334,7 @@ mod tests {
             // (Antigravity's go in its ACP session request, not on the command line)
             let given = cmd.as_std().get_args().any(|a| a.to_string_lossy().contains(extra))
                 || (p == Provider::Antigravity
-                    && crate::acp_spec(&profile, &s, &crate::model::Settings::default(), "go", &[], false, false).extra_dirs.contains(&extra.to_string()));
+                    && crate::acp_spec(crate::acp_agents::Agent::Antigravity, &profile, &s, &crate::model::Settings::default(), "go", &[], false, false, true).extra_dirs.contains(&extra.to_string()));
             assert_eq!(given, takes_extra_dirs(p), "{}: the CLI's command line and takes_extra_dirs disagree", p.as_str());
         }
         let _ = std::fs::remove_dir_all(&home);

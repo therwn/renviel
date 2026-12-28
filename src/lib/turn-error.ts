@@ -5,12 +5,12 @@ import type { I18nKey } from "../i18n";
 const FOLDER_GONE = "The folder isn't there any more: ";
 
 /** grok_stream.rs `NEEDS_APPROVAL` */
-const GROK_APPROVAL = "Grok Build stopped at a step that needs approval.";
+const GROK_APPROVAL = "Grok Build stopped at a step that needs approval";
 /** grok_stream.rs `HOOK_NEEDS_APPROVAL` */
 const GROK_HOOK = "Grok Build stopped: a hook or rule you set up asks for approval";
 
 /** engine.rs `opencode_needs_approval`: these words, then the step on its own line */
-const OPENCODE_APPROVAL = "OpenCode stopped at a step that needs approval.";
+const OPENCODE_APPROVAL = "OpenCode stopped at a step that needs approval";
 
 /** A turn's error as the person reads it: the ones Renviel itself wrote in
  *  the UI's language, a CLI's own output as it is. */

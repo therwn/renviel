@@ -48,7 +48,7 @@ describe("who may review", () => {
     profile("codex-b", "codex"),
     profile("claude", "claude"),
     profile("kiro", "pi"),
-    profile("copilot", "copilot"), // no read-only mode
+    profile("agy", "antigravity"), // no read-only mode
     profile("qwen", "opencode", { account_hint: "kimi-code-plan-global" }), // personal interactive use only
     profile("plan", "opencode", { account_hint: "zai-coding-plan" }), // a coding plan
     profile("signed-out", "opencode", { account_hint: null }),

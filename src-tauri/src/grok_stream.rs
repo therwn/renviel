@@ -189,10 +189,10 @@ pub fn refused(output: Option<&str>) -> bool {
 
 /// Said instead of that word; `src/lib/turn-error.ts` shows it in the UI's
 /// language by its first sentence.
-pub const NEEDS_APPROVAL: &str = "Grok Build stopped at a step that needs approval. It can't ask in Renviel: choose YOLO as its mode to let it edit files and run commands.";
+pub const NEEDS_APPROVAL: &str = "Grok Build stopped at a step that needs approval, and nobody could be asked here. Choose YOLO as its mode to allow such steps, or send the message yourself with Grok Build up to date: then it asks in the chat.";
 
 /// The same in YOLO, where only a hook or a rule of the person's asks
-pub const HOOK_NEEDS_APPROVAL: &str = "Grok Build stopped: a hook or rule you set up asks for approval of a step, and it can't ask in Renviel. Change that hook or rule to go on.";
+pub const HOOK_NEEDS_APPROVAL: &str = "Grok Build stopped: a hook or rule you set up asks for approval of a step, which it can't ask for in this mode. Change that hook or rule to go on.";
 
 #[cfg(test)]
 mod tests {

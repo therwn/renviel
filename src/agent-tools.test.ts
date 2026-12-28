@@ -49,11 +49,12 @@ describe("the agents' reading tools", () => {
     }
     expect(agentToolsReach("grok", false, "default")).toBe(false);
     expect(agentToolsReach("grok", true, "default")).toBe(true);
+    for (const p of ["copilot", "grok"] as const) expect(agentToolsReach(p, true, "read"), p).toBe(false);
     expect(agentToolsReach("pi", true, "all")).toBe(true);
     expect(agentToolsReach("pi", true, "read")).toBe(false);
     expect(agentToolsReach("pi", false, "all")).toBe(false);
-    expect(toolsRs).toContain("Provider::Pi => profile.home_dir.is_some() && !read_only,");
-    expect(toolsRs).toContain("Provider::Grok => profile.home_dir.is_some(),");
+    expect(toolsRs).toContain("Provider::Grok | Provider::Pi => profile.home_dir.is_some() && !read_only,");
+    expect(toolsRs).toContain("Provider::Copilot => !read_only,");
   });
 });
 

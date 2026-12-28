@@ -57,8 +57,8 @@ describe("what a chat reads from Settings (lib/chat-settings-props.ts)", () => {
     // (Codex's "plan" only reads as well: it stays, not its "read-only")
     expect(chatSettingsProps(settings, codex, { read_only: true }).permMode).toBe("plan");
     // an account without such a mode runs in its own
-    const grok = { id: "p3", provider: "grok" } as Profile;
-    expect(chatSettingsProps(settings, grok, { read_only: true }).permMode).toBe(chatSettingsProps(settings, grok).permMode);
+    const agy = { id: "p3", provider: "antigravity" } as Profile;
+    expect(chatSettingsProps(settings, agy, { read_only: true }).permMode).toBe(chatSettingsProps(settings, agy).permMode);
     // before the settings are read: the defaults, never a throw
     const none = chatSettingsProps(null, undefined);
     expect(none.memoryAutoKeep).toBe(false);

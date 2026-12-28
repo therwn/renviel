@@ -122,7 +122,7 @@ describe("workflows", () => {
   const home = prof("home", "claude");
   const work2 = prof("work2", "codex");
   const qwen = { ...prof("qwen", "opencode"), account_hint: "zai-coding-plan" } as Profile;
-  const copilot = prof("gh", "copilot");
+  const agy = prof("gh", "antigravity");
   const wf = (steps: Workflow["steps"]): Workflow => ({ id: "w", name: "w", steps });
   const step = (mode: "run" | "review", profile_id: string | null = null, prompt = "{{task}}") => ({
     id: Math.random().toString(),
@@ -161,7 +161,7 @@ describe("workflows", () => {
     // a coding plan: personal interactive use only
     expect(workflowProblem(wf([step("run")]), qwen, [qwen])).toBe("ws.wf.err.interactive");
     // no read-only mode to review with
-    expect(workflowProblem(wf([step("review", "gh")]), work, [work, copilot])).toBe("ws.wf.err.noReadOnly");
+    expect(workflowProblem(wf([step("review", "gh")]), work, [work, agy])).toBe("ws.wf.err.noReadOnly");
     // two accounts of one provider in one workflow
     expect(workflowProblem(wf([step("run"), step("run", "work2")]), work, [work, work2])).toBe("ws.wf.err.sameProvider");
     expect(workflowProblem(wf([step("run"), step("review")]), work, [work, work2])).toBe("ws.wf.err.noReviewer");

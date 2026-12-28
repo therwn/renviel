@@ -260,9 +260,9 @@ fn inside(dir: &Path, path: &str) -> bool {
 /// git config): a standing "allow edits" never covers them — each of those
 /// edits gets its own card. The second half: more names Claude Code itself
 /// treats as sensitive (undocumented, may change).
-const PROTECTED: [&str; 34] = [
+const PROTECTED: [&str; 37] = [
     ".git", ".claude", ".mcp.json", ".vscode", ".idea", ".husky", ".github", ".gemini", ".cursor",
-    ".opencode", ".codex", ".gitmodules", ".envrc", ".npmrc",
+    ".opencode", ".codex", ".grok", ".copilot", ".agents", ".gitmodules", ".envrc", ".npmrc",
     ".gitconfig", ".zshenv", ".zlogin", ".zlogout", ".bash_login", ".bash_logout", ".bash_aliases",
     ".yarnrc.yml", ".pnp.cjs", ".pnpmfile.cjs", "bunfig.toml", ".pre-commit-config.yaml",
     "lefthook.yml", "lefthook.yaml", ".devcontainer", ".devcontainer.json", ".cargo", ".yarn", ".mvn",
@@ -352,6 +352,28 @@ fn rule_allows(rule: &Rule, workdir: &Path, servers: &[String], tool: &str, inpu
         Rule::Searches => tool == "WebSearch",
         Rule::Host(h) => tool == "WebFetch" && fetch_host(input).as_ref() == Some(h),
     }
+}
+
+/// The same memory for the agents whose cards come over ACP (antigravity.rs):
+/// a call goes by Claude's tool names (`acp_agents::remembered_as`), so "Allow
+/// for this session" covers the same things on every CLI.
+pub fn remember(session: &str, servers: &[String], tool: &str, input: &Value) {
+    let rule = session_rule(tool, input, servers);
+    let mut allowed = ALLOWED.lock().unwrap();
+    let rules = allowed.entry(session.to_string()).or_default();
+    if !rules.contains(&rule) {
+        rules.push(rule);
+    }
+}
+
+/// Whether the person allowed a call like this one for the session.
+pub fn remembers(session: &str, workdir: &Path, servers: &[String], tool: &str, input: &Value) -> bool {
+    ALLOWED.lock().unwrap().get(session).is_some_and(|rules| rules.iter().any(|r| rule_allows(r, workdir, servers, tool, input)))
+}
+
+/// An edit a mode that accepts edits lets through (Grok Build's Edits).
+pub fn plain_edit(workdir: &Path, tool: &str, input: &Value) -> bool {
+    rule_allows(&Rule::Edits, workdir, &[], tool, input)
 }
 
 fn clip(s: &str, max: usize) -> String {

@@ -5,6 +5,7 @@ mod account_api;
 mod appearance;
 mod automations;
 mod agent_images;
+mod acp_agents;
 mod antigravity;
 mod browser;
 mod catalog;
@@ -6859,6 +6860,8 @@ fn turn_guards(ask: bool, unattended: bool, third_party: bool, read_only: bool) 
         folder: None,
         claude_untrusted: None,
         ephemeral: false,
+        // set by run_turn once it knows the turn goes over ACP
+        acp: false,
     }
 }
 
@@ -6926,38 +6929,47 @@ fn rpc_spec(
 }
 
 /// The JSON-RPC conversation a turn holds with its CLI on stdin / stdout: Codex's
-/// app-server, or the Antigravity ACP agent.
+/// app-server, or an ACP agent (Antigravity's, or another CLI's own: acp_agents.rs).
 #[derive(Clone)]
 enum Rpc {
     Codex(codex_rpc::TurnSpec),
     Acp(antigravity::TurnSpec),
 }
 
-/// An Antigravity turn (antigravity.rs): every turn goes over ACP.
-fn acp_spec(profile: &Profile, session: &Session, settings: &Settings, prompt: &str, attachments: &[String], unattended: bool, mcp_off: bool) -> antigravity::TurnSpec {
+/// A turn over ACP (antigravity.rs): every Antigravity one, and on the CLIs in
+/// acp_agents.rs a watched one in the mode that asks. `project` false: an
+/// untrusted folder, whose configuration the CLI isn't given.
+#[allow(clippy::too_many_arguments)]
+fn acp_spec(agent: acp_agents::Agent, profile: &Profile, session: &Session, settings: &Settings, prompt: &str, attachments: &[String], unattended: bool, mcp_off: bool, project: bool) -> antigravity::TurnSpec {
+    let own = agent == acp_agents::Agent::Antigravity;
     let home = profile.home_dir.clone().unwrap_or_else(|| profile.provider.default_home());
     // the agent may no longer have the conversation it is asked to resume (the
     // driver then opens a new session): that one is told what came before
     let fallback_prompt = session
         .cli_session_id
         .as_ref()
-        .and_then(|_| handoff::resume_seed(session, Some(Provider::Antigravity)))
+        .and_then(|_| handoff::resume_seed(session, Some(profile.provider)))
         .map(|seed| format!("{seed}\n\n---\n\n{prompt}"));
+    let model = engine::model_for_profile(profile, session, settings);
+    let model = if agent == acp_agents::Agent::OpenCode { model.or_else(|| catalog::opencode_pick(profile, session, settings, project)) } else { model };
     antigravity::TurnSpec {
+        agent,
         resume: session.cli_session_id.clone(),
+        fork: !own && session.fork_pending,
         cwd: session.workdir.to_string_lossy().into_owned(),
         extra_dirs: session.extra_dirs.clone(),
-        mode: settings.permission(Provider::Antigravity).to_string(),
-        model: engine::model_for_profile(profile, session, settings),
+        mode: settings.permission(profile.provider).to_string(),
+        model,
         effort: engine::applied_effort_for(profile, session, settings),
         prompt: prompt.to_string(),
         fallback_prompt,
         images: attachments.iter().filter(|a| engine::is_image(a)).cloned().collect(),
         // an armed third-party or read-only run: no server (engine::McpApproval::Off)
-        mcp: if mcp_off { serde_json::json!([]) } else { antigravity::mcp_servers(settings, &profile.id) },
+        // (the others' servers are in their files and flags: engine::apply_mcp)
+        mcp: if mcp_off || !own { serde_json::json!([]) } else { antigravity::mcp_servers(settings, &profile.id) },
         unattended,
-        signed_in: antigravity::signed_in(&home),
-        browser: antigravity::browser_ready(),
+        signed_in: !own || antigravity::signed_in(&home),
+        browser: !own || antigravity::browser_ready(),
         home,
     }
 }
@@ -7268,8 +7280,11 @@ async fn run_turn(
     let ask = provider == Provider::Claude && claude_asks(settings.permission(provider), unattended);
     let read_only = provider.is_read_only_perm(settings.permission(provider));
     let mut guards = turn_guards(ask, unattended, third_party, read_only);
-    let mut spec = if provider == Provider::Antigravity {
-        Some(Rpc::Acp(acp_spec(&profile, &session, &settings, &prompt, &attachments, unattended, guards.mcp == engine::McpApproval::Off)))
+    let agent = acp_agents::Agent::of(provider, settings.permission(provider), unattended);
+    guards.acp = agent.is_some();
+    let mut spec = if let Some(agent) = agent {
+        let project = folder_gate.gate.verdict() != folder_trust::Verdict::Restricted;
+        Some(Rpc::Acp(acp_spec(agent, &profile, &session, &settings, &prompt, &attachments, unattended, guards.mcp == engine::McpApproval::Off, project)))
     } else {
         rpc_spec(
             provider,
@@ -7319,10 +7334,12 @@ async fn run_turn(
     let cli_t0 = std::time::Instant::now();
     let mut res = run_attempt(&app, &store, &running, &session_id, &profile.id, provider, cmd, spec_with_tools(&spec, &tools), ask, live.clone()).await;
     // the app-server refused before the turn began (a codex too old for it):
-    // the same turn on `exec`, silently — Supervised has no such fallback
+    // the same turn on `exec`, silently — Supervised has no such fallback. An
+    // older CLI without ACP goes on with its headless command the same way
     if res.rpc_failed && !turn_cancelled(&running, &session_id) {
-        dbg_log(&store, "codex app-server refused the turn — running it with exec instead");
+        dbg_log(&store, &format!("{} refused the JSON-RPC turn — running it headless instead", provider.as_str()));
         spec = None;
+        guards.acp = false;
         let cmd = build_run_command_off(&store, &running, &session_id, &bin, &profile, &session, &settings, &prompt, &attachments, false, false, guards, &folder_gate).await;
         let cmd = give_tools(cmd, &mut tools, tools_on, &profile, &session_id, read_only).await;
         res = run_attempt(&app, &store, &running, &session_id, &profile.id, provider, cmd, None, false, None).await;
@@ -7349,6 +7366,15 @@ async fn run_turn(
     }
     drop(tools);
     let cli_ms = cli_t0.elapsed().as_millis() as u64;
+    // an OpenCode turn over ACP says only its last request's tokens
+    if let (Provider::OpenCode, true, Some(id)) = (provider, guards.acp, res.cli_id.clone()) {
+        let (bin, profile, settings) = (bin.clone(), profile.clone(), settings.clone());
+        let read = tauri::async_runtime::spawn_blocking(move || engine::opencode_turn_totals(&bin, &profile, &settings, &id, turn_start));
+        if let Some(t) = unless_quitting(async { read.await.ok().flatten() }, None).await {
+            res.tally.usage(None, t.input, t.output, t.cached, true);
+            res.cost.add(None, t.cost, false, true);
+        }
+    }
     let cancelled = turn_cancelled(&running, &session_id);
     // a stopped turn whose session was deleted meanwhile takes no after-state:
     // its folders' shadow repos went with the session, and a snapshot now
@@ -8733,7 +8759,9 @@ async fn run_attempt(
             status.map(|s| s.success()),
             cancelled,
         ),
-        Driver::Acp(_) => false,
+        // its own headless command takes over when the CLI has no ACP, or not
+        // enough of it; one that said what is wrong was heard
+        Driver::Acp(d) => !cancelled && (d.unsupported || (d.never_answered() && !produced_output && !saw_error)),
     });
     // the agent was stopped because it wanted a sign-in (see the stderr reader)
     if wants_sign_in.load(std::sync::atomic::Ordering::SeqCst) && !cancelled {
@@ -13210,10 +13238,10 @@ mod tests {
         s.messages.push(ChatMsg::new("agent", "text", "Done: login.tsx"));
         s.messages.push(ChatMsg::new("user", "text", "Now the logout button"));
         // a new session: the prompt alone (a seed would ride in it already)
-        let spec = super::acp_spec(&profile, &s, &settings, "Now the logout button", &[], false, false);
+        let spec = super::acp_spec(crate::acp_agents::Agent::Antigravity, &profile, &s, &settings, "Now the logout button", &[], false, false, true);
         assert!(spec.fallback_prompt.is_none());
         s.cli_session_id = Some("ag-old".into());
-        let spec = super::acp_spec(&profile, &s, &settings, "Now the logout button", &[], false, false);
+        let spec = super::acp_spec(crate::acp_agents::Agent::Antigravity, &profile, &s, &settings, "Now the logout button", &[], false, false, true);
         assert_eq!(spec.prompt, "Now the logout button");
         let fb = spec.fallback_prompt.clone().expect("a resume has a fallback");
         assert!(fb.starts_with("The earlier session of this conversation couldn't be continued"), "{fb}");
@@ -15586,7 +15614,9 @@ mod tests {
     fn an_acp_attempt_gets_the_tools_server_of_its_own_token() {
         use super::{spec_with_tools, Rpc};
         let spec = Some(Rpc::Acp(crate::antigravity::TurnSpec {
+            agent: crate::acp_agents::Agent::Antigravity,
             resume: None,
+            fork: false,
             cwd: "/w".into(),
             extra_dirs: vec![],
             mode: "default".into(),
@@ -15647,7 +15677,7 @@ mod tests {
         assert!(!sess.only_reads(Provider::Codex));
         sess.read_only = true;
         assert!(sess.only_reads(Provider::Codex));
-        assert!(!sess.only_reads(Provider::Grok));
+        assert!(!sess.only_reads(Provider::Antigravity));
     }
 
     #[test]
@@ -15662,15 +15692,15 @@ mod tests {
             (Provider::Claude, "plan"),
             (Provider::OpenCode, "plan"),
             (Provider::Pi, "read"),
+            (Provider::Copilot, "read"),
+            (Provider::Grok, "read"),
         ] {
             let prof = test_profile(p, home);
             assert!(!p.is_read_only_perm(st.permission(p)), "{p:?} starts in a mode that acts");
             assert_eq!(resolve_perm_override(&prof, Some("read-only"), &st, false), Ok(Some(ro)), "{p:?}");
         }
         // no read-only mode: refused, the turn isn't sent as if it were one
-        for p in [Provider::Copilot, Provider::Grok, Provider::Antigravity] {
-            assert!(resolve_perm_override(&test_profile(p, home), Some("read-only"), &st, false).is_err(), "{p:?}");
-        }
+        assert!(resolve_perm_override(&test_profile(Provider::Antigravity, home), Some("read-only"), &st, false).is_err());
         // an account already read-only keeps its own mode (Codex "plan")
         st.permissions.insert("codex".into(), "plan".into());
         assert_eq!(resolve_perm_override(&test_profile(Provider::Codex, home), Some("read-only"), &st, false), Ok(None));

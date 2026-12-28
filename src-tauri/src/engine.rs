@@ -1047,6 +1047,9 @@ pub struct TurnGuards {
     /// resumed session nor the forked one gets a line written (claude 2.1.326:
     /// the resumed transcript's bytes stay the same and no new file appears)
     pub ephemeral: bool,
+    /// the turn goes over ACP on a CLI that also has a headless command
+    /// (acp_agents.rs): its approval requests come to the chat as cards
+    pub acp: bool,
 }
 
 /// A turn with the default guards (the runner calls [`build_command_with`]; these two
@@ -1102,7 +1105,10 @@ pub fn build_command_with(
     // a prompt no Windows command line holds: the CLI reads it from stdin
     // (prompt_input.rs) and the arms below leave the argument out. Should the
     // file fail, the argument is still tried
+    // over ACP the prompt is a JSON-RPC request
+    let agent = if guards.acp { crate::acp_agents::Agent::of(profile.provider, settings.permission(profile.provider), false) } else { None };
     let by_stdin = !stdin_prompt
+        && agent.is_none()
         && profile.provider != Provider::Antigravity
         && crate::prompt_input::is_long(prompt)
         && match crate::prompt_input::open(prompt) {
@@ -1132,6 +1138,17 @@ pub fn build_command_with(
     let folder = guards.folder.unwrap_or_else(|| crate::folder_trust::gate_for_session(profile.provider, session, settings).verdict());
     let restricted = folder == Verdict::Restricted;
     match profile.provider {
+        Provider::OpenCode | Provider::Copilot | Provider::Grok if agent.is_some() => crate::acp_agents::launch(
+            &mut cmd,
+            &crate::acp_agents::Launch {
+                agent: agent.expect("checked in the guard"),
+                workdir: &session.workdir,
+                extra_dirs: &session.extra_dirs,
+                model: model.as_deref(),
+                effort: effort.as_deref(),
+                restricted,
+            },
+        ),
         Provider::Codex => {
             cmd.arg("exec");
             // an account on an endpoint: the model provider it runs through
@@ -1435,7 +1452,13 @@ pub fn build_command_with(
             if !by_stdin {
                 cmd.arg("-p").arg(prompt);
             }
-            cmd.arg("--output-format").arg("json").arg("--allow-all-tools");
+            cmd.arg("--output-format").arg("json");
+            // "Ask" runs over ACP (acp_agents.rs). Here it is a run that can't
+            // ask (nobody watches, or a CLI without ACP): the CLI turns down
+            // what would need a yes, and goes on (1.0.129)
+            if perm != "ask" {
+                cmd.arg("--allow-all-tools");
+            }
             if let Some(id) = &session.cli_session_id {
                 cmd.arg("--session-id").arg(id);
             }
@@ -1460,6 +1483,11 @@ pub fn build_command_with(
                 }
                 "paths" => {
                     cmd.arg("--allow-all-paths");
+                }
+                // these tools are all the model gets: no shell, no edits, no
+                // MCP server's tools (seen on 1.0.129)
+                "read" => {
+                    cmd.arg("--available-tools=view,grep,glob");
                 }
                 _ => {}
             }
@@ -1486,8 +1514,31 @@ pub fn build_command_with(
             if let Some(e) = &effort {
                 cmd.arg("--effort").arg(e);
             }
-            if perm == "yolo" {
-                cmd.arg("--yolo");
+            match perm.as_str() {
+                "yolo" => {
+                    cmd.arg("--yolo");
+                }
+                // the reading tools alone. An MCP call is answered with a
+                // refusal and the model goes on; without the rule it ends the
+                // turn (1.0.116, 2.0.25)
+                "read" => {
+                    cmd.arg("--tools").arg("read_file,grep,list_dir").arg("--deny").arg("MCPTool");
+                }
+                // a watched turn asks before commands (acp_agents.rs). Here
+                // nobody can be asked: edits in the folder run (the CLI still
+                // keeps `.git/hooks` and the like back), every command is
+                // refused with a word to the model
+                "edits" => {
+                    for a in ["--allow", "Edit(./**)", "--allow", "Write(./**)", "--deny", "Bash"] {
+                        cmd.arg(a);
+                    }
+                }
+                _ => {}
+            }
+            // a run that reaches no server (McpApproval::Off): the account's
+            // file still names them, and pre-approves them
+            if guards.mcp == McpApproval::Off && perm != "read" {
+                cmd.arg("--deny").arg("MCPTool");
             }
             cmd.current_dir(&session.workdir);
         }
@@ -1927,7 +1978,7 @@ fn mcp_servers_json(settings: &Settings) -> Option<Value> {
 /// An MCP server name as it appears in tool ids — Claude Code (`mcp__<n>__…`)
 /// and codex (`mcp_servers.<n>`) turn everything outside [A-Za-z0-9_-] into
 /// '_', so `docs.search` exposes `mcp__docs_search__*`.
-fn mcp_tool_name(name: &str) -> String {
+pub(crate) fn mcp_tool_name(name: &str) -> String {
     name.replace(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'), "_")
 }
 
@@ -3711,7 +3762,7 @@ fn parse_value(provider: Provider, v: &Value) -> Vec<StreamEvent> {
 /// An MCP tool call's row name, Claude Code's shape (`mcp__<server>__<tool>`):
 /// what the chat labels and finds Renviel's own tools by (`show_visual`'s
 /// card, `lib/tool-label.ts`), whichever CLI made the call.
-fn mcp_row_name(server: &str, tool: &str) -> String {
+pub(crate) fn mcp_row_name(server: &str, tool: &str) -> String {
     format!("mcp__{}__{}", mcp_tool_name(server), tool)
 }
 
@@ -3749,8 +3800,8 @@ impl OpencodeRefusal {
     /// What the chat says when the turn is over, the step on a line of its own;
     /// `src/lib/turn-error.ts` shows it in the UI's language.
     pub fn message(self, read_only: bool) -> Option<String> {
-        let what = if read_only { "Plan mode only reads." } else { "Choose Auto-approve as its mode to allow such steps." };
-        self.0.map(|step| format!("OpenCode stopped at a step that needs approval. It can't ask in Renviel. {what}\n{step}"))
+        let what = if read_only { "Plan mode only reads and can't ask." } else { "Choose Auto-approve as its mode to allow such steps, or send the message yourself with OpenCode up to date: then it asks in the chat." };
+        self.0.map(|step| format!("OpenCode stopped at a step that needs approval, and nobody could be asked here. {what}\n{step}"))
     }
 }
 
@@ -3885,7 +3936,7 @@ fn copilot_body(input: &Value) -> Option<String> {
 
 /// A Copilot command's output without the line it ends with,
 /// `<shellId: 0 completed with exit code 0>`, and the code in it.
-fn copilot_exit(output: String) -> (Option<String>, Option<i64>) {
+pub(crate) fn copilot_exit(output: String) -> (Option<String>, Option<i64>) {
     let (text, last) = output.trim_end().rsplit_once('\n').unwrap_or(("", output.trim_end()));
     let code = last
         .strip_prefix("<shellId: ")
@@ -4900,6 +4951,69 @@ pub struct RolloutUsage {
     /// counters are still 0 backfill its totals
     pub thread_in: Option<u64>,
     pub thread_out: Option<u64>,
+}
+
+/// An OpenCode turn over ACP: its answer counts only the last model request,
+/// so the tokens and the cost are read from the conversation itself
+/// (`opencode export <id>`: every message with its own, on stdout).
+pub struct OpencodeTotals {
+    pub input: u64,
+    pub output: u64,
+    pub cached: u64,
+    pub cost: f64,
+}
+
+pub fn opencode_turn_totals(bin: &Path, profile: &Profile, settings: &Settings, id: &str, since: chrono::DateTime<chrono::Utc>) -> Option<OpencodeTotals> {
+    let mut c = base_std_command(bin);
+    for op in cli_env_ops(profile, settings) {
+        match op {
+            EnvOp::Set(k, v) => c.env(k, v),
+            EnvOp::Remove(k) => c.env_remove(k),
+        };
+    }
+    // no project's configuration is needed to read a conversation
+    c.env("OPENCODE_DISABLE_PROJECT_CONFIG", "1");
+    c.arg("export").arg(id).current_dir(std::env::temp_dir());
+    let out = output_within(c, std::time::Duration::from_secs(10))?;
+    opencode_totals_of(&serde_json::from_slice(&out).ok()?, since.timestamp_millis())
+}
+
+fn opencode_totals_of(export: &Value, since_ms: i64) -> Option<OpencodeTotals> {
+    let mut t = OpencodeTotals { input: 0, output: 0, cached: 0, cost: 0.0 };
+    for m in export.get("messages")?.as_array()? {
+        let info = m.get("info").unwrap_or(m);
+        let created = info.pointer("/time/created").and_then(Value::as_i64).unwrap_or(0);
+        if info.get("role").and_then(Value::as_str) != Some("assistant") || created < since_ms {
+            continue;
+        }
+        let n = |p: &str| info.pointer(p).and_then(Value::as_u64).unwrap_or(0);
+        let read = n("/tokens/cache/read");
+        t.input += n("/tokens/input") + read + n("/tokens/cache/write");
+        t.output += n("/tokens/output") + n("/tokens/reasoning");
+        t.cached += read;
+        t.cost += info.get("cost").and_then(Value::as_f64).filter(|c| c.is_finite() && *c > 0.0).unwrap_or(0.0);
+    }
+    (t.input + t.output > 0).then_some(t)
+}
+
+/// A short command's stdout, None when it fails or takes longer than `within`.
+/// Its output is read beside the wait: a full pipe would hold it otherwise.
+fn output_within(mut c: std::process::Command, within: std::time::Duration) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut child = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut stdout = child.stdout.take()?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let ok = stdout.read_to_end(&mut buf).is_ok();
+        let _ = tx.send(ok.then_some(buf));
+    });
+    let out = rx.recv_timeout(within).ok().flatten();
+    if out.is_none() {
+        let _ = child.kill();
+    }
+    let ok = child.wait().ok()?.success();
+    out.filter(|_| ok)
 }
 
 /// After a turn, scrape provider session files for usage/quota/model info.
@@ -8697,7 +8811,7 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
                 // Antigravity's turn is JSON-RPC on stdin (antigravity.rs): nothing on
                 // argv, and the effort it sends is the ACP spec's
                 if *provider == Provider::Antigravity {
-                    let spec = crate::acp_spec(&profile, &session, &s, "do the thing", &[], false, false);
+                    let spec = crate::acp_spec(crate::acp_agents::Agent::Antigravity, &profile, &session, &s, "do the thing", &[], false, false, true);
                     assert_eq!(spec.effort, applied_effort(*provider, &session, &s));
                     // each launch unpacks into a temp folder of its own, which the
                     // runner finds on the command and removes once the agent is reaped
@@ -9735,6 +9849,59 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
 
     fn turn_args(provider: Provider, perm: &str, f: &dyn Fn(&mut Session)) -> Vec<String> {
         args_of(&turn_cmd(provider, perm, f))
+    }
+
+    /// Copilot's and Grok's own read-only runs, Grok's Edits, and the runs that
+    /// can't ask: which flags each gets (their effect: tried on Copilot
+    /// 1.0.129, Grok 1.0.116 and 2.0.25 against a stand-in model)
+    #[test]
+    fn copilot_and_grok_permission_modes_are_flags() {
+        let has = |a: &[String], f: &str| a.iter().any(|x| x == f);
+        let pair = |a: &[String], f: &str, v: &str| a.windows(2).any(|w| w[0] == f && w[1] == v);
+        let a = turn_args(Provider::Copilot, "read", &|_| {});
+        assert!(has(&a, "--available-tools=view,grep,glob") && has(&a, "--allow-all-tools"), "{a:?}");
+        // "Ask" without a way to ask: nothing is approved up front
+        let a = turn_args(Provider::Copilot, "ask", &|_| {});
+        assert!(!has(&a, "--allow-all-tools") && !has(&a, "--yolo"), "{a:?}");
+        assert!(has(&turn_args(Provider::Copilot, "default", &|_| {}), "--allow-all-tools"));
+        let a = turn_args(Provider::Grok, "read", &|_| {});
+        assert!(pair(&a, "--tools", "read_file,grep,list_dir") && pair(&a, "--deny", "MCPTool") && !has(&a, "--yolo"), "{a:?}");
+        let a = turn_args(Provider::Grok, "edits", &|_| {});
+        assert!(pair(&a, "--allow", "Edit(./**)") && pair(&a, "--allow", "Write(./**)") && pair(&a, "--deny", "Bash"), "{a:?}");
+        let a = turn_args(Provider::Grok, "default", &|_| {});
+        assert!(!has(&a, "--allow") && !has(&a, "--deny") && !has(&a, "--tools"), "{a:?}");
+    }
+
+    /// The same turn over ACP: the CLI's own server, no prompt in argv, stdin
+    /// for the driver, and never a flag that approves by itself.
+    #[test]
+    fn a_watched_asking_turn_starts_the_clis_acp_server() {
+        for (provider, perm, first) in [(Provider::OpenCode, "default", "acp"), (Provider::Copilot, "ask", "--acp"), (Provider::Grok, "default", "agent"), (Provider::Grok, "edits", "agent")] {
+            let mut settings = Settings::default();
+            settings.permissions.insert(provider.as_str().into(), perm.into());
+            let (_, profile, _) = mcp_fixture(provider, Path::new("/tmp/renviel-test-home"), None);
+            let build = |acp| args_of(&build_command_with(Path::new("/bin/true"), &profile, &test_session(), &settings, "the prompt", &[], false, TurnGuards { acp, ..Default::default() }));
+            let a = build(true);
+            assert_eq!(a[0], first, "{provider:?}: {a:?}");
+            assert!(!a.iter().any(|x| x == "the prompt" || x == "--allow-all-tools" || x == "--yolo"), "{provider:?}: {a:?}");
+            assert!(build(false).iter().any(|x| x == "the prompt"), "{provider:?}: its headless command otherwise");
+        }
+        // a mode that asks nothing stays headless whatever the guard says
+        let mut settings = Settings::default();
+        settings.permissions.insert("grok".into(), "yolo".into());
+        let a = args_of(&build_command_with(Path::new("/bin/true"), &mcp_fixture(Provider::Grok, Path::new("/tmp/renviel-test-home"), None).1, &test_session(), &settings, "p", &[], false, TurnGuards { acp: true, ..Default::default() }));
+        assert!(a.contains(&"-p".to_string()), "{a:?}");
+    }
+
+    /// `opencode export`: the turn's own messages, summed (1.19.6's shape)
+    #[test]
+    fn an_opencode_turn_over_acp_counts_every_request_of_the_turn() {
+        let m = |at: i64, role: &str, input: u64, out: u64, cost: f64| json!({"info": {"role": role, "time": {"created": at}, "cost": cost, "tokens": {"input": input, "output": out, "reasoning": 2, "cache": {"read": 10, "write": 1}}}});
+        let v = json!({"info": {}, "messages": [m(5, "assistant", 900, 9, 1.0), {"info": {"role": "user", "time": {"created": 100}}}, m(101, "assistant", 100, 5, 0.25), m(102, "assistant", 50, 5, 0.5)]});
+        let t = opencode_totals_of(&v, 100).unwrap();
+        assert_eq!((t.input, t.output, t.cached), (172, 14, 20));
+        assert!((t.cost - 0.75).abs() < 1e-9);
+        assert!(opencode_totals_of(&v, 200).is_none(), "nothing of this turn");
     }
 
     /// the value a command sets for `key` (None: not set, or removed)

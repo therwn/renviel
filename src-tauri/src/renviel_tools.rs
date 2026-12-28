@@ -310,9 +310,9 @@ const OPENCODE_CONFIG_ENV: &str = "OPENCODE_CONFIG_CONTENT";
 /// the tools ([`attach_for`]'s rules, for what the app says beforehand)
 pub fn reaches(profile: &crate::model::Profile, read_only: bool) -> bool {
     match profile.provider {
-        Provider::Claude | Provider::Codex | Provider::OpenCode | Provider::Copilot | Provider::Antigravity => true,
-        Provider::Grok => profile.home_dir.is_some(),
-        Provider::Pi => profile.home_dir.is_some() && !read_only,
+        Provider::Claude | Provider::Codex | Provider::OpenCode | Provider::Antigravity => true,
+        Provider::Copilot => !read_only,
+        Provider::Grok | Provider::Pi => profile.home_dir.is_some() && !read_only,
     }
 }
 
@@ -328,19 +328,21 @@ pub fn reaches(profile: &crate::model::Profile, read_only: bool) -> bool {
 ///   token is in (the CLI expands it), written for the turns that use it and
 ///   taken out after the last. Only in an isolated home (never the person's
 ///   own CLI files), never over a server of the person's own of that name.
-///   Not on Pi's read-only turns (they run with `--no-mcp`), nor on a Grok
+///   Not on a Grok
 ///   turn whose project names a server like `renviel` in a file Grok reads
 ///   (grok_project.rs; grok takes the project's servers over the account's).
+///
+/// Never on a read-only turn of Copilot, Grok or Pi: no MCP tool runs there.
 ///
 /// For Grok and Pi the caller holds the account's
 /// [`crate::engine::files_locks`] (it waits for a plugin run on the account).
 pub fn attach_for(cmd: &mut tokio::process::Command, profile: &crate::model::Profile, session: &str, read_only: bool) -> Option<Guard> {
     let provider = profile.provider;
+    if read_only && matches!(provider, Provider::Copilot | Provider::Grok | Provider::Pi) {
+        return None;
+    }
     if !matches!(provider, Provider::Grok | Provider::Pi) {
         return attach(cmd, provider, session, read_only);
-    }
-    if read_only && provider == Provider::Pi {
-        return None;
     }
     // a project's `renviel` server would stand in for this one under the
     // approval rules the entry switches on
@@ -1668,12 +1670,17 @@ mod tests {
             let mut d = tokio::process::Command::new(provider);
             assert!(attach_for(&mut d, &profile(provider, None), &format!("s-{provider}-d"), false).is_none());
         }
+        // read-only turns that run no MCP tool: nothing is attached
+        for id in ["copilot", "grok"] {
+            let p = profile(id, Some(&root.join(id)));
+            assert!(attach_for(&mut tokio::process::Command::new(id), &p, "s-ro", true).is_none() && !reaches(&p, true), "{id}");
+        }
         // Pi's read-only turns: no tools (they run with --no-mcp)
         let p = profile("pi", Some(&root.join("pi")));
         let mut cmd = tokio::process::Command::new("pi");
         assert!(attach_for(&mut cmd, &p, "s-ro", true).is_none());
         assert!(!reaches(&p, true) && reaches(&p, false));
-        assert!(reaches(&profile("grok", Some(&root)), true) && !reaches(&profile("grok", None), false));
+        assert!(reaches(&profile("grok", Some(&root)), false) && !reaches(&profile("grok", None), false));
         assert!(reaches(&profile("copilot", None), false) && reaches(&profile("opencode", None), true));
         let _ = std::fs::remove_dir_all(&root);
     }

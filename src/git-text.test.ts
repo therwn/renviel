@@ -11,7 +11,7 @@ const p = (id: string, provider: Profile["provider"], hint: string | null = "me@
 });
 
 describe("accounts that can write a commit message", () => {
-  const profiles = [p("c1", "codex"), p("co", "copilot"), p("cl", "claude", null), p("g1", "pi")];
+  const profiles = [p("c1", "codex"), p("co", "antigravity"), p("cl", "claude", null), p("g1", "pi")];
   it("needs a sign-in and a read-only mode", () => {
     expect(draftAccounts(profiles).map((x) => x.id)).toEqual(["c1", "g1"]);
   });

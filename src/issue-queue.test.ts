@@ -126,7 +126,7 @@ describe("accounts a queue can use", () => {
   });
 
   it("needs a read-only mode for plan only, and an account that doesn't ask for branch", () => {
-    expect(accountProblem(profile("g", "grok"), "readonly", () => false)).toBe("noReadOnly");
+    expect(accountProblem(profile("g", "antigravity"), "readonly", () => false)).toBe("noReadOnly");
     expect(accountProblem(profile("g", "grok"), "branch", () => false)).toBe("mcp");
     const asks = (p: Profile) => p.provider === "claude";
     expect(accountProblem(profile("c", "claude"), "branch", asks)).toBe("asks");

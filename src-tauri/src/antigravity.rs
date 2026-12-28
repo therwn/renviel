@@ -41,10 +41,12 @@ use std::io::Write;
 #[cfg(all(test, unix))]
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc::UnboundedSender;
 
+use crate::acp_agents::{self, Agent};
 use crate::codex_rpc::Outgoing;
 
 /// The agent's sign-in line (stderr, 1.4.5).
@@ -385,11 +387,17 @@ pub fn mcp_servers(settings: &Settings, profile_id: &str) -> Value {
 /// What one turn asks for.
 #[derive(Clone, Debug)]
 pub struct TurnSpec {
+    /// whose conversation this is (acp_agents.rs says what each does its own way)
+    pub agent: Agent,
     /// the agent's session to continue (Session.cli_session_id)
     pub resume: Option<String>,
+    /// `resume` belongs to the session this one was forked from: go on in a copy
+    pub fork: bool,
     pub cwd: String,
     pub extra_dirs: Vec<String>,
-    /// the session mode: "default" (asks), "auto_edit", "yolo"
+    /// Antigravity's session mode: "default" (asks), "auto_edit", "yolo". The
+    /// other agents run in their asking mode; Grok Build's "edits" takes a
+    /// normal edit in the folder as allowed (`allowed_already`)
     pub mode: String,
     pub model: Option<String>,
     pub effort: Option<String>,
@@ -419,6 +427,9 @@ impl TurnSpec {
     /// Why the turn can't start at all, decided before the agent is launched
     /// (each launch unpacks ~1 GB): no browser that opens nothing, or no sign-in.
     pub fn cannot_start(&self) -> Option<&'static str> {
+        if self.agent != Agent::Antigravity {
+            return None;
+        }
         if !self.browser {
             Some(BROWSER_UNAVAILABLE)
         } else if !self.signed_in {
@@ -439,18 +450,33 @@ struct Pending {
     /// the tool call id (a question's answers come back under it)
     tool_id: String,
     card: StreamEvent,
+    /// what "Allow for this session" keeps, on the agents whose own "always"
+    /// Renviel doesn't use (`Driver::allowed_already`)
+    remember: Option<Remembered>,
+}
+
+/// A call as the session's memory of answers knows it (claude_approvals.rs):
+/// the tool, its input, and the MCP server it belongs to.
+#[derive(Clone, Debug)]
+struct Remembered {
+    tool: String,
+    /// one per file an edit touches; none = nothing to recognise it by
+    inputs: Vec<Value>,
+    servers: Vec<String>,
 }
 
 struct Live {
     tx: UnboundedSender<Outgoing>,
     pending: Arc<Mutex<HashMap<String, Pending>>>,
+    /// the person turned a step down (`Driver::declined`)
+    declined: Arc<AtomicBool>,
 }
 
-/// running Antigravity turns by session key
+/// running ACP turns by session key
 static LIVE: LazyLock<Mutex<HashMap<String, Live>>> = LazyLock::new(Default::default);
 
-/// Whether the session's running turn is an Antigravity one (its cards are
-/// answered here).
+/// Whether the session's running turn goes over ACP (its cards are answered
+/// here).
 pub fn has(session: &str) -> bool {
     LIVE.lock().unwrap().contains_key(session)
 }
@@ -492,12 +518,24 @@ pub fn answer(session: &str, approval: &str, decision: &str) -> Result<(), Strin
     let l = live.get(session).ok_or("this turn has already ended")?;
     let mut pending = l.pending.lock().unwrap();
     let p = pending.get(approval).ok_or("this request was already answered")?;
-    let option = if p.question { None } else { pick_option(&p.options, decision).map(String::from) };
+    // where Renviel keeps the standing permission itself, the agent only ever
+    // hears "once": its own "always" covers more than the card said (Grok
+    // Build's every command, Copilot's every `touch`, for good)
+    let said = if p.remember.is_some() && decision == "acceptForSession" { "accept" } else { decision };
+    let option = if p.question { None } else { pick_option(&p.options, said).map(String::from) };
     if !p.question && decision != "decline" && option.is_none() {
         return Err(OPTION_MISSING.into());
     }
     let p = pending.remove(approval).expect("checked above");
     drop(pending);
+    if decision == "decline" {
+        l.declined.store(true, Ordering::SeqCst);
+    }
+    if let Some(m) = p.remember.as_ref().filter(|_| decision == "acceptForSession") {
+        for input in &m.inputs {
+            crate::claude_approvals::remember(session, &m.servers, &m.tool, input);
+        }
+    }
     l.tx.send(Outgoing::Line(outcome(&p.rpc_id, option.as_deref()))).map_err(|_| "this turn has already ended".to_string())
 }
 
@@ -556,6 +594,8 @@ enum Step {
     Mode,
     Model,
     Effort,
+    /// one of the requests that put a session back in the mode that asks
+    Asking,
     Prompt,
 }
 
@@ -588,6 +628,28 @@ pub struct Driver {
     current_mode: Option<String>,
     modes: Vec<String>,
     tools: HashMap<String, ToolState>,
+    /// what each call was reported as so far (`acp_agents::merge`): the question
+    /// about it may leave out what it runs on. Not kept for Antigravity
+    calls: HashMap<String, Value>,
+    /// the session's model list (Grok Build)
+    models: Value,
+    /// requests still to send before the prompt (`Step::Asking` …)
+    setup: std::collections::VecDeque<(Step, &'static str, Value)>,
+    /// the stored sign-in the agent offers to use, when a session needs one named
+    auth_method: Option<String>,
+    /// the person turned a step down in this turn (set by `answer`)
+    declined: Arc<AtomicBool>,
+    /// Renviel turned one down itself, and said why in a row
+    turned_down: bool,
+    /// the agent takes pictures in its prompt
+    pictures: bool,
+    /// an error the agent wrote among its answer (Copilot)
+    said_error: Option<String>,
+    /// the agent can't hold this conversation (an older CLI): the runner's cue
+    /// to use the headless command
+    pub unsupported: bool,
+    /// it answered `initialize`
+    answered: bool,
     /// the agent's `usage` counts the way 1.5.2 does (`on_prompt_result`)
     net_usage: bool,
     /// the turn's answer so far (an upstream error arrives as its text)
@@ -602,7 +664,8 @@ pub struct Driver {
 impl Driver {
     pub fn start(key: &str, spec: TurnSpec, tx: UnboundedSender<Outgoing>) -> Driver {
         let pending = Arc::new(Mutex::new(HashMap::new()));
-        LIVE.lock().unwrap().insert(key.to_string(), Live { tx: tx.clone(), pending: pending.clone() });
+        let declined = Arc::new(AtomicBool::new(false));
+        LIVE.lock().unwrap().insert(key.to_string(), Live { tx: tx.clone(), pending: pending.clone(), declined: declined.clone() });
         let mut d = Driver {
             key: key.to_string(),
             spec,
@@ -616,6 +679,16 @@ impl Driver {
             current_mode: None,
             modes: Vec::new(),
             tools: HashMap::new(),
+            calls: HashMap::new(),
+            models: Value::Null,
+            setup: Default::default(),
+            auth_method: None,
+            declined,
+            turned_down: false,
+            pictures: true,
+            said_error: None,
+            unsupported: false,
+            answered: false,
             net_usage: false,
             text: String::new(),
             tail: String::new(),
@@ -669,10 +742,34 @@ impl Driver {
     fn fail(&mut self, message: String) -> Vec<StreamEvent> {
         self.finished = true;
         self.failed = true;
-        vec![classify(&message)]
+        vec![match self.spec.agent {
+            Agent::Antigravity => classify(&message),
+            a if message.contains("Authentication required") => StreamEvent::Error {
+                message: format!("This {} account isn't signed in any more. Sign it in again in Settings → Provider accounts (Sign in again), then send the message again.", a.name()),
+            },
+            _ => crate::engine::classify_error(message),
+        }]
+    }
+
+    fn name(&self) -> &'static str {
+        self.spec.agent.name()
+    }
+
+    /// The CLI ended without answering the first request: it has no ACP.
+    pub fn never_answered(&self) -> bool {
+        self.spec.agent != Agent::Antigravity && !self.answered
     }
 
     fn session_params(&self, resume: Option<&str>) -> Value {
+        // the others get their servers, folders and tools from their command line,
+        // their environment and the account's own files
+        if self.spec.agent != Agent::Antigravity {
+            let mut p = json!({"cwd": self.spec.cwd, "mcpServers": []});
+            if let Some(id) = resume {
+                p["sessionId"] = json!(id);
+            }
+            return p;
+        }
         let mut p = json!({"cwd": self.spec.cwd, "mcpServers": self.spec.mcp, "_meta": session_meta()});
         if !self.spec.extra_dirs.is_empty() {
             p["additionalDirectories"] = json!(self.spec.extra_dirs);
@@ -688,9 +785,32 @@ impl Driver {
         let empty = Value::Null;
         let result = result.unwrap_or(&empty);
         if let Some(e) = error {
+            if self.spec.agent != Agent::Antigravity {
+                let code = e.get("code").and_then(Value::as_i64);
+                // an older CLI: no such conversation, or no way to go on with one
+                if step == Step::Init || (step == Step::Session && matches!(code, Some(-32601))) {
+                    self.unsupported = true;
+                    self.finished = true;
+                    return Vec::new();
+                }
+                // the sign-in it already holds, by the name it gave (never one
+                // that would open a browser)
+                if step == Step::Session && code == Some(-32000) && self.auth_method.as_deref() == Some("cached_token") {
+                    let id = self.auth_method.take();
+                    self.request(Step::Auth, "authenticate", json!({"methodId": id}));
+                    return Vec::new();
+                }
+            }
             return self.on_error(step, &error_text(e));
         }
         match step {
+            Step::Init if self.spec.agent != Agent::Antigravity => {
+                self.answered = true;
+                self.pictures = result.pointer("/agentCapabilities/promptCapabilities/image").and_then(Value::as_bool).unwrap_or(false);
+                self.auth_method = result.pointer("/_meta/defaultAuthMethodId").and_then(Value::as_str).map(String::from);
+                self.open_session();
+                Vec::new()
+            }
             Step::Init => {
                 let version = result.pointer("/agentInfo/version").and_then(Value::as_str).unwrap_or("");
                 self.net_usage = crate::installer::parse_ver(version).is_some() && !crate::cli_updates::newer(NET_USAGE_SINCE, version);
@@ -706,10 +826,7 @@ impl Driver {
                 Vec::new()
             }
             Step::Auth => {
-                match self.spec.resume.clone().filter(|_| !self.fresh) {
-                    Some(id) => self.request(Step::Session, "session/resume", self.session_params(Some(&id))),
-                    None => self.request(Step::Session, "session/new", self.session_params(None)),
-                }
+                self.open_session();
                 Vec::new()
             }
             Step::Session => {
@@ -717,9 +834,10 @@ impl Driver {
                     .get("sessionId")
                     .and_then(Value::as_str)
                     .map(String::from)
-                    .or_else(|| self.spec.resume.clone().filter(|_| !self.fresh));
+                    // (a fork's own id, never the one it was made from)
+                    .or_else(|| self.spec.resume.clone().filter(|_| !self.fresh && !self.spec.fork));
                 let Some(sid) = sid.filter(|s| !s.trim().is_empty()) else {
-                    return self.fail("Antigravity didn't name the session it opened.".into());
+                    return self.fail(format!("{} didn't name the session it opened.", self.name()));
                 };
                 self.session_id = Some(sid.clone());
                 if let Some(c) = result.get("configOptions").and_then(Value::as_array) {
@@ -739,10 +857,28 @@ impl Driver {
                 // its prompt (with the earlier conversation) goes out: saved
                 // before that, a turn that fails on the mode or the model would
                 // leave an empty session that the next turn resumes without it
+                self.models = result.get("models").cloned().unwrap_or(Value::Null);
                 let mut out = if self.fresh { Vec::new() } else { vec![StreamEvent::SessionStarted { cli_session_id: sid }] };
-                out.extend(self.set_mode());
+                out.extend(match self.spec.agent {
+                    Agent::Antigravity => self.set_mode(),
+                    Agent::OpenCode => self.leave_plan(),
+                    Agent::Copilot | Agent::Grok => {
+                        self.setup = self.asking_first().into();
+                        self.next_setup()
+                    }
+                });
                 out
             }
+            Step::Asking => {
+                if let Some(c) = result.get("configOptions").and_then(Value::as_array) {
+                    self.config = c.clone();
+                }
+                match self.spec.agent {
+                    Agent::OpenCode => self.set_model(),
+                    _ => self.next_setup(),
+                }
+            }
+            Step::Model if self.spec.agent == Agent::Grok => self.next_setup(),
             Step::Mode => {
                 self.current_mode = Some(self.spec.mode.clone());
                 self.set_model()
@@ -768,27 +904,122 @@ impl Driver {
                 self.fresh = true;
                 self.request(Step::Session, "session/new", self.session_params(None));
                 vec![StreamEvent::coded_info(
-                    "Antigravity couldn't continue the earlier conversation; this turn starts a new one.",
-                    json!({"code": "fresh_session", "agent": "Antigravity"}),
+                    format!("{} couldn't continue the earlier conversation; this turn starts a new one.", self.name()),
+                    json!({"code": "fresh_session", "agent": self.name()}),
                 )]
             }
-            Step::Init => self.fail(format!("Antigravity didn't start: {message}")),
-            Step::Auth => self.fail(format!("{SIGN_IN_AGAIN}\n\n{message}")),
-            Step::Mode => self.fail(format!("Antigravity refused the permission mode \"{}\": {message}", self.spec.mode)),
-            Step::Model => self.fail(format!(
-                "Antigravity model \"{}\" is unavailable for this Google account. Pick another model.\n\n{message}",
-                self.spec.model.clone().unwrap_or_default()
-            )),
+            Step::Init => self.fail(format!("{} didn't start: {message}", self.name())),
+            Step::Auth if self.spec.agent == Agent::Antigravity => self.fail(format!("{SIGN_IN_AGAIN}\n\n{message}")),
+            Step::Mode => self.fail(format!("{} refused the permission mode \"{}\": {message}", self.name(), self.spec.mode)),
+            // it would go on without asking: not in this mode
+            Step::Asking => self.fail(format!("{} couldn't be put in the mode that asks: {message}", self.name())),
+            // Grok Build takes both in one request, and refuses it whole for a
+            // level the model doesn't have
+            Step::Model if self.spec.agent == Agent::Grok && self.spec.effort.is_some() && message.to_lowercase().contains("effort") => {
+                self.spec.effort = None;
+                let mut out = vec![self.effort_refused(message)];
+                if let Some(model) = self.spec.model.clone() {
+                    let sid = self.session_id.clone().unwrap_or_default();
+                    self.request(Step::Model, "session/set_model", json!({"sessionId": sid, "modelId": model}));
+                } else {
+                    out.extend(self.next_setup());
+                }
+                out
+            }
+            Step::Model => {
+                let gone = self.no_model();
+                self.fail(format!("{gone}\n\n{message}"))
+            }
             // a level the model doesn't take: the model's own runs
             Step::Effort => {
-                let mut out = vec![StreamEvent::coded_info(
-                    format!("Antigravity didn't take the thinking level: {message}"),
-                    json!({"code": "effort_refused", "agent": "Antigravity", "reason": message}),
-                )];
+                let mut out = vec![self.effort_refused(message)];
                 out.extend(self.prompt());
                 out
             }
             _ => self.fail(message.to_string()),
+        }
+    }
+
+    fn effort_refused(&self, message: &str) -> StreamEvent {
+        StreamEvent::coded_info(
+            format!("{} didn't take the thinking level: {message}", self.name()),
+            json!({"code": "effort_refused", "agent": self.name(), "reason": message}),
+        )
+    }
+
+    fn open_session(&mut self) {
+        match self.spec.resume.clone().filter(|_| !self.fresh) {
+            Some(id) => self.request(Step::Session, self.spec.agent.resume_method(self.spec.fork), self.session_params(Some(&id))),
+            None => self.request(Step::Session, "session/new", self.session_params(None)),
+        }
+    }
+
+    fn no_model(&self) -> String {
+        let model = self.spec.model.clone().unwrap_or_default();
+        match self.spec.agent {
+            Agent::Antigravity => format!("Antigravity model \"{model}\" is unavailable for this Google account. Pick another model."),
+            a => format!("{} model \"{model}\" is unavailable for this account. Pick another model.", a.name()),
+        }
+    }
+
+    /// OpenCode's session as an earlier Plan turn left it goes back to the agent
+    /// that works; any other agent it runs (the person's own) stays.
+    fn leave_plan(&mut self) -> Vec<StreamEvent> {
+        match select_option(&self.config, |o| category(o) == "mode") {
+            Some((id, Some(now), values)) if now == "plan" && self.spec.resume.is_some() && values.iter().any(|v| v == "build") => {
+                let sid = self.session_id.clone().unwrap_or_default();
+                self.request(Step::Asking, "session/set_config_option", json!({"sessionId": sid, "configId": id, "value": "build"}));
+                Vec::new()
+            }
+            _ => self.set_model(),
+        }
+    }
+
+    /// What Copilot and Grok Build are told before the prompt. A session keeps
+    /// how it last ran: one that ran in Copilot's autopilot (a terminal chat)
+    /// went on without asking when it was loaded (tried on 1.0.129), so the
+    /// mode and the approvals are put back first, and a refusal ends the turn.
+    fn asking_first(&self) -> Vec<(Step, &'static str, Value)> {
+        let sid = self.session_id.clone().unwrap_or_default();
+        let mut out = Vec::new();
+        if self.spec.agent == Agent::Copilot {
+            let mut want = |is: &dyn Fn(&Value) -> bool, value: &dyn Fn(&str) -> bool| {
+                let Some((id, now, values)) = select_option(&self.config, is) else { return };
+                let Some(v) = values.iter().find(|v| value(v)) else { return };
+                if now.as_ref() != Some(v) {
+                    out.push((Step::Asking, "session/set_config_option", json!({"sessionId": sid, "configId": id, "value": v})));
+                }
+            };
+            // (the values are addresses ending in the mode's name)
+            want(&|o| category(o) == "mode", &|v| v.rsplit(['#', '/']).next() == Some("agent"));
+            // leaving autopilot leaves its approvals behind, so this one always goes
+            if let Some((id, _, _)) = select_option(&self.config, |o| option_id(o) == "allow_all").filter(|(_, _, v)| v.iter().any(|x| x == "off")) {
+                out.push((Step::Asking, "session/set_config_option", json!({"sessionId": sid, "configId": id, "value": "off"})));
+            }
+            return out;
+        }
+        if self.current_mode.as_deref().is_some_and(|m| m != "default") && self.modes.iter().any(|m| m == "default") {
+            out.push((Step::Asking, "session/set_mode", json!({"sessionId": sid, "modeId": "default"})));
+        }
+        // the flags don't reach a resumed session, nor the effort any (tried on 2.0.25)
+        let now = self.models.get("currentModelId").and_then(Value::as_str).map(String::from);
+        if let Some(model) = self.spec.model.clone().or(now).filter(|_| self.spec.model.is_some() || self.spec.effort.is_some()) {
+            let mut p = json!({"sessionId": sid, "modelId": model});
+            if let Some(e) = &self.spec.effort {
+                p["_meta"] = json!({"reasoningEffort": e});
+            }
+            out.push((Step::Model, "session/set_model", p));
+        }
+        out
+    }
+
+    fn next_setup(&mut self) -> Vec<StreamEvent> {
+        match self.setup.pop_front() {
+            Some((step, method, params)) => {
+                self.request(step, method, params);
+                Vec::new()
+            }
+            None => self.prompt(),
         }
     }
 
@@ -823,7 +1054,7 @@ impl Driver {
                     return self.set_effort();
                 }
                 if !values.contains(&model) {
-                    return self.fail(format!("Antigravity model \"{model}\" is unavailable for this Google account. Pick another model."));
+                    return self.fail(self.no_model());
                 }
                 id
             }
@@ -839,7 +1070,12 @@ impl Driver {
     /// (`thinking_level`); a level the model doesn't take, or a refused one,
     /// leaves the model's own (said in an Info row).
     fn set_effort(&mut self) -> Vec<StreamEvent> {
-        let Some(effort) = self.spec.effort.clone() else { return self.prompt() };
+        let effort = match self.spec.effort.clone() {
+            Some(e) => e,
+            // OpenCode's session keeps the level an earlier turn picked
+            None if self.spec.agent == Agent::OpenCode && self.spec.resume.is_some() => "default".to_string(),
+            None => return self.prompt(),
+        };
         let id = match select_option(&self.config, |o| category(o) == "thought_level") {
             Some((id, current, values)) => {
                 if current.as_deref() == Some(effort.as_str()) || !values.contains(&effort) {
@@ -862,7 +1098,7 @@ impl Driver {
             _ => &self.spec.prompt,
         };
         let mut blocks = vec![json!({"type": "text", "text": text})];
-        for path in &self.spec.images {
+        for path in self.spec.images.iter().filter(|_| self.pictures) {
             if let Some(b) = image_block(Path::new(path)) {
                 blocks.push(b);
             }
@@ -878,6 +1114,9 @@ impl Driver {
     fn on_prompt_result(&mut self, result: &Value) -> Vec<StreamEvent> {
         self.finished = true;
         let mut out = Vec::new();
+        if self.spec.agent != Agent::Antigravity {
+            return self.on_result_of_others(result);
+        }
         if let Some(u) = result.get("usage") {
             let n = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
             let cached = n("cachedReadTokens");
@@ -919,14 +1158,89 @@ impl Driver {
         out
     }
 
+    /// `on_prompt_result` for the agents beside Antigravity.
+    fn on_result_of_others(&mut self, result: &Value) -> Vec<StreamEvent> {
+        let mut out = Vec::new();
+        if let Some((input, output, cached)) = acp_agents::turn_tokens(self.spec.agent, result) {
+            out.push(StreamEvent::Usage { id: None, input, output, cached, turn: true });
+        }
+        if let Some((used, window)) = (self.spec.agent == Agent::Grok).then(|| acp_agents::grok_context(&self.models, result)).flatten() {
+            out.push(StreamEvent::Context { used, window });
+        }
+        let reason = result.get("stopReason").and_then(Value::as_str).unwrap_or("end_turn");
+        // a step the person turned down: Grok Build ends the turn there
+        // ("cancelled"), OpenCode without a word; Copilot may go on
+        let declined = self.declined.load(Ordering::SeqCst);
+        if let Some(e) = self.said_error.take() {
+            self.failed = true;
+            out.push(crate::engine::classify_error(e));
+            return out;
+        }
+        match reason {
+            "refusal" => {
+                self.failed = true;
+                let last = self.tail.trim().rsplit("\n\n").next().unwrap_or("").to_string();
+                out.push(StreamEvent::Error { message: if last.is_empty() { format!("{} refused this request and stopped the turn.", self.name()) } else { clip(&last, LIMIT_MESSAGE_MAX) } });
+                return out;
+            }
+            "cancelled" if !declined && !self.turned_down => {
+                self.failed = true;
+                let why = result.pointer("/_meta/cancellationCategory").and_then(Value::as_str).unwrap_or("cancelled");
+                out.push(StreamEvent::Error { message: format!("{} stopped the turn ({why}).", self.name()) });
+                return out;
+            }
+            "max_tokens" | "max_turn_requests" => out.push(StreamEvent::coded_info(
+                format!("{} ended the turn early ({reason}).", self.name()),
+                json!({"code": "ended_early", "agent": self.name(), "reason": reason}),
+            )),
+            _ => {}
+        }
+        if declined && self.tail.trim().is_empty() {
+            out.push(StreamEvent::coded_info(
+                format!("{} stopped at the step you declined.", self.name()),
+                json!({"code": "stopped_at_declined", "agent": self.name()}),
+            ));
+        }
+        out.push(StreamEvent::Done { ok: true });
+        out
+    }
+
+    /// The answer the person already gave for a call like this one, or that the
+    /// mode gives: true = nobody is asked. Never on Antigravity, whose own
+    /// standing permissions its agent keeps.
+    fn allowed_already(&self, m: &Remembered) -> bool {
+        let dir = Path::new(&self.spec.cwd);
+        let edits = self.spec.agent == Agent::Grok && self.spec.mode == "edits";
+        !m.inputs.is_empty()
+            && m.inputs.iter().all(|i| crate::claude_approvals::remembers(&self.key, dir, &m.servers, &m.tool, i) || (edits && crate::claude_approvals::plain_edit(dir, &m.tool, i)))
+    }
+
+    /// What the session's memory of answers knows a call as: Claude's names, so
+    /// "Allow for this session" means the same on every CLI.
+    fn remembered(&self, asked: &Value, call: &Value) -> Remembered {
+        if let Some((server, tool)) = acp_agents::mcp_tool(self.spec.agent, asked) {
+            let server = crate::engine::mcp_tool_name(&server);
+            let input = call.get("rawInput").cloned().unwrap_or(Value::Null);
+            return Remembered { tool: format!("mcp__{server}__{tool}"), inputs: vec![input], servers: vec![server] };
+        }
+        let (tool, inputs) = acp_agents::remembered_as(self.spec.agent, call, Path::new(&self.spec.cwd));
+        Remembered { tool, inputs, servers: Vec::new() }
+    }
+
     fn on_request(&mut self, id: Value, method: &str, p: &Value) -> Vec<StreamEvent> {
         if method != "session/request_permission" {
             // no file or terminal service was offered: anything else is unknown
             self.send(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "Method not found"}}).to_string());
             return Vec::new();
         }
+        let agent = self.name();
         let call = p.get("toolCall").unwrap_or(&Value::Null);
         let tool_id = s(call, "toolCallId");
+        // the others' questions leave out what the call's own report said
+        let others = self.spec.agent != Agent::Antigravity;
+        let asked = if others { acp_agents::merge(self.calls.get(&tool_id), call) } else { call.clone() };
+        let (plain, why) = acp_agents::plain(self.spec.agent, &asked);
+        let call = &plain;
         let options: Vec<(String, String, String)> = p
             .get("options")
             .and_then(Value::as_array)
@@ -936,7 +1250,8 @@ impl Driver {
             .filter(|(id, _, _)| !id.trim().is_empty())
             .take(12)
             .collect();
-        let question = tool_id.starts_with("interaction_");
+        let question = !others && tool_id.starts_with("interaction_");
+        let remember = (others && !question).then(|| self.remembered(&asked, call));
         let key = request_key(&id);
         if self.spec.unattended || options.is_empty() {
             let pick = if question { None } else { pick_option(&options, "decline") };
@@ -944,20 +1259,26 @@ impl Driver {
             let what = clip(&first_nonempty(&[s(call, "title"), tool_id.clone()]), 120);
             return vec![if options.is_empty() {
                 StreamEvent::coded_info(
-                    format!("Antigravity asked something Renviel couldn't read ({what}) — not answered"),
-                    json!({"code": "unreadable", "agent": "Antigravity", "what": what}),
+                    format!("{agent} asked something Renviel couldn't read ({what}) — not answered"),
+                    json!({"code": "unreadable", "agent": agent, "what": what}),
                 )
             } else if question {
                 StreamEvent::coded_info(
-                    format!("Antigravity asked a question ({what}) — nobody is watching this run, so it got no answer"),
-                    json!({"code": "question_unanswered", "agent": "Antigravity", "what": what}),
+                    format!("{agent} asked a question ({what}) — nobody is watching this run, so it got no answer"),
+                    json!({"code": "question_unanswered", "agent": agent, "what": what}),
                 )
             } else {
                 StreamEvent::coded_info(
-                    format!("Antigravity asked for approval ({what}) — declined: nobody is watching this run"),
-                    json!({"code": "approval_declined", "agent": "Antigravity", "what": what, "why": "unattended"}),
+                    format!("{agent} asked for approval ({what}) — declined: nobody is watching this run"),
+                    json!({"code": "approval_declined", "agent": agent, "what": what, "why": "unattended"}),
                 )
             }];
+        }
+        if remember.as_ref().is_some_and(|m| self.allowed_already(m)) {
+            if let Some(once) = pick_option(&options, "accept") {
+                self.send(outcome(&id, Some(once)));
+                return Vec::new();
+            }
         }
         let card = if question {
             let text = first_nonempty(&[s(call, "title"), "Choose an option.".into()]);
@@ -988,18 +1309,19 @@ impl Driver {
                 // different commands: nobody is asked (claude_approvals refuses
                 // a too-long command the same way)
                 self.send(outcome(&id, pick_option(&options, "decline")));
+                self.turned_down = true;
                 let what = clip(&first_nonempty(&[s(call, "title"), tool_id.clone()]), 120);
                 let (message, code) = if ambiguous_command(call) {
-                    (format!("Antigravity asked to run a command whose input names two different command lines ({what}), so it was declined: a card couldn't say which one runs."), "ambiguous_command")
+                    (format!("{agent} asked to run a command whose input names two different command lines ({what}), so it was declined: a card couldn't say which one runs."), "ambiguous_command")
                 } else {
                     (
                         format!(
-                            "Antigravity asked to run something too long to show for approval in full ({what}), so it was declined. Ask it to split the work into smaller steps."
+                            "{agent} asked to run something too long to show for approval in full ({what}), so it was declined. Ask it to split the work into smaller steps."
                         ),
                         "too_long",
                     )
                 };
-                return vec![StreamEvent::coded_info(message, json!({"code": code, "agent": "Antigravity", "what": what}))];
+                return vec![StreamEvent::coded_info(message, json!({"code": code, "agent": agent, "what": what}))];
             };
             // what "Allow for this session" would cover, in the agent's own words
             // (shell and web tools carry it on their allow-always option): on the
@@ -1007,15 +1329,32 @@ impl Driver {
             if let (StreamEvent::Approval { reason, .. }, Some(w)) = (&mut card, always_warning(p)) {
                 *reason = Some(w);
             }
+            // the model's own line about the call
+            if let (StreamEvent::Approval { reason, .. }, true) = (&mut card, others) {
+                *reason = why.map(|w| clip(&w, 400));
+            }
             card
         };
-        self.pending.lock().unwrap().insert(key, Pending { rpc_id: id, options, question, tool_id, card: card.clone() });
+        self.pending.lock().unwrap().insert(key, Pending { rpc_id: id, options, question, tool_id, card: card.clone(), remember });
         vec![card]
     }
 
     fn on_update(&mut self, p: &Value) -> Vec<StreamEvent> {
         let u = p.get("update").unwrap_or(&Value::Null);
-        match u.get("sessionUpdate").and_then(Value::as_str).unwrap_or("") {
+        let kind = u.get("sessionUpdate").and_then(Value::as_str).unwrap_or("");
+        if self.spec.agent != Agent::Antigravity {
+            // the conversation so far, played back while the session is opened
+            if self.session_id.is_none() {
+                return Vec::new();
+            }
+            if self.spec.agent == Agent::Copilot && kind == "agent_message_chunk" && u.get("messageId").is_none() {
+                if let Some(e) = content_text(u.get("content")).as_deref().and_then(acp_agents::copilot_notice) {
+                    self.said_error = Some(e);
+                }
+                return Vec::new();
+            }
+        }
+        match kind {
             "agent_message_chunk" => match content_text(u.get("content")) {
                 Some(t) if !t.is_empty() => {
                     self.text.push_str(&t);
@@ -1075,7 +1414,7 @@ impl Driver {
                 }
                 Vec::new()
             }
-            "compaction_update" => vec![StreamEvent::coded_info("Antigravity compacted the conversation's context.", json!({"code": "compact"}))],
+            "compaction_update" => vec![StreamEvent::coded_info(format!("{} compacted the conversation's context.", self.name()), json!({"code": "compact"}))],
             _ => Vec::new(),
         }
     }
@@ -1091,23 +1430,51 @@ impl Driver {
         // what the call is: its first report, or a later one that says more
         if !known || u.get("title").is_some() || u.get("rawInput").is_some() || has_diff(u) {
             let prev = self.tools.get(&id).cloned().unwrap_or_default();
-            let (name, detail, body) = tool_row(u, &prev);
+            let (name, detail, body) = if self.spec.agent == Agent::Antigravity {
+                tool_row(u, &prev)
+            } else {
+                let all = acp_agents::merge(self.calls.get(&id), u);
+                let row = self.row_of(&all, &prev);
+                self.calls.insert(id.clone(), all);
+                // the same again (an end that only repeats the call)
+                if known && row.2.is_none() && prev.name == row.0 && prev.detail == row.1 {
+                    return self.tool_ended(u, id, &status, out);
+                }
+                row
+            };
             self.tools.insert(id.clone(), ToolState { name: name.clone(), detail: detail.clone() });
             out.push(StreamEvent::ToolStart { id: id.clone(), name, detail, body });
         }
+        self.tool_ended(u, id, &status, out)
+    }
+
+    /// A row for a call of the agents beside Antigravity.
+    fn row_of(&self, all: &Value, prev: &ToolState) -> (String, String, Option<String>) {
+        let (call, _) = acp_agents::plain(self.spec.agent, all);
+        if let Some((server, tool)) = acp_agents::mcp_tool(self.spec.agent, all) {
+            let input = call.get("rawInput").cloned().unwrap_or(Value::Null);
+            return (crate::engine::mcp_row_name(&server, &tool), clip(&crate::engine::tool_detail(&input), 2000), crate::engine::tool_code_body(&input));
+        }
+        tool_row(&call, prev)
+    }
+
+    fn tool_ended(&mut self, u: &Value, id: String, status: &str, mut out: Vec<StreamEvent>) -> Vec<StreamEvent> {
         if status == "completed" || status == "failed" {
-            let output = tool_output(u);
+            let (output, said) = match tool_output(u) {
+                Some(o) if self.spec.agent == Agent::Copilot => crate::engine::copilot_exit(o),
+                o => (o, None),
+            };
             let exit_code = ["exitCode", "exit_code"]
                 .iter()
                 .find_map(|k| u.get("rawOutput").and_then(|o| o.get(*k)).and_then(Value::as_i64))
-                ;
+                .or(said);
             // a picture the agent made or read: a block of the result, shown on its row
             if status == "completed" {
                 for source in picture_sources(u, &self.spec.home) {
                     out.push(StreamEvent::RawImage { tool_id: Some(id.clone()), source, alt: String::new() });
                 }
             }
-            out.push(StreamEvent::ToolEnd { id, ok: status == "completed", output, exit_code, duration_ms: None });
+            out.push(StreamEvent::ToolEnd { id, ok: status == "completed" && said.is_none_or(|c| c == 0), output, exit_code, duration_ms: None });
         }
         out
     }
@@ -1507,6 +1874,23 @@ fn diffs(u: &Value) -> Option<String> {
     (!body.is_empty()).then(|| body.join("\n"))
 }
 
+/// The change a card shows: made from the texts the agent sent, else the diff
+/// it sent ready-made (Copilot), with the lines past what a card draws counted.
+fn ready_or_made(call: &Value) -> Option<String> {
+    let ready = || {
+        let d = acp_agents::ready_diff(call)?;
+        let n = d.lines().count();
+        if n <= DIFF_LINES * 2 {
+            return Some(d);
+        }
+        let shown: Vec<&str> = d.lines().take(DIFF_LINES * 2).collect();
+        Some(format!("{}\n\\ {} more lines not shown\n", shown.join("\n"), n - DIFF_LINES * 2))
+    };
+    // Copilot's own diff has the lines around the change, its texts are the
+    // changed piece alone
+    diffs(call).filter(|_| acp_agents::ready_diff(call).is_none()).or_else(ready)
+}
+
 fn first_path(u: &Value) -> String {
     let loc = u.get("locations").and_then(Value::as_array).and_then(|a| a.first()).map(|l| s(l, "path")).unwrap_or_default();
     let diff = u
@@ -1517,7 +1901,7 @@ fn first_path(u: &Value) -> String {
         .find(|c| s(c, "type") == "diff")
         .map(|c| s(c, "path"))
         .unwrap_or_default();
-    first_nonempty(&[diff, loc, input_field(u, &["path", "file_path", "absolute_path", "AbsolutePath", "TargetFile"])])
+    first_nonempty(&[diff, loc, input_field(u, &["path", "file_path", "absolute_path", "AbsolutePath", "TargetFile", "filePath", "filepath", "fileName", "target_file"])])
 }
 
 /// The tool row's name, line and body (a command's line, an edit's diff).
@@ -1550,7 +1934,7 @@ fn tool_output(u: &Value) -> Option<String> {
     let raw = u.get("rawOutput");
     let from_raw = match raw {
         Some(Value::String(t)) => Some(t.clone()),
-        Some(o @ Value::Object(_)) => ["combinedOutput", "combined_output", "output", "stdout", "error"]
+        Some(o @ Value::Object(_)) => ["combinedOutput", "combined_output", "output_for_prompt", "output", "stdout", "content", "error"]
             .iter()
             .map(|k| s(o, k))
             .find(|t| !t.trim().is_empty()),
@@ -1630,7 +2014,7 @@ fn permission_card(key: &str, call: &Value, cwd: &str) -> Option<StreamEvent> {
         // a long diff says how many lines it leaves out (`diff_of`); a change
         // with no diff (a move's destination, a write's content) shows its
         // input instead, as a tool card below
-        if let Some(body) = diffs(call) {
+        if let Some(body) = ready_or_made(call) {
             return Some(StreamEvent::Approval {
                 id: key.into(),
                 kind: "file".into(),
@@ -2224,7 +2608,9 @@ mod tests {
 
     fn spec() -> TurnSpec {
         TurnSpec {
+            agent: Agent::Antigravity,
             resume: None,
+            fork: false,
             cwd: "/work".into(),
             extra_dirs: vec![],
             mode: "default".into(),
@@ -2239,6 +2625,223 @@ mod tests {
             browser: true,
             home: PathBuf::from("/nowhere"),
         }
+    }
+
+    fn of(agent: Agent) -> TurnSpec {
+        TurnSpec { agent, ..spec() }
+    }
+
+    /// The driver up to its session: what the agent was asked on the way.
+    fn opened(key: &str, sp: TurnSpec, init: Value, session: Value) -> (Driver, tokio::sync::mpsc::UnboundedReceiver<Outgoing>, Vec<Value>, Vec<StreamEvent>) {
+        let (tx, mut rx) = unbounded_channel();
+        let mut d = Driver::start(key, sp, tx);
+        answer_to(&mut d, 1, init);
+        let ev = answer_to(&mut d, 2, session);
+        let asked = sent(&mut rx);
+        (d, rx, asked, ev)
+    }
+
+    fn update(d: &mut Driver, u: Value) -> Vec<StreamEvent> {
+        d.on_line(&json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s", "update": u}}).to_string())
+    }
+
+    fn ask(d: &mut Driver, id: u64, call: Value) -> Vec<StreamEvent> {
+        d.on_line(&json!({"jsonrpc": "2.0", "id": id, "method": "session/request_permission", "params": {"sessionId": "s", "toolCall": call, "options": [
+            {"optionId": "always", "kind": "allow_always", "name": "Always"}, {"optionId": "once", "kind": "allow_once", "name": "Once"}, {"optionId": "no", "kind": "reject_once", "name": "No"}]}}).to_string())
+    }
+
+    /// what the agent heard about its question
+    fn outcome_of(rx: &mut tokio::sync::mpsc::UnboundedReceiver<Outgoing>) -> String {
+        sent(rx).last().map(|v| v["result"]["outcome"]["optionId"].as_str().unwrap_or("cancelled").to_string()).unwrap_or_default()
+    }
+
+    #[test]
+    fn opencode_opens_picks_and_asks_with_the_calls_own_input() {
+        let sp = TurnSpec { resume: Some("old".into()), fork: true, model: Some("a/m".into()), ..of(Agent::OpenCode) };
+        let config = json!([{"id": "model", "category": "model", "type": "select", "currentValue": "a/n", "options": [{"value": "a/n"}, {"value": "a/m"}]},
+            {"id": "mode", "category": "mode", "type": "select", "currentValue": "plan", "options": [{"value": "build"}, {"value": "plan"}]}]);
+        let (mut d, mut rx, asked, ev) = opened("acp-oc", sp, json!({"protocolVersion": 1}), json!({"sessionId": "copy", "configOptions": config.clone()}));
+        let m: Vec<&str> = asked.iter().map(|v| v["method"].as_str().unwrap()).collect();
+        assert_eq!(m, ["initialize", "session/fork", "session/set_config_option"], "no sign-in step");
+        assert_eq!(asked[1]["params"]["mcpServers"], json!([]));
+        assert!(matches!(&ev[0], StreamEvent::SessionStarted { cli_session_id } if cli_session_id == "copy"));
+        // an earlier Plan turn's agent first, then the model, then the message
+        assert_eq!((&asked[2]["params"]["configId"], &asked[2]["params"]["value"]), (&json!("mode"), &json!("build")));
+        answer_to(&mut d, 3, json!({"configOptions": config}));
+        assert_eq!(sent(&mut rx)[0]["params"]["value"], "a/m");
+        answer_to(&mut d, 4, json!({}));
+        assert_eq!(sent(&mut rx)[0]["method"], "session/prompt");
+        // the question about a read says nothing; the call's own report did
+        update(&mut d, json!({"sessionUpdate": "tool_call", "toolCallId": "c1", "kind": "read", "title": "read", "status": "pending", "rawInput": {}}));
+        update(&mut d, json!({"sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "in_progress", "rawInput": {"filePath": "/work/.env"}}));
+        let card = ask(&mut d, 90, json!({"toolCallId": "c1", "kind": "read", "title": "read", "rawInput": {}}));
+        assert!(matches!(&card[0], StreamEvent::Approval { body: Some(b), .. } if b.contains("/work/.env")), "{card:?}");
+        answer("acp-oc", "90", "decline").unwrap();
+        assert_eq!(outcome_of(&mut rx), "no");
+        // it stops there without a word: the chat says why
+        let end = answer_to(&mut d, 5, json!({"stopReason": "end_turn", "usage": {"inputTokens": 5, "outputTokens": 1}}));
+        assert!(matches!(&end[0], StreamEvent::Info { detail: Some(x), .. } if x.contains("stopped_at_declined")), "{end:?}");
+        assert!(matches!(end[1], StreamEvent::Done { ok: true }));
+        d.close();
+    }
+
+    #[test]
+    fn allowed_for_the_session_is_kept_by_renviel_and_the_agent_hears_once() {
+        let dir = std::env::temp_dir().join(format!("rv-acp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let sp = TurnSpec { cwd: dir.to_string_lossy().into_owned(), ..of(Agent::Grok) };
+        let (mut d, mut rx, asked, _) = opened("acp-once", sp, json!({}), json!({"sessionId": "s", "modes": {"currentModeId": "default", "availableModes": [{"id": "default"}]}}));
+        assert_eq!(asked.last().unwrap()["method"], "session/prompt");
+        let run = |c: &str, id: &str| json!({"toolCallId": id, "kind": "execute", "title": "x", "rawInput": {"variant": "Bash", "command": c, "is_background": false}});
+        ask(&mut d, 91, run("npm test", "a"));
+        answer("acp-once", "91", "acceptForSession").unwrap();
+        assert_eq!(outcome_of(&mut rx), "once", "its own always covers more than this command");
+        // the same command again: nobody is asked; another one is
+        assert!(ask(&mut d, 92, run("npm test", "b")).is_empty());
+        assert_eq!(outcome_of(&mut rx), "once");
+        assert_eq!(ask(&mut d, 93, run("npm run deploy", "c")).len(), 1);
+        // "ask" mode asks for edits
+        let write = |p: std::path::PathBuf, id: &str| json!({"toolCallId": id, "kind": "edit", "title": "w", "rawInput": {"variant": "Write", "file_path": p, "content": "x"}});
+        assert_eq!(ask(&mut d, 94, write(dir.join("a.txt"), "d")).len(), 1);
+        d.close();
+        crate::claude_approvals::forget_session("acp-once");
+        // Edits: a normal file in the folder goes through, the rest is asked
+        let sp = TurnSpec { cwd: dir.to_string_lossy().into_owned(), mode: "edits".into(), ..of(Agent::Grok) };
+        let (mut d, mut rx, _, _) = opened("acp-edits", sp, json!({}), json!({"sessionId": "s"}));
+        assert!(ask(&mut d, 95, write(dir.join("a.txt"), "a")).is_empty());
+        assert_eq!(outcome_of(&mut rx), "once");
+        for (i, p) in [dir.join(".git/hooks/pre-commit"), dir.join(".grok/config.toml"), std::path::PathBuf::from("/etc/hosts")].into_iter().enumerate() {
+            assert_eq!(ask(&mut d, 96 + i as u64, write(p.clone(), &format!("p{i}"))).len(), 1, "{p:?}");
+        }
+        assert_eq!(ask(&mut d, 99, run("ls", "z")).len(), 1, "a command is asked about");
+        d.close();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn copilot_goes_back_to_the_mode_that_asks_first() {
+        let mode = "https://agentclientprotocol.com/protocol/session-modes#";
+        let config = json!([{"id": "mode", "category": "mode", "type": "select", "currentValue": format!("{mode}autopilot"), "options": [{"value": format!("{mode}agent")}, {"value": format!("{mode}autopilot")}]},
+            {"id": "allow_all", "category": "permissions", "type": "select", "currentValue": "on", "options": [{"value": "off"}, {"value": "auto"}, {"value": "on"}]}]);
+        let (tx, mut rx) = unbounded_channel();
+        let mut d = Driver::start("acp-cop", TurnSpec { resume: Some("old".into()), ..of(Agent::Copilot) }, tx);
+        answer_to(&mut d, 1, json!({}));
+        assert_eq!(sent(&mut rx).last().unwrap()["method"], "session/load");
+        // the conversation so far is played back: not this turn's
+        assert!(update(&mut d, json!({"sessionUpdate": "agent_message_chunk", "messageId": "m", "content": {"type": "text", "text": "old"}})).is_empty());
+        answer_to(&mut d, 2, json!({"configOptions": config.clone()}));
+        let first = sent(&mut rx);
+        assert_eq!(first[0]["params"]["value"], format!("{mode}agent"));
+        answer_to(&mut d, 3, json!({"configOptions": config}));
+        let second = sent(&mut rx);
+        assert_eq!((&second[0]["params"]["configId"], &second[0]["params"]["value"]), (&json!("allow_all"), &json!("off")));
+        // refused: the turn ends, it never runs without asking
+        let ev = d.on_line(&json!({"jsonrpc": "2.0", "id": 4, "error": {"code": -32603, "message": "no"}}).to_string());
+        assert!(matches!(&ev[0], StreamEvent::Error { .. }) && d.finished && sent(&mut rx).is_empty(), "{ev:?}");
+        d.close();
+    }
+
+    #[test]
+    fn copilots_own_lines_stay_out_of_the_answer_and_its_error_ends_the_turn() {
+        let (mut d, _rx, _, _) = opened("acp-cop2", of(Agent::Copilot), json!({}), json!({"sessionId": "s"}));
+        assert!(update(&mut d, json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Info: /work/a.txt"}})).is_empty());
+        assert_eq!(update(&mut d, json!({"sessionUpdate": "agent_message_chunk", "messageId": "m", "content": {"type": "text", "text": "Hi"}})).len(), 1);
+        update(&mut d, json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Error: model gone"}}));
+        let end = answer_to(&mut d, 3, json!({"stopReason": "end_turn", "usage": {"inputTokens": 5, "outputTokens": 1}}));
+        assert!(matches!(end.last().unwrap(), StreamEvent::Error { message } if message.contains("model gone")), "{end:?}");
+        d.close();
+    }
+
+    #[test]
+    fn grok_takes_its_model_and_effort_with_the_session() {
+        let sp = TurnSpec { resume: Some("old".into()), effort: Some("high".into()), ..of(Agent::Grok) };
+        let models = json!({"currentModelId": "m", "availableModels": [{"modelId": "m", "_meta": {"totalContextTokens": 1000}}]});
+        let (mut d, mut rx, asked, _) = opened("acp-grok", sp, json!({}), json!({"modes": {"currentModeId": "plan", "availableModes": [{"id": "default"}, {"id": "plan"}]}, "models": models}));
+        assert_eq!((&asked[1]["method"], &asked[2]["method"], &asked[2]["params"]["modeId"]), (&json!("session/resume"), &json!("session/set_mode"), &json!("default")));
+        answer_to(&mut d, 3, json!({}));
+        let set = sent(&mut rx);
+        assert_eq!((&set[0]["params"]["modelId"], &set[0]["params"]["_meta"]["reasoningEffort"]), (&json!("m"), &json!("high")));
+        answer_to(&mut d, 4, json!({}));
+        assert_eq!(sent(&mut rx)[0]["method"], "session/prompt");
+        // a step nobody turned down that still ended it is an error
+        let end = answer_to(&mut d, 5, json!({"stopReason": "cancelled", "_meta": {"cancellationCategory": "PermissionRejected", "totalTokens": 40, "usage": {"inputTokens": 30, "outputTokens": 10}}}));
+        assert!(matches!(end[0], StreamEvent::Usage { input: 30, output: 10, turn: true, .. }));
+        assert!(matches!(end[1], StreamEvent::Context { used: 40, window: 1000 }));
+        assert!(matches!(&end[2], StreamEvent::Error { message } if message.contains("PermissionRejected")));
+        d.close();
+    }
+
+    /// An older CLI: the headless command takes the turn, silently.
+    #[test]
+    fn a_cli_that_cannot_go_on_over_acp_is_left_to_its_headless_command() {
+        let (tx, _rx) = unbounded_channel();
+        let mut d = Driver::start("acp-old", TurnSpec { resume: Some("old".into()), ..of(Agent::OpenCode) }, tx);
+        assert!(d.never_answered());
+        answer_to(&mut d, 1, json!({}));
+        assert!(!d.never_answered());
+        let ev = d.on_line(&json!({"jsonrpc": "2.0", "id": 2, "error": {"code": -32601, "message": "Method not found"}}).to_string());
+        assert!(ev.is_empty() && d.unsupported && d.finished);
+        d.close();
+    }
+
+    /// One turn of an installed CLI through this driver, its events printed. By
+    /// hand, with everything the CLI should see in the environment:
+    /// `RV_ACP_AGENT=opencode|copilot|grok RV_ACP_BIN=… RV_ACP_PROMPT=… cargo test
+    /// a_real_cli_over_acp -- --ignored --nocapture` (RV_ACP_MODE, RV_ACP_RESUME,
+    /// RV_ACP_FORK, RV_ACP_MODEL, RV_ACP_EFFORT, RV_ACP_ANSWER=accept|decline|acceptForSession).
+    #[test]
+    #[ignore]
+    fn a_real_cli_over_acp() {
+        use std::process::Stdio;
+        let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+        let agent = match var("RV_ACP_AGENT").as_deref() {
+            Some("opencode") => Agent::OpenCode,
+            Some("copilot") => Agent::Copilot,
+            _ => Agent::Grok,
+        };
+        let cwd = std::env::current_dir().unwrap();
+        let cwd = var("RV_ACP_DIR").map(PathBuf::from).unwrap_or(cwd);
+        let (model, effort) = (var("RV_ACP_MODEL"), var("RV_ACP_EFFORT"));
+        let mut cmd = tokio::process::Command::new(var("RV_ACP_BIN").expect("RV_ACP_BIN"));
+        acp_agents::launch(&mut cmd, &acp_agents::Launch { agent, workdir: &cwd, extra_dirs: &[], model: model.as_deref(), effort: effort.as_deref(), restricted: false });
+        let mut child = cmd.into_std().stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        let (tx, mut rx) = unbounded_channel();
+        let sp = TurnSpec {
+            resume: var("RV_ACP_RESUME"),
+            fork: var("RV_ACP_FORK").is_some(),
+            cwd: cwd.to_string_lossy().into_owned(),
+            mode: var("RV_ACP_MODE").unwrap_or("default".into()),
+            model,
+            effort,
+            prompt: var("RV_ACP_PROMPT").expect("RV_ACP_PROMPT"),
+            ..of(agent)
+        };
+        let decision = var("RV_ACP_ANSWER").unwrap_or("accept".into());
+        let mut d = Driver::start("acp-real", sp, tx);
+        let mut flush = |stdin: &mut std::process::ChildStdin| {
+            while let Ok(Outgoing::Line(l)) = rx.try_recv() {
+                writeln!(stdin, "{l}").unwrap();
+            }
+            stdin.flush().unwrap();
+        };
+        flush(&mut stdin);
+        for line in std::io::BufReader::new(child.stdout.take().unwrap()).lines() {
+            for ev in d.on_line(&line.unwrap()) {
+                println!("{}", serde_json::to_string(&ev).unwrap());
+                if let StreamEvent::Approval { id, .. } = &ev {
+                    answer("acp-real", id, &decision).unwrap();
+                }
+            }
+            flush(&mut stdin);
+            if d.finished {
+                break;
+            }
+        }
+        println!("finished={} unsupported={} never_answered={}", d.finished, d.unsupported, d.never_answered());
+        d.close();
+        drop(stdin);
+        println!("{:?}", child.wait());
     }
 
     fn sent(rx: &mut tokio::sync::mpsc::UnboundedReceiver<Outgoing>) -> Vec<Value> {

@@ -132,6 +132,8 @@ export function noticeText(message: string, detail: string | null | undefined, t
       return t("chat.notice.unsupported", { agent, method: str("method") || "?" });
     case "fresh_session":
       return t("chat.notice.freshSession", { agent });
+    case "stopped_at_declined":
+      return t("chat.notice.stoppedAtDeclined", { agent });
     case "ended_early":
       return t("chat.notice.endedEarly", { agent, reason: str("reason") || "?" });
     case "effort_refused":

@@ -79,9 +79,9 @@ export const PROVIDER_CAPS: Partial<Record<Provider, NonNullable<ProviderSpec["c
 };
 export const providerCaps = (p: Provider) => PROVIDER_CAPS[p] ?? {};
 
-/** accounts that can review read-only (copilot/grok/antigravity have no such
- *  mode) — mirrors Provider::read_only_perm */
-export const READ_ONLY_PROVIDERS: Provider[] = ["codex", "claude", "opencode", "pi"];
+/** accounts that can review read-only (antigravity has no such mode) — mirrors
+ *  Provider::read_only_perm */
+export const READ_ONLY_PROVIDERS: Provider[] = ["codex", "claude", "opencode", "copilot", "grok", "pi"];
 
 /** the provider's read-only mode — mirrors `Provider::read_only_perm`
  *  (model.rs); null where it has none */
@@ -92,6 +92,8 @@ export function readOnlyPermOf(provider: Provider): string | null {
     case "claude":
     case "opencode":
       return "plan";
+    case "copilot":
+    case "grok":
     case "pi":
       return "read";
     default:
@@ -109,6 +111,8 @@ export function isReadOnlyPerm(provider: Provider, perm: string): boolean {
     case "claude":
     case "opencode":
       return perm === "plan";
+    case "copilot":
+    case "grok":
     case "pi":
       return perm === "read";
     default:
@@ -119,14 +123,15 @@ export function isReadOnlyPerm(provider: Provider, perm: string): boolean {
 /** Whether an attended turn on this account gets Renviel's own tools
  *  (show_visual among them) in permission mode `perm` — mirrors
  *  `renviel_tools::reaches`: Grok and Pi only from an account with its own
- *  folder (the entry goes into that folder's config file), Pi not in its
- *  read-only mode. A Grok project whose own
+ *  folder (the entry goes into that folder's config file); Copilot, Grok and
+ *  Pi not in their read-only mode. A Grok project whose own
  *  files name a server like `renviel` gets none either: Chat asks
  *  `api.grokProjectHoldsTools` for that (a session's folder, not an account's). */
 export function agentToolsReach(provider: Provider, ownFolder: boolean, perm: string): boolean {
   switch (provider) {
+    case "copilot":
+      return perm !== "read";
     case "grok":
-      return ownFolder;
     case "pi":
       return ownFolder && perm !== "read";
     default:
@@ -175,6 +180,15 @@ const ASK: PermOption = {
   desc: "Confirm each action before it runs",
   descKey: "provider.permDesc.ask",
   icon: MessageCircleQuestion,
+};
+/** only the reading tools (Copilot, Grok Build, Pi) */
+const READ: PermOption = {
+  id: "read",
+  label: "Read only",
+  labelKey: "provider.perm.readOnly",
+  desc: "Reads files, changes nothing, no MCP servers",
+  descKey: "provider.permDesc.readTools",
+  icon: BookOpen,
 };
 const YOLO: PermOption = {
   id: "yolo",
@@ -324,7 +338,7 @@ export const PROVIDERS: ProviderSpec[] = [
     perm: [
       {
         ...ASK,
-        desc: "Respect the CLI's permission prompts",
+        desc: "OpenCode's own rules decide; what they ask about comes to the chat",
         descKey: "provider.permDesc.opencodeAsk",
       },
       {
@@ -353,6 +367,9 @@ export const PROVIDERS: ProviderSpec[] = [
     effortFallback: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
     model: true,
     perm: [
+      READ,
+      // over ACP (acp_agents.rs): even a command that only reads asks
+      { ...ASK, id: "ask", desc: "Asks in the chat before commands and edits", descKey: "provider.permDesc.codexSupervised" },
       {
         id: "default",
         label: "Allow tools",
@@ -387,17 +404,20 @@ export const PROVIDERS: ProviderSpec[] = [
     // a level the model doesn't list fails the turn: the three every one has had
     effortFallback: ["low", "medium", "high"],
     model: true,
-    // grok's `default` mode can't ask in a headless turn: whatever needs an
-    // approval is refused (only read-only tools, and the web and MCP tools
-    // Renviel pre-approves in its config.toml, run), so it isn't called "Ask".
-    // Same id: saved settings keep loading
+    // `default` and `edits` ask over ACP on a turn a person watches
+    // (acp_agents.rs): commands that only read, the web and the MCP tools
+    // Renviel pre-approves in its config.toml run unasked. Where nobody can
+    // answer, what needs an approval is refused
     perm: [
+      READ,
+      { ...ASK, desc: "Asks in the chat before edits and commands", descKey: "provider.permDesc.grokDefault" },
       {
-        ...ASK,
-        label: "Default",
-        labelKey: "provider.perm.grokDefault",
-        desc: "Read-only tools run; edits and other commands are refused: YOLO runs them",
-        descKey: "provider.permDesc.grokDefault",
+        id: "edits",
+        label: "Accept edits",
+        labelKey: "provider.perm.acceptEdits",
+        desc: "File edits in the folder run; commands ask",
+        descKey: "provider.permDesc.grokEdits",
+        icon: PencilLine,
       },
       YOLO,
     ],
