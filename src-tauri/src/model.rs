@@ -2250,8 +2250,21 @@ pub enum StreamEvent {
         tool: String,
         reason: String,
     },
+    /// internal: every call the turn's result says wasn't allowed. `unchecked`:
+    /// Auto got no answer about these; the runner words both as a `Notice`
+    DeniedCalls {
+        calls: Vec<DeniedCall>,
+        unchecked: bool,
+    },
 
     Done { ok: bool },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DeniedCall {
+    pub id: Option<String>,
+    /// the command, or the tool and what it was for, on one line
+    pub what: String,
 }
 
 impl StreamEvent {

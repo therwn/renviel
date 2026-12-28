@@ -9,6 +9,7 @@ import { removeReviewComment, selectFinding, useReview, type ReviewComment, type
 import type { FileChange } from "@/lib/session-history";
 import { baseName } from "@/lib/platform";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ProviderLogo } from "./Sidebar";
 import { PILL } from "./AgentCard";
 import { accountDetail } from "@/lib/account-name";
@@ -113,6 +114,24 @@ export function useReviewBlock(session: Session, running: boolean): string | nul
   return running ? t("dr.button.turn") : api.secondBusy(session.id) ? t("dr.button.busy") : null;
 }
 
+/** "Minor findings too", as it was left the last time */
+const MINOR_KEY = "renviel-review-minor";
+const readMinor = () => {
+  try {
+    return localStorage.getItem(MINOR_KEY) === "on";
+  } catch {
+    return false;
+  }
+};
+const saveMinor = (on: boolean) => {
+  try {
+    if (on) localStorage.setItem(MINOR_KEY, "on");
+    else localStorage.removeItem(MINOR_KEY);
+  } catch {
+    /* remembered for this window only */
+  }
+};
+
 /** "Review with another account" of the Changes panel's menu: a picker of the
  *  accounts that may review (another vendor first, the first one chosen), then
  *  the review starts as a read-only second opinion. It hangs from `children`. */
@@ -120,13 +139,15 @@ export function ReviewPicker({ session, open, onOpenChange, returnFocus, childre
   const t = useT();
   const api = useDiffReviewApi();
   const [pick, setPick] = useState<string | null>(null);
+  const [minor, setMinor] = useState(readMinor);
   const outside = useRef(false);
   if (!api) return children;
   const list = open ? api.candidates(session) : [];
   const chosen = list.find((p) => p.id === pick) ?? list[0] ?? null;
+  const claude = chosen?.provider === "claude" && nativeReviewer(chosen);
   const go = (id: string) => {
     onOpenChange(false);
-    api.start(session, id);
+    api.start(session, id, minor && list.find((p) => p.id === id)?.provider === "claude");
   };
   const keys = (e: KeyboardEvent) => {
     if (!list.length) return;
@@ -205,6 +226,22 @@ export function ReviewPicker({ session, open, onOpenChange, returnFocus, childre
               );
             })}
           </div>
+        )}
+        {claude && (
+          <label className="flex items-start gap-2 border-t border-border/70 px-3 py-2 text-label">
+            <Checkbox
+              className="mt-0.5"
+              checked={minor}
+              onChange={(e) => {
+                setMinor(e.target.checked);
+                saveMinor(e.target.checked);
+              }}
+            />
+            <span>
+              {t("dr.pick.minor")}
+              <span className="block text-caption leading-snug text-muted-foreground">{t("dr.pick.minor.tip")}</span>
+            </span>
+          </label>
         )}
         <div className="flex items-center justify-end gap-1 border-t border-border/70 px-3 py-2">
           <button type="button" onClick={() => onOpenChange(false)} className={cn(PILL.quiet, "h-7")}>

@@ -66,6 +66,13 @@ function goalText(d: Record<string, unknown>, str: (k: string) => string, messag
  *  UI's language. `detail` is the JSON the backend attached (`{code, …}`,
  *  claude_tasks.rs / main.rs `push_notice`); anything it doesn't know — or
  *  can't parse — shows the English `message` as it is. */
+/** The calls a refusal note names (main.rs denied_calls_notice), as they were */
+function callList(d: Record<string, unknown>): string {
+  const calls = Array.isArray(d.calls) ? d.calls.filter((c): c is string => typeof c === "string") : [];
+  if (!calls.length) return "";
+  return `: ${calls.join(" · ")}${typeof d.n === "number" && d.n > calls.length ? " · …" : ""}`;
+}
+
 export function noticeText(message: string, detail: string | null | undefined, t: T): string {
   if (!detail) return message;
   let d: Record<string, unknown>;
@@ -105,7 +112,9 @@ export function noticeText(message: string, detail: string | null | undefined, t
     case "cut_off":
       return t("chat.notice.cutOff");
     case "auto_unchecked":
-      return typeof d.n === "number" ? t("chat.notice.autoUnchecked", { n: d.n }) : message;
+      return typeof d.n === "number" ? t("chat.notice.autoUnchecked", { n: d.n }) + callList(d) : message;
+    case "denied_calls":
+      return typeof d.n === "number" ? t("chat.notice.deniedCalls", { n: d.n }) + callList(d) : message;
     case "import_dropped":
       return typeof d.n === "number" ? t("chat.notice.importDropped", { n: d.n }) : message;
     case "mcp_failed":

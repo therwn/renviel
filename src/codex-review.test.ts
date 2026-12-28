@@ -141,7 +141,7 @@ describe("a Codex review end to end against a fake app", () => {
     const deps = fakeApp({ text: RENDERED, detail: CODEX_REVIEW });
     const out = await reviewChanges(deps, session(), codex);
     // the fourth argument asks the backend for `review/start`
-    expect((deps.startSecond as ReturnType<typeof vi.fn>).mock.calls[0][3]).toBe(true);
+    expect((deps.startSecond as ReturnType<typeof vi.fn>).mock.calls[0].slice(3)).toEqual([true, false]);
     expect(out.kind).toBe("findings");
     settleReview(sid, codex, out);
     expect(reviewComments(sid).map((c) => [c.path, c.line, c.finding?.severity])).toEqual([

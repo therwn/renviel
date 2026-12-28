@@ -1422,6 +1422,11 @@ pub fn build_command_with(
                 }
                 cmd.arg("--disallowedTools").arg(deny.join(","));
             }
+            // a run nobody watches: what would ask is refused, and Claude is
+            // told not to try it again (2.1.259 on)
+            if guards.no_web && guards.mcp != McpApproval::Withheld && known_version(bin).is_some_and(|v| v >= (2, 1, 259)) {
+                cmd.arg("--permission-prompts").arg("none");
+            }
             cmd.current_dir(&session.workdir);
         }
         Provider::OpenCode => {
@@ -5665,6 +5670,28 @@ fn claude_rate_limits(v: &Value) -> Option<StreamEvent> {
     }
 }
 
+/// A call's own line: the command, the path, the pattern, else its input.
+fn claude_call_line(name: &str, input: &Value) -> String {
+    let key = match name {
+        "Bash" => "command",
+        "Read" | "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => "file_path",
+        "Grep" | "Glob" => "pattern",
+        _ => return serde_json::to_string(input).unwrap_or_default().chars().take(160).collect(),
+    };
+    input.get(key).and_then(|c| c.as_str()).unwrap_or("").to_string()
+}
+
+/// A refused call of the result's `permission_denials`, as its notice lists it
+fn denied_call(d: &Value) -> crate::model::DeniedCall {
+    let tool = d.get("tool_name").and_then(|t| t.as_str()).unwrap_or("?");
+    let line = claude_call_line(tool, d.get("tool_input").unwrap_or(&Value::Null));
+    let line = one_line(&line, 100);
+    crate::model::DeniedCall {
+        id: d.get("tool_use_id").and_then(|t| t.as_str()).map(String::from),
+        what: if line.is_empty() || line == "null" || line == "{}" { one_line(tool, 40) } else if tool == "Bash" { line } else { format!("{} {line}", one_line(tool, 40)) },
+    }
+}
+
 fn parse_claude(v: &Value) -> Vec<StreamEvent> {
     let Some(ty) = v.get("type").and_then(|t| t.as_str()) else {
         return Vec::new();
@@ -5838,28 +5865,7 @@ fn parse_claude(v: &Value) -> Vec<StreamEvent> {
                                 });
                             }
                         }
-                        let detail = match name {
-                            "Bash" => input
-                                .get("command")
-                                .and_then(|c| c.as_str())
-                                .unwrap_or("")
-                                .to_string(),
-                            "Read" | "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => input
-                                .get("file_path")
-                                .and_then(|c| c.as_str())
-                                .unwrap_or("")
-                                .to_string(),
-                            "Grep" | "Glob" => input
-                                .get("pattern")
-                                .and_then(|c| c.as_str())
-                                .unwrap_or("")
-                                .to_string(),
-                            _ => serde_json::to_string(&input)
-                                .unwrap_or_default()
-                                .chars()
-                                .take(160)
-                                .collect(),
-                        };
+                        let detail = claude_call_line(name, &input);
                         let body = claude_file_body(name, &input);
                         out.push(match block.get("id").and_then(|i| i.as_str()) {
                             Some(id) if !id.is_empty() => StreamEvent::ToolStart {
@@ -5894,20 +5900,21 @@ fn parse_claude(v: &Value) -> Vec<StreamEvent> {
             // Auto couldn't check some actions, so they didn't run; Claude went
             // on and answered, but the result says `is_error` (2.1.337 on) and
             // its text is that answer, no error's
+            let refused: Vec<&Value> = v.get("permission_denials").and_then(Value::as_array).into_iter().flatten().collect();
+            let no_verdict = |d: &Value| d.get("auto_mode_unchecked").is_some_and(|x| !x.is_null());
+            let calls = |of: &dyn Fn(&Value) -> bool| refused.iter().filter(|d| of(d)).map(|d| denied_call(d)).collect::<Vec<_>>();
             let unchecked = match v.get("subtype").and_then(Value::as_str) {
-                Some("success") if is_err => v
-                    .get("permission_denials")
-                    .and_then(Value::as_array)
-                    .map_or(0, |a| a.iter().filter(|d| d.get("auto_mode_unchecked").is_some_and(|x| !x.is_null())).count()),
-                _ => 0,
+                Some("success") if is_err => calls(&no_verdict),
+                _ => Vec::new(),
             };
-            if unchecked > 0 {
-                out.push(StreamEvent::coded_info(
-                    format!("Auto couldn't check some actions, so they didn't run ({unchecked})"),
-                    json!({"code": "auto_unchecked", "n": unchecked}),
-                ));
+            if !unchecked.is_empty() {
+                out.push(StreamEvent::DeniedCalls { calls: unchecked.clone(), unchecked: true });
             }
-            out.push(if is_err && unchecked == 0 {
+            let rest = calls(&|d| unchecked.is_empty() || !no_verdict(d));
+            if !rest.is_empty() {
+                out.push(StreamEvent::DeniedCalls { calls: rest, unchecked: false });
+            }
+            out.push(if is_err && unchecked.is_empty() {
                 let text = result_error_text(v);
                 if claude_other_sign_in(&text) {
                     StreamEvent::Error { message: format!("{OTHER_SIGN_IN}\n\n{text}") }
@@ -5928,18 +5935,23 @@ fn parse_claude(v: &Value) -> Vec<StreamEvent> {
 /// files (paths a command line can't misread: no whitespace, no leading
 /// dash, at most 40). None: the CLI reviews the branch against the default
 /// branch plus the working tree.
-pub fn review_prompt(paths: &[String]) -> String {
-    let plain: Vec<&str> = paths
-        .iter()
-        .map(|p| p.trim())
-        .filter(|p| !p.is_empty() && !p.starts_with('-') && !p.chars().any(char::is_whitespace))
-        .take(40)
-        .collect();
-    if plain.is_empty() {
-        "/code-review medium".into()
-    } else {
-        format!("/code-review medium {}", plain.join(" "))
+///
+/// `minor`: small remarks and problems older than the change as well, which
+/// the command leaves out on its newer models since 2.1.352 (the caller asks
+/// for them only there: an older one shows them by itself).
+pub fn review_prompt(paths: &[String], minor: bool) -> String {
+    let mut words = vec!["/code-review medium"];
+    if minor {
+        words.push("--include-nits --include-pre-existing");
     }
+    words.extend(
+        paths
+            .iter()
+            .map(|p| p.trim())
+            .filter(|p| !p.is_empty() && !p.starts_with('-') && !p.chars().any(char::is_whitespace))
+            .take(40),
+    );
+    words.join(" ")
 }
 
 /// First line of `s`, at most `max` characters (… when cut).
@@ -5974,10 +5986,11 @@ mod tests {
         let json = evs.iter().find_map(|e| match e { StreamEvent::ReviewFindings { json } => Some(json.clone()), _ => None }).expect("findings");
         let v: Value = serde_json::from_str(&json).unwrap();
         assert_eq!(v["findings"][0]["severity"], "important");
-        assert!(review_prompt(&["src/a.ts".into(), "has space.ts".into(), "-flag".into()]).starts_with("/code-review medium src/a.ts"));
-        assert!(!review_prompt(&["has space.ts".into()]).contains("space"));
-        assert!(!review_prompt(&["-flag".into()]).contains("-flag"));
-        assert_eq!(review_prompt(&[]), "/code-review medium");
+        assert!(review_prompt(&["src/a.ts".into(), "has space.ts".into(), "-flag".into()], false).starts_with("/code-review medium src/a.ts"));
+        assert!(!review_prompt(&["has space.ts".into()], false).contains("space"));
+        assert!(!review_prompt(&["-flag".into()], false).contains("-flag"));
+        assert_eq!(review_prompt(&[], false), "/code-review medium");
+        assert_eq!(review_prompt(&["a.ts".into()], true), "/code-review medium --include-nits --include-pre-existing a.ts");
     }
 
     /// Claude's subagent progress summaries are off
@@ -7026,11 +7039,15 @@ mod tests {
             json!({"type": "result", "subtype": "success", "is_error": true, "result": "I added the rate limit to the API.", "permission_denials": denials}).to_string()
         };
         let evs = parse_event(Provider::Claude, &line(json!([
-            {"tool_name": "Bash", "tool_use_id": "a", "tool_input": {}, "auto_mode_unchecked": "no_verdict"},
-            {"tool_name": "Bash", "tool_use_id": "b", "tool_input": {}},
+            {"tool_name": "Bash", "tool_use_id": "a", "tool_input": {"command": "npm publish\n"}, "auto_mode_unchecked": "no_verdict"},
+            {"tool_name": "Write", "tool_use_id": "b", "tool_input": {"file_path": "/etc/hosts", "content": "x"}},
         ])));
         assert!(matches!(evs.last(), Some(StreamEvent::Done { ok: true })), "{evs:?}");
-        assert!(evs.iter().any(|e| matches!(e, StreamEvent::Info { detail: Some(d), .. } if d.contains("auto_unchecked") && d.contains("\"n\":1"))), "{evs:?}");
+        let of = |evs: &[StreamEvent], want: bool| {
+            evs.iter().find_map(|e| match e { StreamEvent::DeniedCalls { calls, unchecked } if *unchecked == want => Some(calls.iter().map(|c| c.what.clone()).collect::<Vec<_>>()), _ => None })
+        };
+        assert_eq!(of(&evs, true), Some(vec!["npm publish".to_string()]));
+        assert_eq!(of(&evs, false), Some(vec!["Write /etc/hosts".to_string()]));
         // an error result without such an action stays one
         for denials in [json!([]), json!([{"tool_name": "Bash"}])] {
             let evs = parse_event(Provider::Claude, &line(denials));
@@ -9255,6 +9272,30 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
         let mut session = test_session();
         f(&mut session);
         build_command(bin, &profile, &session, &settings, prompt, &[])
+    }
+
+    /// `--permission-prompts none`: only a run nobody watches, on a Claude that has it
+    #[cfg(unix)]
+    #[test]
+    fn claude_is_told_when_nobody_can_answer() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("renviel-cv-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (_, profile, settings) = mcp_fixture(Provider::Claude, &dir, None);
+        for (says, no_web, mcp, want) in [
+            ("2.1.358 (Claude Code)", true, McpApproval::PerMode, true),
+            ("2.1.358 (Claude Code)", true, McpApproval::Withheld, false),
+            ("2.1.358 (Claude Code)", false, McpApproval::PerMode, false),
+            ("2.1.258 (Claude Code)", true, McpApproval::PerMode, false),
+        ] {
+            let bin = dir.join(uuid::Uuid::new_v4().to_string());
+            std::fs::write(&bin, format!("#!/bin/sh\necho '{says}'\n")).unwrap();
+            std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+            cli_version(&bin);
+            let a = args_of(&build_command_with(&bin, &profile, &test_session(), &settings, "p", &[], false, TurnGuards { no_web, mcp, ..Default::default() }));
+            assert_eq!(a.windows(2).any(|w| w == ["--permission-prompts", "none"]), want, "{says} {no_web}: {a:?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Settings → Models → Claude's "Use when the model is busy": one

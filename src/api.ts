@@ -1842,8 +1842,8 @@ export const api = {
   /** read-only answer from another account; streams as `<sid>::second` */
   /** `question` = what to review (a workflow's review step); none = the
    *  latest request */
-  secondOpinion: (sessionId: string, profileId: string, question?: string | null, nativeReview?: boolean) =>
-    invoke<void>("second_opinion", { sessionId, profileId, question: question ?? null, nativeReview: nativeReview ?? null }),
+  secondOpinion: (sessionId: string, profileId: string, question?: string | null, nativeReview?: boolean, minor?: boolean) =>
+    invoke<void>("second_opinion", { sessionId, profileId, question: question ?? null, nativeReview: nativeReview ?? null, minor: minor ?? null }),
   /** keep the first `keep` messages — used by edit/regenerate flows. A
    *  switch the cut removed comes back as an owed divider with a fresh note
    *  (the session stays on the new account); a fork's seed is rewritten */

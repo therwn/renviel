@@ -5677,6 +5677,8 @@ fn turn_holder(msgs: &[ChatMsg], first_new: usize) -> Option<usize> {
 
 /// Refused tool calls a turn tells about one by one; the rest are not repeated.
 const MAX_DENIED_NOTICES: usize = 5;
+/// … and the calls the note at the turn's end names (the rest are counted)
+const MAX_DENIED_LISTED: usize = 12;
 
 /// A `system/info` row among the turn's steps: `text` is the English line (what
 /// search finds), `detail` the JSON `{code, …}` the chat words in its language.
@@ -5689,11 +5691,28 @@ fn push_notice(rows: &mut Vec<ChatMsg>, message: &str, detail: Option<&str>) {
     rows.push(m);
 }
 
+/// The note for the calls a turn's result says were not allowed, without the
+/// ones already told (`told`, by call id). None: nothing new.
+fn denied_calls_notice(calls: &[crate::model::DeniedCall], unchecked: bool, told: &std::collections::HashSet<String>) -> Option<(String, String)> {
+    let new: Vec<&str> = calls.iter().filter(|c| c.id.as_ref().is_none_or(|id| !told.contains(id))).map(|c| c.what.as_str()).collect();
+    if new.is_empty() {
+        return None;
+    }
+    let shown = &new[..new.len().min(MAX_DENIED_LISTED)];
+    let lead = if unchecked { "Auto couldn't check some actions, so they didn't run" } else { "Not allowed, so not run" };
+    let more = if new.len() > shown.len() { " · …" } else { "" };
+    let message = format!("{lead} ({}): {}{more}", new.len(), shown.join(" · "));
+    let code = if unchecked { "auto_unchecked" } else { "denied_calls" };
+    Some((message, serde_json::json!({"code": code, "n": new.len(), "calls": shown}).to_string()))
+}
+
 /// The note for a tool call the permission mode refused: `tool` is the CLI's
 /// tool name, `what` the call's own line (a command, a path; may be empty) and
 /// `reason` the CLI's words ("This command requires approval").
 fn denied_notice(tool: &str, what: &str, reason: &str) -> (String, String) {
     let tool = engine::one_line(tool, 40);
+    // (what Claude is told in a run nobody watches: words for the model)
+    let reason = if reason.starts_with("Permission for this tool use was denied") { "it needs a yes, and nobody was there" } else { reason };
     let reason = engine::one_line(reason, 120);
     let mut message = format!("{tool} was not run");
     if !what.is_empty() {
@@ -8608,12 +8627,20 @@ async fn run_attempt(
                     // person answered those cards themselves
                     StreamEvent::Denied { id, tool, reason } => {
                         let key = id.clone().unwrap_or_else(|| format!("anonymous-{}", denied.len()));
-                        if denied.insert(key) && !ask && denied.len() <= MAX_DENIED_NOTICES {
+                        if denied.len() < MAX_DENIED_NOTICES && denied.insert(key) && !ask {
                             let what = id
                                 .as_deref()
                                 .and_then(|i| tool_row(&mut tool_lines, i).map(|m| engine::one_line(&m.text, 100)))
                                 .unwrap_or_default();
                             let (message, detail) = denied_notice(&tool, &what, &reason);
+                            push_notice(&mut tool_lines, &message, Some(&detail));
+                            emit_live(app, session_id, &mut live, StreamEvent::Notice { message, detail: Some(detail) });
+                        }
+                    }
+                    // all of them, at the end: the ones not told yet. In "Ask" only
+                    // what Auto's check left open is news to the person
+                    StreamEvent::DeniedCalls { calls, unchecked } => {
+                        if let Some((message, detail)) = denied_calls_notice(&calls, unchecked, &denied).filter(|_| !ask || unchecked) {
                             push_notice(&mut tool_lines, &message, Some(&detail));
                             emit_live(app, session_id, &mut live, StreamEvent::Notice { message, detail: Some(detail) });
                         }
@@ -9989,6 +10016,8 @@ async fn second_opinion(
     // when the folder is a git repository and the codex knows the method,
     // else the question as an ordinary read-only turn
     native_review: Option<bool>,
+    // a Claude account's own reviewer: small remarks and older problems too
+    minor: Option<bool>,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
@@ -9999,6 +10028,10 @@ async fn second_opinion(
     let target = state.store.lock().unwrap().profile(&profile_id);
     let token = target.as_ref().map(|p| (p.id.clone(), endpoint_token_present(p)));
     let early_bin = early_cli(&state, target.as_ref());
+    // (asks the CLI its version: before the lock)
+    let minor = minor == Some(true)
+        && target.as_ref().is_some_and(|p| p.provider == Provider::Claude)
+        && early_bin.as_ref().and_then(|(_, b)| b.as_deref()).and_then(engine::cli_version).is_some_and(|v| v >= (2, 1, 352));
     let (profile, mut session, mut settings, bin, question, from) = {
         let store = state.store.lock().unwrap();
         let session = store.sessions.get(&session_id).ok_or("session not found")?.clone();
@@ -10057,7 +10090,7 @@ async fn second_opinion(
                 paths.push(f.path.clone());
             }
         }
-        engine::review_prompt(&paths)
+        engine::review_prompt(&paths, minor)
     } else { match &asked {
         Some(ask) => format!(
             "{context}\n\n---\nReview requested. Another agent is working on this task; \
@@ -13442,6 +13475,19 @@ mod tests {
         let d: serde_json::Value = serde_json::from_str(&detail).unwrap();
         assert_eq!((d["code"].as_str(), d["tool"].as_str(), d["what"].as_str()), (Some("denied"), Some("Bash"), Some("npm publish")));
         assert_eq!(super::denied_notice("WebFetch", "", "").0, "WebFetch was not run");
+        let unwatched = super::denied_notice("Bash", "npm publish", "Permission for this tool use was denied. It requires approval, and this session has no approval surface").0;
+        assert_eq!(unwatched, "Bash was not run: npm publish (it needs a yes, and nobody was there)");
+        // the turn's end names what wasn't told yet
+        let call = |id: &str, what: &str| crate::model::DeniedCall { id: Some(id.into()), what: what.into() };
+        let calls = [call("a", "npm publish"), call("b", "git push")];
+        let told = std::collections::HashSet::from(["a".to_string()]);
+        let (message, detail) = super::denied_calls_notice(&calls, false, &told).unwrap();
+        assert_eq!(message, "Not allowed, so not run (1): git push");
+        assert!(detail.contains("denied_calls") && detail.contains("git push") && !detail.contains("npm"));
+        let all = std::collections::HashSet::from(["a".to_string(), "b".to_string()]);
+        assert!(super::denied_calls_notice(&calls, true, &all).is_none());
+        let many: Vec<_> = (0..30).map(|i| call(&i.to_string(), "x")).collect();
+        assert!(super::denied_calls_notice(&many, true, &told).unwrap().0.ends_with(" · …"));
     }
 
     /// A turn the folder gate refused ends on its error row, with the card's

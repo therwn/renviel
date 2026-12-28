@@ -125,6 +125,9 @@ describe("notices in the UI's language", () => {
     expect(noticeText("x", d({ code: "compacting" }), tr)).toBe("Bağlam, modelin penceresine sığsın diye sıkıştırılıyor");
     expect(noticeText("x", d({ code: "cut_off" }), tr)).toBe("Yanıt, modelin çıktı sınırına ulaştı ve kesildi");
     expect(noticeText("x", d({ code: "auto_unchecked", n: 2 }), en)).toBe("Auto couldn't check some actions, so they didn't run (2)");
+    // the calls themselves (main.rs denied_calls_notice); an old row names none
+    expect(noticeText("x", d({ code: "denied_calls", n: 1, calls: ["npm publish"] }), en)).toBe("Not allowed, so not run (1): npm publish");
+    expect(noticeText("x", d({ code: "auto_unchecked", n: 9, calls: ["a", "b"] }), en)).toBe("Auto couldn't check some actions, so they didn't run (9): a · b · …");
     expect(noticeText("x", d({ code: "mcp_failed", server: "docs", reason: "timed out" }), en)).toBe("The MCP server docs didn't start: timed out");
     expect(noticeText("x", d({ code: "import_dropped", n: 40 }), tr)).toBe("Bu uzun terminal oturumunun ilk 40 satırı alınmadı");
     const declined = d({ code: "approval_declined", agent: "Codex", what: "npm publish", why: "mode" });

@@ -2186,7 +2186,7 @@ export default function App() {
   // ---- second opinion: read-only answer from another account. `question`
   // = what to review (a workflow's review step), else the latest request.
   // Throws when it couldn't start.
-  const startSecond = useCallback(async (sid: string, profileId: string, question?: string, native?: boolean) => {
+  const startSecond = useCallback(async (sid: string, profileId: string, question?: string, native?: boolean, minor?: boolean) => {
     const target = profilesRef.current.find((p) => p.id === profileId);
     if (!target) throw new Error("profile not found");
     // one review at a time per session (the backend refuses a second one)
@@ -2195,7 +2195,7 @@ export default function App() {
     try {
       secondLive.clear(sid);
       setSeconds((cur) => ({ ...cur, [sid]: { provider: target.provider, label: uniqueAccountName(target, profilesRef.current) } }));
-      await api.secondOpinion(sid, profileId, question, native);
+      await api.secondOpinion(sid, profileId, question, native, minor);
     } catch (e) {
       secondBusy.current.delete(sid);
       setSeconds(({ [sid]: _gone, ...rest }) => rest);

@@ -34,7 +34,7 @@ export interface ReviewDeps {
   /** App's second opinion with a question; throws when it can't start.
    *  `native` = a Codex account reviews with Codex's own reviewer
    *  (`review/start`; the backend falls back to the question) */
-  startSecond: (sid: string, profileId: string, question: string, native?: boolean) => Promise<void>;
+  startSecond: (sid: string, profileId: string, question: string, native?: boolean, minor?: boolean) => Promise<void>;
   /** resolves with `done`'s ok for `key` (registered before the start) */
   waitDone: (key: string) => { promise: Promise<boolean>; cancel: () => void };
   /** epoch seconds */
@@ -54,7 +54,7 @@ export type ReviewOutcome =
  *  opinion and its `done`, the reply read back from the transcript (the
  *  newest second opinion since the start: one runs at a time). Throws when it
  *  couldn't start. */
-export async function reviewChanges(d: ReviewDeps, session: Session, reviewer: Profile): Promise<ReviewOutcome> {
+export async function reviewChanges(d: ReviewDeps, session: Session, reviewer: Profile, minor = false): Promise<ReviewOutcome> {
   const files = sessionFiles(session);
   if (!files.length) throw new Error(tt("dr.nothing"));
   const diffs = await Promise.all(
@@ -73,7 +73,7 @@ export async function reviewChanges(d: ReviewDeps, session: Session, reviewer: P
   // registered before the start: a fast refusal's `done` can't be missed
   const done = d.waitDone(`${session.id}::second`);
   try {
-    await d.startSecond(session.id, reviewer.id, reviewQuestion(list, d.lang()), nativeReviewer(reviewer));
+    await d.startSecond(session.id, reviewer.id, reviewQuestion(list, d.lang()), nativeReviewer(reviewer), minor);
   } catch (e) {
     done.cancel();
     throw e;
@@ -144,7 +144,7 @@ export function useDiffReview(host: DiffReviewHost): DiffReviewApi {
   // reviews the person stopped: no "didn't finish" toast for those
   const stopped = useRef(new Set<string>());
 
-  const start = useCallback((session: Session, profileId: string) => {
+  const start = useCallback((session: Session, profileId: string, minor?: boolean) => {
     const h = hostRef.current;
     const reviewer = h.profiles.find((p) => p.id === profileId);
     const sid = session.id;
@@ -155,12 +155,12 @@ export function useDiffReview(host: DiffReviewHost): DiffReviewApi {
     const deps: ReviewDeps = {
       getSession: (id) => hostRef.current.getSession(id),
       sessionDiff: (id, path, folder) => hostRef.current.sessionDiff(id, path, folder),
-      startSecond: (id, pid, q, native) => hostRef.current.startSecond(id, pid, q, native),
+      startSecond: (id, pid, q, native, m) => hostRef.current.startSecond(id, pid, q, native, m),
       waitDone: (key) => hostRef.current.waitDone(key),
       now: () => Math.floor(Date.now() / 1000),
       lang: currentLang,
     };
-    void reviewChanges(deps, session, reviewer)
+    void reviewChanges(deps, session, reviewer, minor)
       .then(
         (out) => {
           const said = settleReview(sid, reviewer, out);

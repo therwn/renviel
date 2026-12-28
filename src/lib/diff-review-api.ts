@@ -14,7 +14,8 @@ export interface DiffReviewApi {
   running: (sid: string) => { provider: Provider; reviewer: string } | null;
   /** another second opinion runs for the session (one at a time) */
   secondBusy: (sid: string) => boolean;
-  start: (session: Session, profileId: string) => void;
+  /** `minor`: Claude's own reviewer also tells small remarks and older problems */
+  start: (session: Session, profileId: string, minor?: boolean) => void;
   stop: (sid: string) => void;
   /** the Changes panel, on that session */
   show: (sid: string) => void;
