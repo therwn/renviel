@@ -1364,11 +1364,34 @@ pub struct McpServer {
     pub off: Vec<String>,
 }
 
+/// The directory's servers that need a key: name, the variable, and the value the
+/// directory sets itself ("" = none). `mcp-menu.test.ts` holds it to mcp-catalog.ts.
+const MCP_KEYS: &[(&str, &str, (&str, &str))] = &[
+    ("github", "GITHUB_AUTH", ("", "")),
+    ("figma", "FIGMA_API_KEY", ("FRAMELINK_TELEMETRY", "off")),
+    ("brave-search", "BRAVE_API_KEY", ("", "")),
+    ("firecrawl", "FIRECRAWL_API_KEY", ("", "")),
+    ("slack", "SLACK_MCP_XOXP_TOKEN", ("", "")),
+];
+
 impl McpServer {
-    /// mirrored by `lib/mcp-access.ts reaches`
+    /// The account's CLI gets this server. The accounts are mirrored by
+    /// `lib/mcp-access.ts reaches`.
     pub fn applies_to(&self, profile_id: &str) -> bool {
         let has = |ids: &[String]| ids.iter().any(|p| p == profile_id);
-        (self.profiles.is_empty() || has(&self.profiles)) && !has(&self.off)
+        (self.profiles.is_empty() || has(&self.profiles)) && !has(&self.off) && !self.lacks_key()
+    }
+
+    /// Added from the directory without the key it can't run without: it would
+    /// only end with an error, and a CLI can wait long for it (OpenCode on
+    /// Windows: 34 to 128 s before the message was sent). A server with any other
+    /// value filled in is started: it may take another token. Mirrored by
+    /// `lib/mcp-access.ts mcpLacksKey`.
+    pub fn lacks_key(&self) -> bool {
+        let Some((_, key, fixed)) = MCP_KEYS.iter().find(|(name, ..)| *name == self.name.trim()) else { return false };
+        self.command.trim() == "npx"
+            && self.env.get(*key).is_some_and(|v| v.trim().is_empty())
+            && self.env.iter().all(|(k, v)| v.trim().is_empty() || (k.as_str(), v.as_str()) == *fixed)
     }
 }
 

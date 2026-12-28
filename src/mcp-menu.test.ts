@@ -7,9 +7,10 @@ import menuSrc from "./components/McpMenu.tsx?raw";
 import paneSrc from "./components/SplitPane.tsx?raw";
 import startSrc from "./components/StartView.tsx?raw";
 import windowSrc from "./components/SessionWindow.tsx?raw";
+import modelRs from "../src-tauri/src/model.rs?raw";
 import type { McpServer } from "./api";
 import { MCP_CATALOG, mcpToServer } from "./mcp-catalog";
-import { READY_MCP, mcpEmptyValues, mcpKeyMissing, mcpNeeds, mcpOffers, pickedAccounts, reaches, setReach } from "./lib/mcp-access";
+import { READY_MCP, mcpEmptyValues, mcpKeyMissing, mcpLacksKey, mcpNeeds, mcpOffers, pickedAccounts, reaches, setReach } from "./lib/mcp-access";
 
 const srv = (over: Partial<McpServer> = {}): McpServer => ({ name: "fs", command: "npx", args: [], env: {}, ...over });
 const entry = (id: string) => MCP_CATALOG.find((e) => e.id === id)!;
@@ -71,6 +72,25 @@ describe("the ready servers", () => {
     // every other remote without a form signs in, as its description says
     for (const e of MCP_CATALOG.filter((x) => x.args.includes("mcp-remote") && !x.setup?.length))
       expect(!!e.noSignIn, e.id).toBe(!/OAuth/.test(e.desc));
+  });
+
+  it("a server without its key isn't started, by the same list in Rust", () => {
+    const figma = mcpToServer(entry("figma"));
+    expect(mcpLacksKey(figma)).toBe(true);
+    expect(mcpLacksKey({ ...figma, env: { ...figma.env, FIGMA_API_KEY: "k" } })).toBe(false);
+    // another value filled in may stand for it, a server of the person's own is theirs
+    expect(mcpLacksKey({ ...figma, env: { ...figma.env, FIGMA_OAUTH_TOKEN: "k" } })).toBe(false);
+    expect(mcpLacksKey({ ...figma, command: "node" })).toBe(false);
+    expect(mcpLacksKey(mcpToServer(entry("context7")))).toBe(false);
+    const rows = [...modelRs.matchAll(/^    \("([\w-]+)", "(\w+)", \("(\w*)", "(\w*)"\)\),$/gm)].map((m) => m.slice(1));
+    const want = MCP_CATALOG.flatMap((e) => {
+      const need = (e.setup ?? []).filter((f) => f.kind === "env" && f.required);
+      const fixed = Object.entries(e.env).filter(([, v]) => v);
+      if (!need.length) return [];
+      expect([need.length, e.command, fixed.length < 2], e.id).toEqual([1, "npx", true]);
+      return [[e.id, need[0].key, ...(fixed[0] ?? ["", ""])]];
+    });
+    expect(rows).toEqual(want);
   });
 
   it("a missing key is one the server requires, or one the keychain doesn't hold", () => {

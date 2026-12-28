@@ -6,7 +6,7 @@
 // side panel (or page) that holds the rest, and a block is dragged by its
 // title to another place (⌥↑/↓ or Alt+↑/↓ from the keyboard; the order is kept per
 // viewer, lib/overview-order.ts). Nothing here changes anything by itself.
-import { reaches } from "@/lib/mcp-access";
+import { mcpLacksKey, reaches } from "@/lib/mcp-access";
 import { clockText, dec, unit } from "@/lib/locale-number";
 import { useRunningTurns } from "@/lib/running-turns";
 import { showInvisible } from "@/lib/untrusted";
@@ -239,7 +239,7 @@ export function OverviewPanel({
         action: { label: t("ov.memory.edit"), onClick: () => onOpenSettings("memory") },
       });
     });
-  const servers = (settings?.mcp_servers ?? []).filter((s) => reaches(s, session.profile_id));
+  const servers = (settings?.mcp_servers ?? []).filter((s) => reaches(s, session.profile_id) && !mcpLacksKey(s));
   // Environment and Context show in every session; every other block only while it has
   // something (owner, 2026-11-27: an MCP block with no servers says nothing)
   const has: Record<string, boolean> = {

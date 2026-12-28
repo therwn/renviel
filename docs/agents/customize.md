@@ -40,7 +40,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   row with ui/sidebar's `SidebarMenuAction` keeps 32px free at its right even when
   not hovered (`group-has-data-[sidebar=menu-action]/menu-item:pr-8`), so their
   logos and count sat left of the others'; `sidebar-colors.test.ts` keeps the action out of
-  the top nav. Settings → MCP's "browse" opens MCP → Discover. **The skill catalog** is curated, 97 skills
+  the top nav. Settings → MCP's "browse" opens MCP → Discover. **The skill catalog** is curated, 95 skills
   from 20 sources pinned to a commit each (64 from 8 until 2026-10-22):
   anthropics/skills, openai/skills, obra/superpowers, vercel-labs/agent-skills,
   huggingface/skills, cloudflare/skills, supabase/agent-skills,
@@ -60,9 +60,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   2026-12-28. Out since: Trail of Bits' C and Rust reviews, which stop unless
   the whole plugin around them is installed (an install here is the skill's own
   folder). Kept at the older commit: `neon` (its newer text has the agent talk
-  a person into a paid plan and back to reset the free limits), and Hugging
-  Face's LLM trainer and local models (an entry's own `commit` in
-  skills-curated.mjs; upstream removed both). A skill taken out of the catalog stays
+  a person into a paid plan and back to reset the free limits). Hugging Face's
+  LLM trainer and local models went too: upstream removed both as outdated. A skill taken out of the catalog stays
   in the accounts that have it: Yours lists it by its own name, still "From
   Discover" and with Remove (`installedRow`). Superpowers' Executing plans runs scripts of Subagent-driven
   development, and its description says to add both. Short en / tr descriptions are written by hand from each
@@ -96,7 +95,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   refuses installs). Not verified: a CLI actually using an installed skill in a
   turn, Windows at runtime (no exec bits; paths). **Licences travel with each
   copy** (2026-10-21): most skill folders hold no licence file of their own
-  (2026-12-28: 63 of the 97 get the source's root licence, 28 carry their own, 6
+  (2026-12-28: 61 of the 95 get the source's root licence, 28 carry their own, 6
   — Vercel's — have none to copy), while MIT and Apache-2.0 ask for the licence text with every
   copy and CC-BY-SA for the author, the licence and a link. The manifest now
   carries `license` (SPDX) and, where the folder has none, `license_file` = the
@@ -162,7 +161,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   plugin's MCP calls need `[plugins."<id>".mcp_servers.<srv>]
   default_tools_approval_mode` in config.toml, which Renviel doesn't write — its
   Codex turns refuse them, so the Codex catalog holds skill-based plugins only.
-  **Catalog** (hand-written en / tr lines, `checked` date): 26 for Claude
+  **Catalog** (hand-written en / tr lines, `checked` date): 25 for Claude
   (Anthropic's own plugins of the official repository, four language servers,
   Playwright, Context7, Serena) and 14 for Codex (Superpowers, Expo, Temporal,
   Remotion, OpenAI's build and test kits…), no proprietary-licence entry.
@@ -183,7 +182,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   ChatGPT-signed Codex account (the remote catalog's names and install), a
   signed-in Claude account, a language-server plugin in a turn, Windows at
   runtime. 2026-12-28: all 40 installed in throwaway homes (Claude Code 2.1.358,
-  Codex 0.180.0). That Claude Code lists its own parts as `…@builtin` in
+  Codex 0.180.0); Security scan came out, its licence covers Anthropic's
+  products only. That Claude Code lists its own parts as `…@builtin` in
   `plugin list`, which `parse_claude_list` leaves out: nobody installed them and
   Remove fails on them. Not built: Update (Claude refreshes its official marketplace
   itself), enable / disable, other marketplaces.
@@ -264,7 +264,13 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   answer 401 + `WWW-Authenticate`, never signed in. Slack's community server
   checks its token with Slack at start. Re-checked 2026-12-28, every entry
   started: Atlassian moved to its v2 address (v1 in `legacy`; Update keeps the
-  account lists and asks for one more sign-in). `npm run catalog-watch`
+  account lists and asks for one more sign-in). Exa is its own keyless remote
+  (search and fetch at a free rate limit); the package with a key stays as it is
+  and only an empty key gets Update (`McpSignature.blank`). **A directory server
+  without its required key is never started** (`McpServer::lacks_key`,
+  `mcpLacksKey`, one list in model.rs held to the directory by a test): it only
+  ended with an error, and OpenCode waited 34 to 128 s for it on Windows. Any
+  other value filled in, or another command, and it starts as before. `npm run catalog-watch`
   (release.md) repeats the check. **The bridge has an exact version**
   (`engine::pin_bridge`, `MCP_REMOTE`): a bare `npx -y mcp-remote` installs
   itself again at each start, so two remote servers of one turn broke each

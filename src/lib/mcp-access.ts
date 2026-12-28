@@ -47,14 +47,22 @@ export function mcpNeeds(e: McpEntry): "key" | "setup" | "signin" | null {
   return e.args.includes("mcp-remote") && !e.noSignIn ? "signin" : null;
 }
 
+/** The key the directory requires for this server is empty, and nothing else was
+ *  filled in that could stand for it (Slack takes other tokens too). Such a server
+ *  is never started; mirrors model.rs `McpServer::lacks_key`. */
+export function mcpLacksKey(s: McpServer): boolean {
+  const entry = mcpEntryOf(s);
+  const need = entry?.setup?.find((f) => f.kind === "env" && f.required)?.key;
+  if (!entry || !need || entry.command !== s.command.trim() || s.env[need] === undefined || s.env[need].trim()) return false;
+  return Object.entries(s.env).every(([k, v]) => !v.trim() || v === entry.env[k]);
+}
+
 /** the server can't work as it is: a key its directory entry requires is empty, or
  *  a value isn't in this computer's keychain (`lost`). An empty value nobody
  *  requires says nothing: the person may have left it out on purpose. */
 export function mcpKeyMissing(s: McpServer, lost: ReadonlySet<string>): boolean {
   if ([...Object.values(s.env), ...s.args].some((v) => lost.has(v))) return true;
-  const entry = mcpEntryOf(s);
-  if (entry?.command !== s.command) return false;
-  return (entry.setup ?? []).some((f) => f.kind === "env" && f.required && f.key in s.env && !s.env[f.key].trim());
+  return mcpLacksKey(s);
 }
 
 /** values left empty that nobody called optional, by name */

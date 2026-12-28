@@ -8117,6 +8117,16 @@ mod tests {
         // `off` wins over the list of accounts, and the others keep the server
         st.mcp_servers[0].profiles = vec![k.id.clone(), "other".into()];
         assert!(!st.mcp_servers[0].applies_to(&k.id) && st.mcp_servers[0].applies_to("other"));
+        // the directory's Figma without its key isn't started, with it (or another
+        // value the person filled in) it is; a hand-made server of the name is theirs
+        let figma = |command: &str, env: &[(&str, &str)]| {
+            let s = crate::model::McpServer { name: "figma".into(), command: command.into(), args: vec![], env: env.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), profiles: vec![], off: vec![] };
+            s.applies_to("p")
+        };
+        assert!(!figma("npx", &[("FIGMA_API_KEY", " "), ("FRAMELINK_TELEMETRY", "off")]));
+        assert!(figma("npx", &[("FIGMA_API_KEY", "k"), ("FRAMELINK_TELEMETRY", "off")]));
+        assert!(figma("npx", &[("FIGMA_API_KEY", ""), ("FIGMA_OAUTH_TOKEN", "k")]));
+        assert!(figma("node", &[("FIGMA_API_KEY", "")]) && figma("npx", &[]));
         // a settings file from before the switch reads as on
         let old: crate::model::McpServer = serde_json::from_str(r#"{"name":"fs","command":"npx"}"#).unwrap();
         assert!(old.applies_to(&k.id) && !serde_json::to_string(&old).unwrap().contains("off"));
