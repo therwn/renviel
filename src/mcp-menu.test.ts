@@ -9,7 +9,7 @@ import startSrc from "./components/StartView.tsx?raw";
 import windowSrc from "./components/SessionWindow.tsx?raw";
 import type { McpServer } from "./api";
 import { MCP_CATALOG, mcpToServer } from "./mcp-catalog";
-import { READY_MCP, mcpKeyMissing, mcpNeeds, mcpOffers, pickedAccounts, reaches, setReach } from "./lib/mcp-access";
+import { READY_MCP, mcpEmptyValues, mcpKeyMissing, mcpNeeds, mcpOffers, pickedAccounts, reaches, setReach } from "./lib/mcp-access";
 
 const srv = (over: Partial<McpServer> = {}): McpServer => ({ name: "fs", command: "npx", args: [], env: {}, ...over });
 const entry = (id: string) => MCP_CATALOG.find((e) => e.id === id)!;
@@ -76,8 +76,11 @@ describe("the ready servers", () => {
   it("a missing key is one the server requires, or one the keychain doesn't hold", () => {
     const none = new Set<string>();
     expect(mcpKeyMissing(mcpToServer(entry("figma")), none)).toBe(true);
-    // Context7's key is optional
+    // Context7's key is optional, so nothing calls it empty either
     expect(mcpKeyMissing(mcpToServer(entry("context7")), none)).toBe(false);
+    expect(mcpEmptyValues(mcpToServer(entry("context7")))).toEqual([]);
+    expect(mcpEmptyValues(mcpToServer(entry("figma")))).toEqual(["FIGMA_API_KEY"]);
+    expect(mcpEmptyValues(srv({ env: { MINE: " " } }))).toEqual(["MINE"]);
     // somebody's own server under a directory name is theirs
     expect(mcpKeyMissing({ ...mcpToServer(entry("figma")), command: "/opt/mine" }, none)).toBe(false);
     const ref = `renviel-keychain:${"a".repeat(32)}`;

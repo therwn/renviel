@@ -15,9 +15,27 @@ const plain = (v: unknown): v is Record<string, unknown> =>
  *  Returns `latest` with the person's changes (staged vs. base) on top:
  *  key by key, into plain objects too (a mode changed for one provider on the
  *  page, another provider's changed in the composer: both stay). A key the
- *  page removed stays removed; lists are taken whole. */
+ *  page removed stays removed; lists are taken whole, except the MCP servers,
+ *  which the + menu and Customize change too: those go server by server. */
 export function rebaseSettings<T extends object>(staged: T, base: T, latest: T): T {
   return merge(staged, base, latest) as T;
+}
+
+type Named = { name: string };
+const namedList = (v: unknown): v is Named[] => Array.isArray(v) && v.every((x) => plain(x) && typeof x.name === "string");
+
+/** the page's rows in the page's order, each over its latest version; what was
+ *  added elsewhere follows, what was removed elsewhere goes unless edited here */
+function mergeServers(staged: Named[], base: Named[], latest: Named[]): Named[] {
+  const find = (list: Named[], name: string) => list.find((x) => x.name === name);
+  const rows = staged.flatMap((s) => {
+    const b = find(base, s.name);
+    if (!b) return [s];
+    const l = find(latest, s.name);
+    if (!l) return same(s, b) ? [] : [s];
+    return [merge(s, b, l) as Named];
+  });
+  return [...rows, ...latest.filter((l) => !find(base, l.name) && !find(staged, l.name))];
 }
 
 function merge(staged: unknown, base: unknown, latest: unknown): unknown {
@@ -25,7 +43,11 @@ function merge(staged: unknown, base: unknown, latest: unknown): unknown {
   if (!plain(staged) || !plain(base) || !plain(latest)) return staged;
   const out: Record<string, unknown> = {};
   for (const k of new Set([...Object.keys(latest), ...Object.keys(staged), ...Object.keys(base)])) {
-    const v = merge(staged[k], base[k], latest[k]);
+    const [s, b, l] = [staged[k], base[k] ?? [], latest[k] ?? []];
+    const v =
+      k === "mcp_servers" && !same(staged[k], base[k]) && namedList(s) && namedList(b) && namedList(l)
+        ? mergeServers(s, b, l)
+        : merge(staged[k], base[k], latest[k]);
     if (v !== undefined) out[k] = v;
   }
   return out;

@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Blocks, Plug, Plus, Search } from "lucide-react";
 import { api, type McpServer } from "../api";
 import { useT } from "../i18n";
-import { mcpToServer, type McpEntry } from "../mcp-catalog";
+import { MCP_CATALOG, mcpToServer, type McpEntry } from "../mcp-catalog";
 import { McpLogo } from "../mcp-logos";
 import { useMissingMcpSecrets } from "@/hooks/useMissingMcpSecrets";
 import { mcpEntryOf, mcpKeyMissing, mcpNeeds, mcpOffers, reaches } from "@/lib/mcp-access";
+import { composing } from "@/lib/ime";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenuItem,
@@ -31,7 +32,8 @@ export interface McpMenuActions {
   addKey: (name: string) => void;
 }
 
-/** the programs these servers start that this computer doesn't have; asked when the menu opens */
+/** the programs these servers start that this computer doesn't have; asked when
+ *  the + menu opens, so the side menu has its answer when it is drawn */
 function useMissingPrograms(commands: string[]): ReadonlySet<string> {
   const key = [...new Set(commands.map((c) => c.trim()).filter(Boolean))].sort().join("\n");
   const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set());
@@ -80,6 +82,7 @@ export function McpMenu({
   const t = useT();
   const all = [...(servers ?? [])];
   const lost = useMissingMcpSecrets(all);
+  const missing = useMissingPrograms([...all, ...(actions ? MCP_CATALOG : [])].map((s) => s.command));
   const broken = all.filter((s) => reaches(s, profileId) && mcpKeyMissing(s, lost)).length;
   const on = all.filter((s) => reaches(s, profileId)).length - broken;
   // nothing to show and nothing to add
@@ -92,7 +95,7 @@ export function McpMenu({
           {broken ? t(broken === 1 ? "composer.mcp.keyMissing.one" : "composer.mcp.keyMissing.many", { n: broken }) : on ? t("composer.mcp.on", { n: on }) : ""}
         </span>
       </DropdownMenuSubTrigger>
-      <McpMenuContent servers={all} profileId={profileId} lost={lost} actions={actions} onReadOnly={onReadOnly} />
+      <McpMenuContent servers={all} profileId={profileId} lost={lost} missing={missing} actions={actions} onReadOnly={onReadOnly} />
     </DropdownMenuSub>
   );
 }
@@ -104,13 +107,17 @@ function McpMenuContent(props: Parameters<typeof McpList>[0]) {
       // a small window has less room than it wants beside the + menu
       className="flex w-max min-w-[min(15rem,var(--radix-dropdown-menu-content-available-width))] max-w-[min(18rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden p-0"
       collisionPadding={8}
-      // letters belong to the search wherever the pointer left the highlight
-      // (the menu itself would jump between rows by their first letter)
+      // letters and Backspace belong to the search wherever the pointer left the
+      // highlight (the menu itself would jump between rows by their first letter);
+      // ↑ on the first row goes back to it
       onKeyDownCapture={(e) => {
         const el = searchRef.current;
-        if (!el || e.target === el || e.key.length !== 1 || e.key === " " || [e.metaKey, e.ctrlKey, e.altKey].some(Boolean)) return;
+        if (!el || e.target === el || [e.metaKey, e.ctrlKey, e.altKey].some(Boolean)) return;
+        const up = e.key === "ArrowUp" && e.target === e.currentTarget.querySelector("[role^=menuitem]");
+        if (!up && e.key !== "Backspace" && (e.key.length !== 1 || e.key === " ")) return;
         el.focus();
         e.stopPropagation();
+        if (up) e.preventDefault();
       }}
     >
       <McpList {...props} searchRef={searchRef} />
@@ -123,6 +130,7 @@ function McpList({
   servers,
   profileId,
   lost,
+  missing,
   actions,
   onReadOnly,
   searchRef,
@@ -130,6 +138,8 @@ function McpList({
   servers: McpServer[];
   profileId: string;
   lost: ReadonlySet<string>;
+  /** programs this computer doesn't have */
+  missing: ReadonlySet<string>;
   actions?: McpMenuActions;
   onReadOnly?: () => void;
   searchRef?: React.RefObject<HTMLInputElement | null>;
@@ -145,12 +155,16 @@ function McpList({
     .flatMap((n) => own.get(n) ?? [])
     .filter((s) => !q || s.name.toLowerCase().includes(q) || (mcpEntryOf(s)?.name.toLowerCase().includes(q) ?? false));
   const offers = actions ? mcpOffers(first.map((name) => ({ name })), query) : [];
-  const missing = useMissingPrograms([...servers.map((s) => s.command), ...offers.map((e) => e.command)]);
 
-  // the list keeps the size it opened with while it is searched, so the search
-  // box doesn't move or change while it is typed in
+  // the width it opened with is kept from the first press or letter on, and the
+  // height while it is searched: neither a switch nor the search box moves
+  // under the pointer
   const listRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ width: number; height: number }>();
+  const keepSize = () => {
+    const el = listRef.current;
+    if (el) setSize((was) => was ?? { width: el.offsetWidth, height: el.offsetHeight });
+  };
   useEffect(() => {
     // after the menu's own focus: the caret waits in the search
     const id = requestAnimationFrame(() => searchRef?.current?.focus({ preventScroll: true }));
@@ -168,14 +182,15 @@ function McpList({
   const ownRow = (s: McpServer) => {
     const on = reaches(s, profileId);
     const name = mcpEntryOf(s)?.name ?? s.name;
-    const noKey = on && mcpKeyMissing(s, lost);
+    // on or off: without its key it can't be used, so the key comes first
+    const noKey = mcpKeyMissing(s, lost);
     const program = on && !noKey ? needs(s.command) : null;
     return (
       <DropdownMenuItem
         key={s.name}
         role={noKey ? "menuitem" : "menuitemcheckbox"}
         aria-checked={noKey ? undefined : on}
-        title={noKey ? undefined : t("composer.mcp.switchTip")}
+        aria-description={noKey || !actions ? undefined : t("composer.mcp.switchTip")}
         onSelect={(e) => {
           if (!actions) {
             e.preventDefault();
@@ -183,6 +198,7 @@ function McpList({
           }
           if (noKey) return actions.addKey(s.name);
           e.preventDefault();
+          keepSize();
           actions.toggle(s.name, profileId, !on);
         }}
       >
@@ -209,11 +225,12 @@ function McpList({
     return (
       <DropdownMenuItem
         key={e.id}
-        aria-label={t("composer.mcp.add", { name: e.name })}
+        aria-label={[form ? e.name : t("composer.mcp.add", { name: e.name }), program ?? (need && t(`composer.mcp.${need}`))].filter(Boolean).join(", ")}
         onSelect={(ev) => {
           // a key is typed on the server's card in the directory
           if (form) return actions?.manage(e.id);
           ev.preventDefault();
+          keepSize();
           actions?.add(mcpToServer(e));
         }}
       >
@@ -238,9 +255,7 @@ function McpList({
             ref={searchRef}
             value={query}
             onChange={(e) => {
-              // measured before the first letter filters anything
-              const el = listRef.current;
-              if (el && !q) setSize({ width: el.offsetWidth, height: el.offsetHeight });
+              keepSize(); // before the first letter filters anything
               setQuery(e.target.value);
             }}
             placeholder={t("composer.mcp.search")}
@@ -249,7 +264,7 @@ function McpList({
             autoComplete="off"
             className="h-5 min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-muted-foreground"
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return e.stopPropagation();
+              if (composing(e)) return e.stopPropagation();
               // Esc and Tab are the menu's; ← on an empty search closes the side menu
               if (e.key === "Escape" || e.key === "Tab" || (e.key === "ArrowLeft" && !query)) return;
               e.stopPropagation();
@@ -262,7 +277,7 @@ function McpList({
           />
         </label>
       )}
-      <div ref={listRef} style={q ? size : undefined} className="max-h-72 min-h-0 overflow-y-auto overscroll-contain p-1.5">
+      <div ref={listRef} style={size && { width: size.width, height: q ? size.height : undefined }} className="max-h-72 min-h-0 overflow-y-auto overscroll-contain p-1.5">
         {top.map(ownRow)}
         {top.length > 0 && offers.length > 0 && <DropdownMenuSeparator />}
         {offers.map(offerRow)}

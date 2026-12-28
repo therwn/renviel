@@ -57,6 +57,12 @@ export function mcpKeyMissing(s: McpServer, lost: ReadonlySet<string>): boolean 
   return (entry.setup ?? []).some((f) => f.kind === "env" && f.required && f.key in s.env && !s.env[f.key].trim());
 }
 
+/** values left empty that nobody called optional, by name */
+export function mcpEmptyValues(s: McpServer): string[] {
+  const optional = (k: string) => !!mcpEntryOf(s)?.setup?.some((f) => f.key === k && !f.required);
+  return Object.keys(s.env).filter((k) => !s.env[k].trim() && !optional(k));
+}
+
 /** the accounts Settings → MCP shows as picked; null = every account */
 export function pickedAccounts(s: Pick<McpServer, "profiles" | "off">, accounts: readonly Pick<Profile, "id">[]): string[] | null {
   if (!s.profiles?.length && !accounts.some((a) => s.off?.includes(a.id))) return null;

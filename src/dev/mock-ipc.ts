@@ -2064,9 +2064,10 @@ export function installDevMocks() {
         case "mcp_missing_programs":
           return (a.commands as string[]).filter((c) => c === "uvx");
         case "get_settings":
-          return settings;
+          // a copy, as over IPC: the next save writes into this object
+          return structuredClone(settings);
         case "update_settings": {
-          Object.assign(settings, a.settings ?? {});
+          Object.assign(settings, structuredClone(a.settings ?? {}));
           // a typed MCP value goes to the keychain, its reference stays (mcp_secrets.rs)
           settings.mcp_servers = (settings.mcp_servers ?? []).map((m: McpServer) => ({
             ...m,

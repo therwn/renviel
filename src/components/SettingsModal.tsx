@@ -879,6 +879,10 @@ export default function SettingsModal({
     // from the newest staged state: an edit queued in the same frame as this
     // effect must not be replaced by a copy built from an older render
     setS((prev) => rebaseSettings(prev, base, settings));
+    // a server row keeps its fields in a copy of its own: fresh rows when more than
+    // the accounts changed elsewhere (not after this page's own Save)
+    const rows = (x: Settings) => JSON.stringify((x.mcp_servers ?? []).map((v) => [v.name, v.command, v.args, v.env]));
+    if (rows(settings) !== rows(base) && rows(settings) !== rows(s)) setMcpKeys((keys) => keys.map(() => uid()));
     setBase(settings);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings]);
@@ -2387,7 +2391,7 @@ export default function SettingsModal({
                     )}
                     {mcpServers.map((srv, i) => (
                       <McpServerEditor
-                        key={mcpKeys[i]}
+                        key={mcpKeys[i] ?? `new-${i}`}
                         server={srv}
                         arrive={!!mcpServer && srv.name === mcpServer}
                         errors={mcpProblems[i]}

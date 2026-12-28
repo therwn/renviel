@@ -14,6 +14,7 @@ import { useT } from "../i18n";
 import { McpLogo } from "../mcp-logos";
 import { McpServer, api, confirmDialog, pickDir } from "../api";
 import { useMissingMcpSecrets } from "@/hooks/useMissingMcpSecrets";
+import { mcpEmptyValues } from "@/lib/mcp-access";
 import { shownArg } from "@/lib/mcp-secrets";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -234,9 +235,7 @@ export function McpYours({ installed, onInstall, onRemove, query, onOpenSettings
       <div className="divide-y divide-border/60 rounded-xl border border-border bg-card">
         {shown.map((sv) => {
           const entry = MCP_CATALOG.find((e) => e.id === sv.name);
-          const missingEnv = Object.entries(sv.env)
-            .filter(([, v]) => !v.trim())
-            .map(([k]) => k);
+          const missingEnv = mcpEmptyValues(sv);
           const lostEnv = [
             ...Object.entries(sv.env)
               .filter(([, v]) => lost.has(v))

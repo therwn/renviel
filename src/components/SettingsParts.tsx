@@ -163,6 +163,8 @@ export function McpServerEditor({
   const cardRef = useRef<HTMLDivElement>(null);
   const arrived = useRef(false);
   useEffect(() => {
+    // Settings stays mounted while hidden: the next "Add key" arrives again
+    if (!arrive) arrived.current = false;
     if (!arrive || arrived.current) return;
     const id = requestAnimationFrame(() => {
       arrived.current = true;
@@ -266,7 +268,8 @@ export function McpServerEditor({
         </Button>
       </div>
 
-      {accounts.length > 1 && (
+      {/* one account needs no choice, unless the + menu switched the server off for it */}
+      {(accounts.length > 1 || (accounts.length === 1 && pickedAccounts(server, accounts) !== null)) && (
         <McpAccounts
           server={server}
           accounts={accounts}

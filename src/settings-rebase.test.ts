@@ -36,6 +36,27 @@ describe("rebaseSettings", () => {
     expect(out.models).toEqual({});
   });
 
+  it("takes the MCP servers one by one: the + menu switches and adds them too", () => {
+    type M = { name: string; command?: string; env?: Record<string, string>; off?: string[]; profiles?: string[] };
+    const rebase = (staged: M[], was: M[], latest: M[]) =>
+      rebaseSettings<{ mcp_servers?: M[] }>({ mcp_servers: staged }, { mcp_servers: was }, { mcp_servers: latest }).mcp_servers;
+    const [git, fig, docs]: M[] = [{ name: "github", command: "npx" }, { name: "figma", env: { KEY: "" } }, { name: "docs" }];
+    const keyed = { ...fig, env: { KEY: "k" } };
+    const gitOff = { ...git, off: ["p1"] };
+    // a key typed here, another server switched off and a third added there
+    expect(rebase([git, keyed], [git, fig], [gitOff, fig, docs])).toEqual([gitOff, keyed, docs]);
+    // the same server: both changes stay
+    expect(rebase([git, keyed], [git, fig], [git, { ...fig, off: ["p1"] }])).toEqual([git, { ...keyed, off: ["p1"] }]);
+    // removed here stays removed; removed there goes, unless it was edited here
+    expect(rebase([fig], [git, fig], [gitOff, fig])).toEqual([fig]);
+    expect(rebase([git, keyed], [git, fig], [fig])).toEqual([keyed]);
+    expect(rebase([git, keyed], [git, fig], [git])).toEqual([git, keyed]);
+    // rows still being typed have no name yet
+    expect(rebase([git, { name: "" }, { name: "" }], [git], [gitOff])).toEqual([gitOff, { name: "" }, { name: "" }]);
+    // the first server of all, added on both sides
+    expect(rebaseSettings<{ mcp_servers?: M[] }>({ mcp_servers: [git] }, {}, { mcp_servers: [docs] }).mcp_servers).toEqual([git, docs]);
+  });
+
   it("with no edit on the page it is the latest settings", () => {
     const latest = { ...base, debug_log: true };
     expect(JSON.stringify(rebaseSettings({ ...base }, base, latest))).toBe(JSON.stringify(latest));

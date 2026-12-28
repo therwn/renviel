@@ -174,7 +174,7 @@ import { pruneDrafts, removeDraft } from "./lib/drafts";
 import { forgetProfile, pruneProfiles } from "./lib/browser-profile";
 import { SplitPane } from "./components/SplitPane";
 import type { McpMenuActions } from "./components/McpMenu";
-import { mcpEntryOf, setReach } from "@/lib/mcp-access";
+import { mcpEmptyValues, mcpEntryOf, setReach } from "@/lib/mcp-access";
 import { SplitButton } from "./components/SplitButton";
 import { useSplitDrag } from "./hooks/useSplitDrag";
 import { besideCandidates, besideFull, sameGeometry, SPLIT_MAX_BESIDE, splitGeometry, splitPaneId, splitShownCount, type SplitGeometry } from "./lib/split";
@@ -3185,13 +3185,8 @@ export default function App() {
         ...cur,
         mcp_servers: [...(cur.mcp_servers ?? []).filter((x) => x.name !== s.name), s],
       }).catch((e) => toastError(e));
-      // a key the directory calls optional isn't missing (Context7's)
-      const entry = mcpEntryOf(s);
-      const optional = (k: string) => !!entry?.setup?.some((f) => f.key === k && !f.required);
-      const missing = Object.entries(s.env)
-        .filter(([k, v]) => !v.trim() && !optional(k))
-        .map(([k]) => k);
-      toast.success(tt("app.mcp.installed", { name: entry?.name ?? s.name }), {
+      const missing = mcpEmptyValues(s);
+      toast.success(tt("app.mcp.installed", { name: mcpEntryOf(s)?.name ?? s.name }), {
         description: missing.length
           ? tt("app.mcp.emptyEnv", { keys: missing.join(", ") })
           : undefined,

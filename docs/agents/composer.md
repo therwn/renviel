@@ -40,17 +40,22 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   Customize. A switch is for the session's ACCOUNT, all its sessions, from the
   next message: a turn already running keeps the servers it started with.
   An entry with a required field opens its own card in Customize
-  (`customize.entry`), the caret in the form. A server without its key has
-  "Add key" in place of a switch (→ Settings → MCP, that server's empty field)
-  and the + menu's row counts them in `--warn`; a program PATH lacks shows as
+  (`customize.entry`), the caret in the form. A server without its key,
+  on or off, has "Add key" in place of a switch (→ Settings → MCP, that
+  server's empty field) and the + menu's row counts the ones that are on in
+  `--warn`; a value the directory calls optional is never missing
+  (`mcpEmptyValues`); a program PATH lacks shows as
   "Needs uv" (`mcp_missing_programs`, asked when the menu opens).
   Switches are in the text colour, not the accent. A session window writes no
   settings (`mcpActions` absent): it lists the account's servers, and a click
   says where they are changed.
   The search field lives inside a Radix submenu: its keys don't reach the
   menu's typeahead (Esc, Tab, and ← on an empty field do), a letter typed on a
-  row goes to the field, ↓ and Enter leave it for the first row, and the list
-  keeps the size it opened with while it is filtered.
+  row goes to the field, as Backspace and ↑ on the first row do, ↓ and Enter
+  leave it for the first row. From the first press or letter on the list keeps
+  the size it opened with, so no switch moves under the pointer.
+  Settings may hold unsaved edits meanwhile: `rebaseSettings` merges
+  `mcp_servers` server by server, so its Save doesn't undo a switch made here.
 - **The picker is one short menu** (owner, 2026-12-25, approved draft; it
   replaces the picker in two layers with its slider, 2026-11-27, and the
   two-column panel before that). `AccountModelPicker` opens from the chip on a
