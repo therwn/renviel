@@ -584,6 +584,8 @@ body {
 /* number fields without the browser's spin arrows (the app's fields have
    none; typing and ↑ / ↓ still step), and a time field's clock icon as quiet
    as the field's other marks (WebView2 draws one, WKWebView doesn't) */
+/* WebView2 draws an eye of its own in a password field, beside the app's */
+input::-ms-reveal { display: none; }
 input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
 input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
