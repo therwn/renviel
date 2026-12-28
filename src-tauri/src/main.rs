@@ -12413,6 +12413,27 @@ fn second_launch(app: &AppHandle, args: Vec<String>) {
     }
 }
 
+/// Quotes and dashes stay as they are typed: macOS turns `"` into `“` and `--`
+/// into `—` in a web view's fields too, and in a message that is a changed
+/// command. The app's own fallback values (never stored, no system setting
+/// touched), read by WebKit with its first field; text replacements and spelling
+/// stay the person's choice.
+#[cfg(target_os = "macos")]
+fn keep_typed_punctuation() {
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::{NSDictionary, NSNumber, NSString, NSUserDefaults};
+    let off = NSNumber::new_bool(false);
+    let keys = PUNCTUATION_DEFAULTS.map(NSString::from_str);
+    let values: [&AnyObject; 2] = [&off, &off];
+    let dict = NSDictionary::from_slices(&[&*keys[0], &*keys[1]], &values);
+    // SAFETY: NSNumbers are property-list values, what a default may hold
+    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&dict) };
+}
+
+/// WebKit's own names for the two (its TextChecker on macOS)
+#[cfg(target_os = "macos")]
+const PUNCTUATION_DEFAULTS: [&str; 2] = ["WebAutomaticQuoteSubstitutionEnabled", "WebAutomaticDashSubstitutionEnabled"];
+
 fn main() {
     // Renviel as the Antigravity agent's $BROWSER (antigravity.rs): opens nothing,
     // before anything else starts (no window, no single-instance hand-off)
@@ -12439,6 +12460,8 @@ fn main() {
     // (native_menus.rs)
     #[cfg(target_os = "macos")]
     native_menus::pin_appkit_language(&store.settings.language);
+    #[cfg(target_os = "macos")]
+    keep_typed_punctuation();
     // the MCP servers' keychain values, read once now, off the main thread,
     // so the first turn doesn't wait on them
     let servers = store.settings.mcp_servers.clone();
@@ -13067,6 +13090,18 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    /// off as a fallback value: nothing is stored
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn typed_quotes_and_dashes_stay_as_typed() {
+        use objc2_foundation::{NSString, NSUserDefaults};
+        super::keep_typed_punctuation();
+        let defaults = NSUserDefaults::standardUserDefaults();
+        for key in super::PUNCTUATION_DEFAULTS.map(NSString::from_str) {
+            assert!(defaults.objectForKey(&key).is_some() && !defaults.boolForKey(&key), "{key}");
+        }
+    }
+
     /// macOS: a standard account doesn't update an app another account owns
     /// (the privileged swap would hand it the copy everyone launches); its
     /// own app, one it can replace anyway, or an administrator still update

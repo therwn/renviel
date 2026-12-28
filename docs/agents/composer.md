@@ -422,6 +422,13 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   chips the same day was undone, they belong together), and one Usage button
   (Settings → Usage; a `--warn` dot while a window is 80% used) where the
   quota text ("14% left · resets 17:40", the deleted `QuotaChip`) was.
+- **Quotes and dashes stay as typed** (2026-12-28, macOS;
+  `main::keep_typed_punctuation`): WebKit follows the system's smart quotes and
+  dashes in every field (`"` → `“`, `'` → `’`, `--` → `—`), which changes a
+  command in a message. Two fallback defaults registered before the first web view
+  turn that off in all of the app's web views, the in-app browser's too; nothing is
+  stored and no system setting changes. Text replacements (`omw`) and spelling
+  still follow the person's settings. Tried in the real window.
 - **Dictation on Windows** (2026-10-26; `win_dictation.rs`,
   `lib/win-dictation.ts`, `src/win-dictation.test.ts`; the `windows` 0.61
   crate with `Media_SpeechRecognition`, the version tauri already uses).
