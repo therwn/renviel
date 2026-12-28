@@ -2131,19 +2131,45 @@ fn missing_programs(mut commands: Vec<String>, found: impl Fn(&str) -> bool) -> 
 /// rather than risking a mangled command line (see [`mcp_unwrapped_shim`]).
 /// Any other name Windows would look up goes out as the absolute path PATH
 /// gives it ([`windows_mcp_launch`]). Everywhere else the server is passed
-/// through as written. The keychain references (env, an arg) are resolved here, the
+/// through as written, but for the `mcp-remote` bridge's version
+/// ([`pin_bridge`]). The keychain references (env, an arg) are resolved here, the
 /// one place every provider's config and Test get a server from
 /// (mcp_secrets.rs): settings.json holds none of the values.
 pub(crate) fn mcp_launch(command: &str, args: &[String], env: &std::collections::HashMap<String, String>) -> McpLaunch {
     let env = crate::mcp_secrets::resolve_env(env);
     // the retired Postgres entry's DSN is a reference in args (mcp_secrets::secret_arg)
-    let args = crate::mcp_secrets::resolve_args(args);
+    let args = pin_bridge(command, crate::mcp_secrets::resolve_args(args));
     #[cfg(target_os = "windows")]
     {
         windows_mcp_launch(&cmd_exe(), command, &args, &env, which)
     }
     #[cfg(not(target_os = "windows"))]
     McpLaunch { command: command.to_string(), args, env }
+}
+
+/// The `mcp-remote` release a server that names none is started with. Raise it
+/// after trying the newer one; `npm run catalog-watch` says when there is one.
+const MCP_REMOTE: &str = "mcp-remote@0.20.0";
+
+/// `npx mcp-remote …` with an exact version. Without one npx puts the package
+/// in its folder again at every start, so two remote servers of the same turn
+/// (or two sessions) break each other's copy: with four at once one to three
+/// ended with ENOTEMPTY or "Cannot find package" in most rounds, none in 13
+/// rounds with a version (npm 10 and 11, 2026-12-28). Done here and not in the
+/// saved command, so servers added earlier have it too. A version the person
+/// wrote is theirs.
+fn pin_bridge(command: &str, mut args: Vec<String>) -> Vec<String> {
+    let npx = Path::new(command.trim()).file_name().and_then(|n| n.to_str()).unwrap_or(command);
+    if !["npx", "npx.cmd"].iter().any(|n| npx.eq_ignore_ascii_case(n)) {
+        return args;
+    }
+    // the package is the first word that isn't npx's own yes
+    if let Some(pkg) = args.iter_mut().find(|a| !matches!(a.as_str(), "-y" | "--yes")) {
+        if matches!(pkg.as_str(), "mcp-remote" | "mcp-remote@latest") {
+            *pkg = MCP_REMOTE.to_string();
+        }
+    }
+    args
 }
 
 /// [`mcp_launch`] on Windows, the PATH lookup passed in. The CLIs run in the
@@ -7931,6 +7957,22 @@ mod tests {
         // a UNC hit is a full path
         let l = windows_mcp_launch(cmd, "srv", &[], &none, on_path("\\\\host\\share\\srv.exe"));
         assert_eq!(l.command, "\\\\host\\share\\srv.exe");
+    }
+
+    #[test]
+    fn the_remote_bridge_starts_with_an_exact_version() {
+        let s = |a: &[&str]| a.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let url = "https://mcp.linear.app/mcp";
+        for (command, args) in [("npx", s(&["-y", "mcp-remote", url])), ("npx.cmd", s(&["--yes", "mcp-remote@latest", url])), (" /usr/local/bin/npx ", s(&["mcp-remote", url]))] {
+            let out = pin_bridge(command, args.clone());
+            assert_eq!(out.iter().find(|a| a.starts_with("mcp-remote")).unwrap(), MCP_REMOTE, "{command}");
+            assert_eq!(out.len(), args.len());
+            assert_eq!(out.last().unwrap(), url);
+        }
+        // the person's own version, another package, another program: as written
+        for (command, args) in [("npx", s(&["-y", "mcp-remote@0.1.9", url])), ("npx", s(&["-y", "srv", "mcp-remote"])), ("node", s(&["mcp-remote"])), ("npx", s(&["-p", "mcp-remote", "x"]))] {
+            assert_eq!(pin_bridge(command, args.clone()), args);
+        }
     }
 
     #[test]
