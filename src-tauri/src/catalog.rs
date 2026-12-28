@@ -387,10 +387,12 @@ fn static_models(provider: Provider, current: Option<String>) -> Vec<ModelInfo> 
             let mut i = info(s, name.as_deref(), efforts.clone());
             match provider {
                 // the levels the CLIs' own lists give, so the fallback offers
-                // nothing a model ignores: Claude Code lists Haiku without any
-                // (its `--effort` changes nothing in Haiku's request, probed on
-                // 2.1.289), Grok per model
-                Provider::Claude if s.contains("haiku") => i.efforts.clear(),
+                // nothing a model ignores: Claude Code lists Haiku 4.5 without
+                // any (its `--effort` changes nothing in that model's request,
+                // probed on 2.1.289; Haiku 5.5 has them all, 2.1.358), Grok per
+                // model
+                Provider::Claude if s.contains("haiku-4") => i.efforts.clear(),
+                Provider::Claude => i.default_effort = claude_default_effort(s),
                 // "Reasoning effort is not supported when using the "auto"
                 // model" (copilot 1.0.86's own error)
                 Provider::Copilot if s == "auto" => i.efforts.clear(),
@@ -400,6 +402,25 @@ fn static_models(provider: Provider, current: Option<String>) -> Vec<ModelInfo> 
             i
         })
         .collect()
+}
+
+/// The level Claude Code runs a model at when none is named: its list doesn't
+/// say, its docs do (code.claude.com/docs/en/model-config, 2026-12-28). By the
+/// full id; None = not known (an alias, a model newer than that page).
+fn claude_default_effort(id: &str) -> Option<String> {
+    let mut parts = id.split('[').next()?.strip_prefix("claude-")?.split('-');
+    let family = parts.next()?;
+    let mut number = || parts.next().filter(|p| p.len() <= 2).and_then(|p| p.parse::<u32>().ok());
+    let version = (number()?, number().unwrap_or(0));
+    let level = match (family, version) {
+        ("opus" | "sonnet", v) if v >= (5, 5) => "medium",
+        ("haiku", (5, 5)) | ("fable", (5, 2)) => "medium",
+        ("opus", (4, 7)) => "xhigh",
+        ("opus" | "sonnet", v) if v >= (4, 6) => "high",
+        ("fable", (5, 0 | 1)) => "high",
+        _ => return None,
+    };
+    Some(level.to_string())
 }
 
 /// The names Claude's own picker shows for its model ids ("Opus 5.5"),
@@ -683,11 +704,14 @@ fn parse_claude_models(models: &Value) -> Vec<ModelInfo> {
         }
         let mut i = info(&value, text(m, "displayName").as_deref(), efforts.clone());
         i.description = text(m, "description").unwrap_or_default();
+        let default_effort = claude_default_effort(resolved.as_deref().unwrap_or(&value)).filter(|e| efforts.contains(e));
+        i.default_effort = default_effort.clone();
         out.push(i);
         if let Some(id) = resolved.as_deref().filter(|id| *id != value) {
             if let Some(name) = claude_id_name(id).filter(|_| !pinned.iter().any(|x| x.slug == id)) {
                 let mut p = info(id, Some(&name), efforts);
                 p.description = id.to_string();
+                p.default_effort = default_effort;
                 pinned.push(p);
             }
         }
@@ -1745,6 +1769,45 @@ mod tests {
         saved::forget("acct-placeholder");
         // ordinary names stay
         assert!(!placeholder_model("opus", "Opus") && !placeholder_model("sonnet[1m]", "Sonnet 5 (1M context)"));
+    }
+
+    /// The picker said High while Opus 5.6 ran at medium: the CLI's list names
+    /// no default, so it comes from Claude's docs, by the model a row runs.
+    #[test]
+    fn a_claude_row_names_the_level_its_model_starts_at() {
+        for (id, want) in [
+            ("claude-opus-5-6", Some("medium")),
+            ("claude-sonnet-5-5[1m]", Some("medium")),
+            ("claude-haiku-5-5", Some("medium")),
+            ("claude-fable-5-2", Some("medium")),
+            ("claude-fable-5", Some("high")),
+            ("claude-opus-5", Some("high")),
+            ("claude-opus-4-7", Some("xhigh")),
+            ("claude-sonnet-4-6", Some("high")),
+            ("claude-haiku-4-5-20251001", None),
+            ("claude-fable-7", None),
+            ("opus", None),
+            ("somebody/claude-opus-5-6", None),
+        ] {
+            assert_eq!(claude_default_effort(id).as_deref(), want, "{id}");
+        }
+        let all = ["low", "medium", "high", "xhigh", "max"];
+        let m = parse_claude_models(&serde_json::json!([
+            {"value": "opus", "resolvedModel": "claude-opus-5-6", "displayName": "Opus", "supportedEffortLevels": all},
+            {"value": "claude-opus-4-7", "displayName": "Opus 4.7", "supportedEffortLevels": ["low", "high"]},
+            {"value": "haiku", "resolvedModel": "claude-haiku-4-5-20251001", "displayName": "Haiku"},
+        ]));
+        let level = |slug: &str| m.iter().find(|x| x.slug == slug).unwrap().default_effort.clone();
+        assert_eq!(level("opus").as_deref(), Some("medium"));
+        assert_eq!(level("claude-opus-5-6").as_deref(), Some("medium"), "the pinned row too");
+        assert_eq!(level("claude-opus-4-7"), None, "never a level the row doesn't take");
+        assert_eq!(level("haiku"), None);
+        // the hand-kept list, when the CLI's can't be read
+        let kept = static_models(Provider::Claude, None);
+        let of = |slug: &str| kept.iter().find(|x| x.slug == slug).unwrap();
+        assert_eq!(of("claude-opus-5-6").default_effort.as_deref(), Some("medium"));
+        assert!(of("claude-haiku-5-5").efforts.contains(&"max".to_string()));
+        assert!(of("claude-haiku-4-5-20251001").efforts.is_empty());
     }
 
     #[test]

@@ -122,10 +122,12 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   ran the priority-1 model at its own level, though `debug models` printed
   another first), Antigravity the model
   option's currentValue. A session's saved null model stays null. Not verified:
-  Codex's priority rule on a ChatGPT-signed account's remote catalog,
-  Claude Code's own default effort (no
-  `default_effort` in its listing, so the middle level is shown), the panel
-  in WKWebView / WebView2.
+  Codex's priority rule on a ChatGPT-signed account's remote catalog, the panel
+  in WKWebView / WebView2. Claude Code's listing names no default effort:
+  `catalog::claude_default_effort` has the one its docs give per model (medium
+  for the 5.5 and 5.6 ones and Fable 5.2, xhigh for Opus 4.7, else high; an
+  unknown model shows its middle level); a level in the account's own Claude
+  settings still wins and isn't read.
   The model shown is the one the turn runs (lib/models.ts
   `shownModel(effective, list, session.last_model, configured)`): the session's pick, else
   the Settings default or an endpoint's model, else the row the account's
@@ -176,7 +178,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   a fixed flag set it is `Provider::efforts`, a test compares the two).
   With no model picked, a row the CLI's listing marks as its default
   (`cli_default`: claude, grok) gives its levels instead — Claude's
-  Haiku has none, so the intersection left Auto without an effort.
+  Haiku 4.5 has none, so the intersection left Auto without an effort.
   `ModelPicker` (keyed by provider) uses the effective model `session.model
   ?? settings.models[provider]` (what `requested_model` sends), and hides the model part for
   `model: false` (no provider now; kiro was, removed 2026-11-26). Its box searches AND takes a typed id at any time
