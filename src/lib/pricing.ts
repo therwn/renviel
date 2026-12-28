@@ -12,22 +12,23 @@
 // Either way it is the bill on an API-key account and the API-equivalent
 // value on a subscription (which isn't charged per turn). Pure, tested.
 //
-// The fallback's rates: USD per 1M tokens, checked 2026-12-22 against:
+// The fallback's rates: USD per 1M tokens, checked 2026-12-28 against:
 //   Anthropic  platform.claude.com/docs/en/about-claude/pricing
 //   OpenAI     developers.openai.com/api/docs/pricing (Standard tier; GPT-5,
 //              its mini / nano / pro and o3 have left it, their own pages
 //              under /api/docs/models still price them)
 //   Google     aistudio.google.com/docs/pricing (paid tier; the old
 //              ai.google.dev/gemini-api/docs/pricing redirects there)
-//   xAI        docs.x.ai/docs/models (redirects to docs.grok.com)
-// Left out on purpose: cache WRITES (Claude charges 1.25–2× input for them;
-// the CLIs report them inside input), long-context surcharges (per request —
+//   xAI        docs.grok.com/developers/pricing
+// Left out on purpose: cache WRITES (Claude and OpenAI's GPT-5.6 and
+// 6.x charge 1.25–2× input for them, Gemini 4 1.25× from 2027-01-12; the
+// CLIs report them inside input), long-context surcharges (per request —
 // a turn is many), batch / fast / priority tiers and data-residency
 // multipliers. So it reads "≈".
 // `npm run model-watch` compares these tables with models.dev and with the
 // prices Claude Code prints; a difference there is a reason to open the
 // vendor's page above, which is the only thing a rate here is changed for.
-export const PRICES_CHECKED = "2026-12-22";
+export const PRICES_CHECKED = "2026-12-28";
 
 export interface Rate {
   /** fresh input */
