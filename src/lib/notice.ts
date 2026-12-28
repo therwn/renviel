@@ -126,7 +126,7 @@ export function noticeText(message: string, detail: string | null | undefined, t
     }
     case "approval_declined": {
       const why = str("why");
-      const key = why === "unseen" ? "chat.notice.approvalUnseen" : why === "unattended" ? "chat.notice.approvalUnattended" : "chat.notice.approvalMode";
+      const key = why === "unseen" ? "chat.notice.approvalUnseen" : why === "unattended" ? "chat.notice.approvalUnattended" : why === "subagent" ? "chat.notice.approvalSubagent" : "chat.notice.approvalMode";
       return t(key, { agent, what });
     }
     case "question_unanswered":

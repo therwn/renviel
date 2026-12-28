@@ -1574,6 +1574,11 @@ pub fn build_command_with(
             if let Some(e) = &effort {
                 cmd.arg("--effort").arg(e);
             }
+            // a `permission_mode = "always-approve"` in the person's own config
+            // would run everything in the other modes too (1.0.116, 2.0.25)
+            if perm != "yolo" {
+                cmd.arg("--permission-mode").arg("default");
+            }
             match perm.as_str() {
                 "yolo" => {
                     cmd.arg("--yolo");
@@ -10061,13 +10066,18 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
         assert!(pair(&a, "--allow", "Edit(./**)") && pair(&a, "--allow", "Write(./**)") && pair(&a, "--deny", "Bash"), "{a:?}");
         let a = turn_args(Provider::Grok, "default", &|_| {});
         assert!(!has(&a, "--allow") && !has(&a, "--deny") && !has(&a, "--tools"), "{a:?}");
+        // whatever the account's own config says, only "Full access" approves all
+        for perm in ["read", "edits", "default"] {
+            assert!(pair(&turn_args(Provider::Grok, perm, &|_| {}), "--permission-mode", "default"), "{perm}");
+        }
+        assert!(!has(&turn_args(Provider::Grok, "yolo", &|_| {}), "--permission-mode"));
     }
 
     /// The same turn over ACP: the CLI's own server, no prompt in argv, stdin
     /// for the driver, and never a flag that approves by itself.
     #[test]
     fn a_watched_asking_turn_starts_the_clis_acp_server() {
-        for (provider, perm, first) in [(Provider::OpenCode, "default", "acp"), (Provider::Copilot, "ask", "--acp"), (Provider::Grok, "default", "agent"), (Provider::Grok, "edits", "agent")] {
+        for (provider, perm, first) in [(Provider::OpenCode, "default", "acp"), (Provider::Copilot, "ask", "--acp"), (Provider::Grok, "default", "--permission-mode"), (Provider::Grok, "edits", "--permission-mode")] {
             let mut settings = Settings::default();
             settings.permissions.insert(provider.as_str().into(), perm.into());
             let (_, profile, _) = mcp_fixture(provider, Path::new("/tmp/renviel-test-home"), None);

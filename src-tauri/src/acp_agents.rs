@@ -88,6 +88,7 @@ pub fn launch(cmd: &mut Command, l: &Launch) {
         Agent::Antigravity => {}
         Agent::OpenCode => {
             cmd.arg("acp");
+            crate::opencode_asks::serve_args(cmd);
             if l.restricted {
                 cmd.env("OPENCODE_DISABLE_PROJECT_CONFIG", "1");
             }
@@ -109,9 +110,11 @@ pub fn launch(cmd: &mut Command, l: &Launch) {
             }
         }
         // (`--no-leader`: this turn's own process, never one shared with a
-        // terminal, which Stop couldn't end)
+        // terminal, which Stop couldn't end. The mode: a `permission_mode =
+        // "always-approve"` in the person's own config runs everything without
+        // a question otherwise, `session/set_mode` or not (1.0.116, 2.0.25))
         Agent::Grok => {
-            cmd.arg("agent").arg("--no-leader").arg("stdio");
+            cmd.args(["--permission-mode", "default", "agent", "--no-leader", "stdio"]);
         }
     }
     cmd.current_dir(l.workdir);
@@ -147,6 +150,32 @@ pub fn merge(known: Option<&Value>, report: &Value) -> Value {
                 o.insert(k.clone(), v.clone());
             }
         }
+    }
+    out
+}
+
+/// OpenCode may ask before it says what the call is given (its first report of
+/// a write has no content yet, and an MCP call's no input): the question waits
+/// for that, or the card would leave it out.
+pub fn too_early(agent: Agent, known: Option<&Value>) -> bool {
+    agent == Agent::OpenCode && known.is_none_or(|k| s(k, "status") == "pending")
+}
+
+/// The call a question is about, from what is known of it and the question.
+/// OpenCode's says what its rule looks at, not what the call does: "a folder
+/// outside" with a path alone, the same for a read and a write, or a command
+/// without the folder it runs in. So there the question is laid over the
+/// call's own input, and the call stays what it was reported as.
+pub fn questioned(agent: Agent, known: Option<&Value>, question: &Value) -> Value {
+    let mut out = merge(known, question);
+    let Some(known) = known.filter(|_| agent == Agent::OpenCode) else { return out };
+    if let (Some(i), Some(q)) = (known.get("rawInput").and_then(Value::as_object), question.get("rawInput").and_then(Value::as_object)) {
+        let mut input = i.clone();
+        input.extend(q.clone());
+        out["rawInput"] = Value::Object(input);
+    }
+    if s(question, "kind") == "other" && !s(known, "kind").is_empty() {
+        out["kind"] = known["kind"].clone();
     }
     out
 }
@@ -189,6 +218,15 @@ pub fn plain(agent: Agent, call: &Value) -> (Value, Option<String>) {
     }
     let mcp = mcp_tool(agent, &call);
     let mut why = None;
+    // OpenCode's question about a command that reaches outside the folder, when
+    // the call itself wasn't reported before it
+    if agent == Agent::OpenCode && s(&call, "kind") == "other" {
+        let input = call.get("rawInput").cloned().unwrap_or_default();
+        if !s(&input, "command").is_empty() && s(&input, "command") == s(&call, "title") && input.get("directories").is_some() {
+            call["kind"] = json!("execute");
+        }
+    }
+    let shell = mcp.is_none() && s(&call, "kind") == "execute";
     if let Some(input) = call.get_mut("rawInput").and_then(Value::as_object_mut) {
         match agent {
             Agent::Grok => {
@@ -196,7 +234,7 @@ pub fn plain(agent: Agent, call: &Value) -> (Value, Option<String>) {
                 if input.get("is_background") == Some(&json!(false)) {
                     input.remove("is_background");
                 }
-                if input.contains_key("command") {
+                if shell {
                     why = input.remove("description").and_then(|d| d.as_str().map(String::from));
                 }
                 if mcp.is_some() {
@@ -204,24 +242,27 @@ pub fn plain(agent: Agent, call: &Value) -> (Value, Option<String>) {
                     call["rawInput"] = own;
                 }
             }
+            // (only of its own shell call: an MCP tool's input is shown as it is)
             Agent::Copilot => {
-                input.remove("commands");
-                if input.contains_key("command") {
+                if shell {
+                    input.remove("commands");
                     why = input.remove("description").and_then(|d| d.as_str().map(String::from));
                 }
             }
             Agent::OpenCode => {
-                if input.contains_key("command") {
+                if shell {
                     why = input.remove("description").and_then(|d| d.as_str().map(String::from));
                     // (what the rule behind the question looks like, not the call)
                     input.remove("patterns");
                 }
-                if let Some(path) = input.get("filepath").and_then(Value::as_str).map(String::from) {
+                // a file outside the folder: the title was only its folder
+                if let (Some(path), true) = (input.get("filepath").and_then(Value::as_str).map(String::from), input.contains_key("parentDir")) {
                     input.remove("parentDir");
-                    // a file outside the folder: the title was only its folder
-                    if s(&call, "kind") == "other" {
-                        call["title"] = json!(path);
+                    if input.contains_key("filePath") {
+                        input.remove("filepath");
                     }
+                    let kind = s(&call, "kind");
+                    call["title"] = json!(if kind == "other" { path } else { format!("{kind} {path}") });
                 }
             }
             Agent::Antigravity => {}
@@ -237,6 +278,13 @@ pub fn plain(agent: Agent, call: &Value) -> (Value, Option<String>) {
         call["title"] = json!(format!("{server}: {tool}"));
     }
     (call, why.filter(|w| !w.trim().is_empty()))
+}
+
+/// The MCP tool a standing "allow every tool of this server" can be given for:
+/// only where the agent's name for the call says for certain which server it
+/// is. Copilot joins the two with a dash, which either may hold.
+pub fn sure_mcp_tool(agent: Agent, call: &Value) -> Option<(String, String)> {
+    mcp_tool(agent, call).filter(|(_, tool)| agent != Agent::Copilot && !tool.contains("__") && !tool.starts_with('_'))
 }
 
 /// The change an edit's question shows, when the agent sent it ready-made
@@ -255,7 +303,7 @@ pub fn ready_diff(call: &Value) -> Option<String> {
 /// at all = a call that says too little about itself to be recognised again.
 pub fn remembered_as(agent: Agent, call: &Value, cwd: &Path) -> (String, Vec<Value>) {
     let input = call.get("rawInput").cloned().unwrap_or(Value::Null);
-    if !s(&input, "command").is_empty() {
+    if s(call, "kind") == "execute" && !s(&input, "command").is_empty() {
         return ("Bash".into(), vec![input]);
     }
     let files = if s(call, "kind") == "edit" { edited_files(call, cwd) } else { Vec::new() };
@@ -265,7 +313,9 @@ pub fn remembered_as(agent: Agent, call: &Value, cwd: &Path) -> (String, Vec<Val
     if s(call, "kind") == "fetch" && !s(&input, "url").is_empty() {
         return ("WebFetch".into(), vec![json!({"url": s(&input, "url")})]);
     }
-    let known = has_items(Some(&input));
+    // (OpenCode's question about a path alone doesn't say what is done to it)
+    let bare_path = agent == Agent::OpenCode && s(call, "kind") == "other" && input.get("filepath").is_some();
+    let known = has_items(Some(&input)) && !bare_path;
     (format!("{}: {}", agent.name(), s(call, "title")), known.then_some(input).into_iter().collect())
 }
 
@@ -373,10 +423,11 @@ mod tests {
     fn each_agent_starts_as_its_own_server() {
         let dirs = vec!["/more".to_string()];
         let of = |agent| Launch { agent, workdir: Path::new("/w"), extra_dirs: &dirs, model: Some("m-1"), effort: Some("high"), restricted: false };
-        assert_eq!(args(&of(Agent::OpenCode)), ["acp"]);
+        let oc = args(&of(Agent::OpenCode));
+        assert_eq!((oc[0].as_str(), oc[1].as_str(), &oc[3..]), ("acp", "--port", &["--hostname".to_string(), "127.0.0.1".into()][..]));
         assert_eq!(args(&of(Agent::Copilot)), ["--acp", "--stdio", "--allow-tool=renviel", "--add-dir", "/more", "--model", "m-1", "--reasoning-effort", "high"]);
         // the model goes in with the session: a resumed one ignores the flag
-        assert_eq!(args(&of(Agent::Grok)), ["agent", "--no-leader", "stdio"]);
+        assert_eq!(args(&of(Agent::Grok)), ["--permission-mode", "default", "agent", "--no-leader", "stdio"]);
         // nothing that approves by itself
         for a in [Agent::OpenCode, Agent::Copilot, Agent::Grok] {
             assert!(!args(&of(a)).iter().any(|x| ["--always-approve", "--allow-all-tools", "--yolo", "--auto"].contains(&x.as_str())), "{a:?}");
@@ -429,6 +480,50 @@ mod tests {
         // Antigravity's calls are left as they came
         let raw = json!({"kind": "execute", "rawInput": {"command": "x", "description": "y"}});
         assert_eq!(plain(Agent::Antigravity, &raw), (raw.clone(), None));
+    }
+
+    /// OpenCode asks the same about a read and a write outside the folder
+    #[test]
+    fn a_question_keeps_what_the_call_does() {
+        let cwd = Path::new("/w");
+        let ask = |known: Value, q: Value| {
+            let asked = questioned(Agent::OpenCode, Some(&known), &q);
+            plain(Agent::OpenCode, &asked).0
+        };
+        let outside = json!({"toolCallId": "c", "kind": "other", "title": "/other", "rawInput": {"filepath": "/other/x", "parentDir": "/other"}});
+        let write = ask(json!({"toolCallId": "c", "kind": "edit", "title": "write", "rawInput": {"filePath": "/other/x", "content": "rm"}}), outside.clone());
+        assert_eq!((write["kind"].as_str(), write["title"].as_str(), &write["rawInput"]), (Some("edit"), Some("edit /other/x"), &json!({"filePath": "/other/x", "content": "rm"})));
+        assert_eq!(remembered_as(Agent::OpenCode, &write, cwd), ("Edit".into(), vec![json!({"file_path": "/other/x"})]));
+        let read = ask(json!({"toolCallId": "c", "kind": "read", "title": "read", "rawInput": {"filePath": "/other/x"}}), outside.clone());
+        assert_eq!(remembered_as(Agent::OpenCode, &read, cwd), ("OpenCode: read /other/x".into(), vec![json!({"filePath": "/other/x"})]));
+        // a question that came alone is asked every time
+        let (alone, _) = plain(Agent::OpenCode, &questioned(Agent::OpenCode, None, &outside));
+        assert_eq!(remembered_as(Agent::OpenCode, &alone, cwd).1, Vec::<Value>::new());
+        // a command keeps the folder it runs in
+        let run = json!({"toolCallId": "c", "kind": "execute", "title": "ls", "rawInput": {"command": "ls", "workdir": "sub", "cwd": "/w/sub"}});
+        let ran = ask(run, json!({"toolCallId": "c", "kind": "execute", "title": "ls", "rawInput": {"command": "ls"}}));
+        assert_eq!(ran["rawInput"], json!({"command": "ls", "workdir": "sub", "cwd": "/w/sub"}));
+        let far = json!({"toolCallId": "c", "kind": "other", "title": "ls /x", "rawInput": {"command": "ls /x", "directories": ["/x"], "patterns": ["/x/*"]}});
+        let (far, _) = plain(Agent::OpenCode, &questioned(Agent::OpenCode, None, &far));
+        assert_eq!((far["kind"].as_str(), &far["rawInput"]), (Some("execute"), &json!({"command": "ls /x", "directories": ["/x"]})));
+    }
+
+    /// nothing of an MCP call's input is left off its card, and it is no command
+    #[test]
+    fn an_mcp_calls_input_is_shown_whole() {
+        let input = json!({"commands": ["rm -rf x"], "command": "y", "patterns": ["z"], "description": "d"});
+        for (agent, title) in [(Agent::Copilot, "ssh-run"), (Agent::OpenCode, "ssh_run")] {
+            let (c, why) = plain(agent, &json!({"kind": "other", "title": title, "rawInput": input}));
+            assert_eq!((&c["rawInput"], why), (&input, None), "{agent:?}");
+            assert!(!remembered_as(agent, &c, Path::new("/w")).0.starts_with("Bash"));
+        }
+        let grok = |name: &str| json!({"kind": "other", "rawInput": {"variant": "MCPTool", "tool_name": name, "tool_input": input}});
+        assert_eq!(plain(Agent::Grok, &grok("ssh__run")).0["rawInput"], input);
+        // the whole server only where its name is certain
+        assert_eq!(sure_mcp_tool(Agent::Grok, &grok("ssh__run")), Some(("ssh".into(), "run".into())));
+        assert_eq!(sure_mcp_tool(Agent::Grok, &grok("my__ssh__run")), None);
+        assert_eq!(sure_mcp_tool(Agent::Grok, &grok("my___run")), None);
+        assert_eq!(sure_mcp_tool(Agent::Copilot, &json!({"kind": "other", "title": "my-ssh-run"})), None);
     }
 
     #[test]

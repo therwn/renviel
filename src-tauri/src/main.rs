@@ -68,6 +68,7 @@ mod nav_guard;
 mod no_webrtc;
 mod nofollow;
 mod open_in;
+mod opencode_asks;
 mod scratch;
 mod fast_mode;
 mod session_window;
@@ -8074,6 +8075,9 @@ async fn run_attempt(
             let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
             codex_rpc::spawn_writer(stdin, rx);
             let mut d = antigravity::Driver::start(session_id, spec, tx);
+            if let Some(server) = opencode_asks::target(cmd.as_std()) {
+                opencode_asks::watch(server, &d.asks);
+            }
             opening = d.opening();
             Some(Driver::Acp(d))
         }
@@ -8233,6 +8237,8 @@ async fn run_attempt(
             let wait = live.deadline().map_or(STDOUT_POLL, |due| due.saturating_duration_since(std::time::Instant::now()).min(STDOUT_POLL));
             match next_or_gone(&mut lines, &mut child, &mut exited_at, wait, STDOUT_GRACE).await {
                 NextLine::Line(r) => r,
+                // (a card or a row that waits for no line of the agent's)
+                NextLine::Quiet if matches!(&driver, Some(Driver::Acp(d)) if d.has_news()) => Ok(Some("{}".to_string())),
                 NextLine::Quiet => continue,
                 NextLine::Gone => {
                     if let Some(pid) = child.id().or(child_pid) {

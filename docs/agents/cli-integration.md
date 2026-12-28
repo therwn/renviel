@@ -318,6 +318,23 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   decline, a resumed session). An account GitHub doesn't let use Copilot CLI
   gets a 403 (`COPILOT_NOT_ALLOWED`). On Windows with the stand-in model: the
   same three, a stop while a card waits and while a command runs.
+  **What a question leaves out** (`acp_agents::questioned`, `plain`): OpenCode
+  asks about a path outside the folder the same way for a read and a write, and
+  may ask before it reports what the call is given. So the question is laid over
+  the call's own report and waits for it (`too_early`, 2 s at most), and what is
+  remembered for the session names the kind of call. Only a call reported as
+  `execute` is drawn as a command: an MCP tool may have an input called
+  `command`. "Allow for this session" covers a whole MCP server only where the
+  tool's name says for certain which server it is (Grok's `server__tool`);
+  Copilot's covers that very call.
+  **OpenCode's subagents**: its ACP server drops a subagent's question and the
+  turn hangs. `opencode_asks.rs` watches the process' own HTTP server (a port
+  and a password of this turn's) while a `task` runs and declines those, as
+  `opencode run` does; the chat gets a row.
+  **Grok's own config**: `[ui] permission_mode = "always-approve"` ran every
+  step without a question, headless turns too. Every mode but Full access now
+  passes `--permission-mode default` (before `agent`; `session/set_mode` doesn't
+  undo it). Checked offline on 1.0.116 and 2.0.25.
 - **Live text from Copilot and Grok Build** (`live_text.rs`, 2026-12-28):
   Copilot's `assistant.message_delta` / `reasoning_delta` and Grok's
   `--include-partial-messages` (passed from 1.0.116 on, `known_version`) are

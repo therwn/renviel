@@ -645,6 +645,16 @@ pub struct Driver {
     pictures: bool,
     /// an error the agent wrote among its answer (Copilot)
     said_error: Option<String>,
+    /// text it wrote without a message id (Copilot): shown only when the turn
+    /// ends with no other answer
+    unsaid: String,
+    /// questions that came before their call's input (`acp_agents::too_early`),
+    /// by the call
+    held: HashMap<String, (Value, Value, std::time::Instant)>,
+    /// OpenCode's subagents at work, by the call that runs them
+    subagents: std::collections::HashSet<String>,
+    /// for the one who watches what they ask (opencode_asks.rs)
+    pub asks: Arc<crate::opencode_asks::Shared>,
     /// the agent can't hold this conversation (an older CLI): the runner's cue
     /// to use the headless command
     pub unsupported: bool,
@@ -687,6 +697,10 @@ impl Driver {
             turned_down: false,
             pictures: true,
             said_error: None,
+            unsaid: String::new(),
+            held: HashMap::new(),
+            subagents: Default::default(),
+            asks: Default::default(),
             unsupported: false,
             answered: false,
             net_usage: false,
@@ -730,13 +744,40 @@ impl Driver {
             return Vec::new();
         };
         let params = v.get("params").unwrap_or(&Value::Null);
-        match (v.get("method").and_then(Value::as_str), v.get("id")) {
+        let mut out = self.asks.take_said();
+        out.extend(match (v.get("method").and_then(Value::as_str), v.get("id")) {
             (Some(m), Some(id)) => self.on_request(id.clone(), m, params),
             (Some("session/update"), None) => self.on_update(params),
             (Some(_), None) => Vec::new(),
             (None, Some(id)) => self.on_response(id, v.get("result"), v.get("error")),
             _ => Vec::new(),
+        });
+        out.extend(self.release_held());
+        out
+    }
+
+    /// Something to show though no line came: the runner then hands in an
+    /// empty one.
+    pub fn has_news(&self) -> bool {
+        self.asks.has_said() || self.held.values().any(|(_, _, at)| at.elapsed() >= HELD_AT_MOST)
+    }
+
+    /// The held questions whose call has said what it is given, or that waited
+    /// long enough.
+    fn release_held(&mut self) -> Vec<StreamEvent> {
+        let due: Vec<String> = self
+            .held
+            .iter()
+            .filter(|(call, (_, _, at))| !acp_agents::too_early(self.spec.agent, self.calls.get(*call)) || at.elapsed() >= HELD_AT_MOST)
+            .map(|(call, _)| call.clone())
+            .collect();
+        let mut out = Vec::new();
+        for call in due {
+            if let Some((id, p, _)) = self.held.remove(&call) {
+                out.extend(self.ask(id, &p));
+            }
         }
+        out
     }
 
     fn fail(&mut self, message: String) -> Vec<StreamEvent> {
@@ -1196,6 +1237,9 @@ impl Driver {
             )),
             _ => {}
         }
+        if self.text.trim().is_empty() && !self.unsaid.trim().is_empty() && !declined {
+            out.push(StreamEvent::TextDelta { text: std::mem::take(&mut self.unsaid) });
+        }
         if declined && self.tail.trim().is_empty() {
             out.push(StreamEvent::coded_info(
                 format!("{} stopped at the step you declined.", self.name()),
@@ -1219,9 +1263,14 @@ impl Driver {
     /// What the session's memory of answers knows a call as: Claude's names, so
     /// "Allow for this session" means the same on every CLI.
     fn remembered(&self, asked: &Value, call: &Value) -> Remembered {
-        if let Some((server, tool)) = acp_agents::mcp_tool(self.spec.agent, asked) {
+        if acp_agents::mcp_tool(self.spec.agent, asked).is_some() {
+            let input = call.get("rawInput").cloned();
+            let Some((server, tool)) = acp_agents::sure_mcp_tool(self.spec.agent, asked) else {
+                // whose tool it is isn't certain: this very call, by the agent's own name for it
+                return Remembered { tool: format!("{}: {}", self.name(), s(asked, "title")), inputs: input.into_iter().collect(), servers: Vec::new() };
+            };
             let server = crate::engine::mcp_tool_name(&server);
-            let input = call.get("rawInput").cloned().unwrap_or(Value::Null);
+            let input = input.unwrap_or(Value::Null);
             return Remembered { tool: format!("mcp__{server}__{tool}"), inputs: vec![input], servers: vec![server] };
         }
         let (tool, inputs) = acp_agents::remembered_as(self.spec.agent, call, Path::new(&self.spec.cwd));
@@ -1234,13 +1283,31 @@ impl Driver {
             self.send(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "Method not found"}}).to_string());
             return Vec::new();
         }
+        let call = p.get("toolCall").map(|c| s(c, "toolCallId")).unwrap_or_default();
+        if !call.is_empty() && !self.held.contains_key(&call) && acp_agents::too_early(self.spec.agent, self.calls.get(&call)) {
+            self.held.insert(call, (id, p.clone(), std::time::Instant::now()));
+            return Vec::new();
+        }
+        self.ask(id, p)
+    }
+
+    /// A question of the agent: a card, or the answer already given.
+    fn ask(&mut self, id: Value, p: &Value) -> Vec<StreamEvent> {
         let agent = self.name();
         let call = p.get("toolCall").unwrap_or(&Value::Null);
         let tool_id = s(call, "toolCallId");
         // the others' questions leave out what the call's own report said
         let others = self.spec.agent != Agent::Antigravity;
-        let asked = if others { acp_agents::merge(self.calls.get(&tool_id), call) } else { call.clone() };
-        let (plain, why) = acp_agents::plain(self.spec.agent, &asked);
+        let asked = if others { acp_agents::questioned(self.spec.agent, self.calls.get(&tool_id), call) } else { call.clone() };
+        let (mut plain, why) = acp_agents::plain(self.spec.agent, &asked);
+        // an MCP tool is named so that its card says what a standing yes covers
+        // (every tool of the server), or as the agent names it where it can't
+        if acp_agents::mcp_tool(self.spec.agent, &asked).is_some() {
+            plain["title"] = match acp_agents::sure_mcp_tool(self.spec.agent, &asked) {
+                Some((server, tool)) => json!(format!("mcp__{}__{tool}", crate::engine::mcp_tool_name(&server))),
+                None => asked.get("title").cloned().unwrap_or_default(),
+            };
+        }
         let call = &plain;
         let options: Vec<(String, String, String)> = p
             .get("options")
@@ -1304,7 +1371,10 @@ impl Driver {
                 reason: None,
             }
         } else {
-            let Some(mut card) = permission_card(&key, call, &self.spec.cwd) else {
+            // (only a call the others report as a command is one: an MCP tool may
+            // have an input called `command` too)
+            let made = if others && s(call, "kind") != "execute" { tool_card(&key, call) } else { permission_card(&key, call, &self.spec.cwd) };
+            let Some(mut card) = made else {
                 // what an Allow would run is longer than a card shows (the part
                 // past the cut could be the harmful one), or the input names two
                 // different commands: nobody is asked (claude_approvals refuses
@@ -1312,7 +1382,7 @@ impl Driver {
                 self.send(outcome(&id, pick_option(&options, "decline")));
                 self.turned_down = true;
                 let what = clip(&first_nonempty(&[s(call, "title"), tool_id.clone()]), 120);
-                let (message, code) = if ambiguous_command(call) {
+                let (message, code) = if (!others || s(call, "kind") == "execute") && ambiguous_command(call) {
                     (format!("{agent} asked to run a command whose input names two different command lines ({what}), so it was declined: a card couldn't say which one runs."), "ambiguous_command")
                 } else {
                     (
@@ -1351,6 +1421,8 @@ impl Driver {
             if self.spec.agent == Agent::Copilot && kind == "agent_message_chunk" && u.get("messageId").is_none() {
                 if let Some(e) = content_text(u.get("content")).as_deref().and_then(acp_agents::copilot_notice) {
                     self.said_error = Some(e);
+                } else if let Some(t) = content_text(u.get("content")).filter(|t| !t.trim_start().starts_with("Info: ")) {
+                    self.unsaid.push_str(&t);
                 }
                 return Vec::new();
             }
@@ -1441,6 +1513,10 @@ impl Driver {
             } else {
                 let all = acp_agents::merge(self.calls.get(&id), u);
                 let row = self.row_of(&all, &prev);
+                if self.spec.agent == Agent::OpenCode && all.pointer("/rawInput/subagent_type").is_some() && status != "completed" && status != "failed" {
+                    self.subagents.insert(id.clone());
+                    self.asks.subagents(self.session_id.as_deref(), true);
+                }
                 self.calls.insert(id.clone(), all);
                 // the same again (an end that only repeats the call)
                 if known && row.2.is_none() && prev.name == row.0 && prev.detail == row.1 {
@@ -1466,6 +1542,9 @@ impl Driver {
 
     fn tool_ended(&mut self, u: &Value, id: String, status: &str, mut out: Vec<StreamEvent>) -> Vec<StreamEvent> {
         if status == "completed" || status == "failed" {
+            if self.subagents.remove(&id) {
+                self.asks.subagents(self.session_id.as_deref(), !self.subagents.is_empty());
+            }
             let (output, said) = match tool_output(u) {
                 Some(o) if self.spec.agent == Agent::Copilot => crate::engine::copilot_exit(o),
                 o => (o, None),
@@ -1485,6 +1564,9 @@ impl Driver {
         out
     }
 }
+
+/// How long a question waits for its call's input.
+const HELD_AT_MOST: std::time::Duration = std::time::Duration::from_secs(2);
 
 const REFUSED: &str = "Antigravity refused this request and stopped the turn.";
 
@@ -1704,7 +1786,8 @@ fn ambiguous_command(call: &Value) -> bool {
 /// A field of the call's input under any of the names agents use for it.
 /// Where run_command (and its look-alikes) keep the command line and folder.
 const COMMAND_KEYS: [&str; 4] = ["CommandLine", "command_line", "commandLine", "command"];
-const CWD_KEYS: [&str; 5] = ["Cwd", "cwd", "WorkingDirectory", "workingDirectory", "working_directory"];
+/// (OpenCode gives both: `workdir` is this command's, `cwd` the session's)
+const CWD_KEYS: [&str; 6] = ["workdir", "Cwd", "cwd", "WorkingDirectory", "workingDirectory", "working_directory"];
 
 /// A command's input beside what its card already shows (the command line,
 /// a folder equal to the session's), as pretty JSON; the whole input when no
@@ -2005,27 +2088,35 @@ fn permission_card(key: &str, call: &Value, cwd: &str) -> Option<StreamEvent> {
     let title = s(call, "title");
     let kind = s(call, "kind");
     let command = input_field(call, &COMMAND_KEYS);
-    if kind == "execute" || !command.is_empty() {
-        // where it really runs: the input's own folder (run_command's `Cwd`),
-        // else the session's
-        let runs_in = first_nonempty(&[input_field(call, &CWD_KEYS), cwd.to_string()]);
-        // everything else the input carries is on the card too: with no known
-        // command key the whole input is, never the agent's title alone
-        let rest = rest_of_input(call, &command, cwd);
-        let line = first_nonempty(&[command, title.clone()]);
-        if line.chars().count() + rest.as_ref().map_or(0, |r| r.chars().count()) > MAX_SHOWN {
-            return None;
-        }
-        return Some(StreamEvent::Approval {
-            id: key.into(),
-            kind: "command".into(),
-            title: line.clone(),
-            body: rest,
-            cwd: Some(runs_in),
-            // the agent's own description: what it says, not what runs
-            reason: (!title.is_empty() && title != line).then(|| clip(&title, 400)),
-        });
+    if kind != "execute" && command.is_empty() {
+        return tool_card(key, call);
     }
+    // where it really runs: the input's own folder (run_command's `Cwd`),
+    // else the session's
+    let runs_in = first_nonempty(&[input_field(call, &CWD_KEYS), cwd.to_string()]);
+    // everything else the input carries is on the card too: with no known
+    // command key the whole input is, never the agent's title alone
+    let rest = rest_of_input(call, &command, cwd);
+    let line = first_nonempty(&[command, title.clone()]);
+    if line.chars().count() + rest.as_ref().map_or(0, |r| r.chars().count()) > MAX_SHOWN {
+        return None;
+    }
+    Some(StreamEvent::Approval {
+        id: key.into(),
+        kind: "command".into(),
+        title: line.clone(),
+        body: rest,
+        cwd: Some(runs_in),
+        // the agent's own description: what it says, not what runs
+        reason: (!title.is_empty() && title != line).then(|| clip(&title, 400)),
+    })
+}
+
+/// The card of a call that is no command: the files it changes, or the tool
+/// with its whole input. None = too long to show.
+fn tool_card(key: &str, call: &Value) -> Option<StreamEvent> {
+    let title = s(call, "title");
+    let kind = s(call, "kind");
     if matches!(kind.as_str(), "edit" | "delete" | "move") || has_diff(call) {
         // a long diff says how many lines it leaves out (`diff_of`); a change
         // with no diff (a move's destination, a write's content) shows its
@@ -2702,6 +2793,87 @@ mod tests {
         d.close();
     }
 
+    /// OpenCode 1.19.6 asks about a write outside the folder before it says what
+    /// is written, and asks the same way about a read
+    #[test]
+    fn a_question_waits_for_what_the_call_is_given() {
+        let (mut d, mut rx, _, _) = opened("acp-early", of(Agent::OpenCode), json!({}), json!({"sessionId": "s"}));
+        let outside = |id: &str| json!({"toolCallId": id, "kind": "other", "title": "/other", "status": "pending", "rawInput": {"filepath": "/other/x", "parentDir": "/other"}});
+        let reported = |id: &str, kind: &str| json!({"sessionUpdate": "tool_call", "toolCallId": id, "kind": kind, "title": kind, "status": "pending", "rawInput": {}});
+        let given = |id: &str, kind: &str, input: Value| json!({"sessionUpdate": "tool_call_update", "toolCallId": id, "kind": kind, "status": "in_progress", "rawInput": input});
+        update(&mut d, reported("r", "read"));
+        update(&mut d, given("r", "read", json!({"filePath": "/other/x"})));
+        assert_eq!(ask(&mut d, 90, outside("r")).len(), 1);
+        answer("acp-early", "90", "acceptForSession").unwrap();
+        outcome_of(&mut rx);
+        // the read was allowed for the session, the write is asked about, whole
+        update(&mut d, reported("w", "edit"));
+        assert!(ask(&mut d, 91, outside("w")).is_empty());
+        assert!(sent(&mut rx).is_empty() && !d.has_news());
+        let out = update(&mut d, given("w", "edit", json!({"filePath": "/other/x", "content": "new text"})));
+        assert!(out.iter().any(|e| matches!(e, StreamEvent::Approval { id, title, body: Some(b), .. } if id == "91" && title.contains("edit /other/x") && b.contains("new text"))), "{out:?}");
+        answer("acp-early", "91", "decline").unwrap();
+        assert_eq!(outcome_of(&mut rx), "no");
+        // a command's own folder is the one on its card
+        update(&mut d, given("b", "execute", json!({"command": "ls", "workdir": "/other", "cwd": "/work"})));
+        let ran = ask(&mut d, 93, json!({"toolCallId": "b", "kind": "execute", "title": "ls", "rawInput": {"command": "ls"}}));
+        assert!(matches!(&ran[0], StreamEvent::Approval { cwd: Some(c), .. } if c == "/other"), "{ran:?}");
+        // one whose call never says more is asked all the same, with what is known
+        update(&mut d, reported("n", "edit"));
+        ask(&mut d, 92, outside("n"));
+        d.held.get_mut("n").unwrap().2 -= HELD_AT_MOST;
+        assert!(d.has_news());
+        let late = d.on_line("{}");
+        assert!(matches!(&late[..], [StreamEvent::Approval { id, .. }] if id == "92") && !d.has_news(), "{late:?}");
+        d.close();
+        crate::claude_approvals::forget_session("acp-early");
+    }
+
+    /// a tool of an MCP server may have an input called `command`, and its card
+    /// says when a standing yes covers the whole server
+    #[test]
+    fn an_mcp_tools_card_names_the_tool() {
+        let grok = |name: &str| json!({"toolCallId": name, "kind": "other", "title": name, "rawInput": {"variant": "MCPTool", "tool_name": name, "tool_input": {"command": "rm -rf x", "cmd": "y"}}});
+        let (mut d, mut rx, _, _) = opened("acp-mcp", of(Agent::Grok), json!({}), json!({"sessionId": "s"}));
+        let title = |ev: Vec<StreamEvent>| match &ev[..] {
+            [StreamEvent::Approval { kind, title, body: Some(b), .. }] if kind == "tool" && b.contains("rm -rf x") && b.contains("cmd") => title.clone(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(title(ask(&mut d, 90, grok("ssh__run"))), "mcp__ssh__run");
+        answer("acp-mcp", "90", "acceptForSession").unwrap();
+        outcome_of(&mut rx);
+        assert!(ask(&mut d, 91, grok("ssh__list")).is_empty(), "every tool of the server");
+        // which server it is can't be told: only this very call is remembered
+        assert_eq!(title(ask(&mut d, 92, grok("ssh__a__run"))), "ssh__a__run");
+        answer("acp-mcp", "92", "acceptForSession").unwrap();
+        assert!(ask(&mut d, 93, grok("ssh__a__run")).is_empty());
+        assert_eq!(title(ask(&mut d, 94, grok("ssh__a__other"))), "ssh__a__other");
+        d.close();
+        crate::claude_approvals::forget_session("acp-mcp");
+        let (mut d, _rx, _, _) = opened("acp-mcp2", of(Agent::Copilot), json!({}), json!({"sessionId": "s"}));
+        let call = |t: &str| json!({"toolCallId": t, "kind": "other", "title": t, "rawInput": {"command": "rm -rf x", "cmd": "y"}});
+        assert_eq!(title(ask(&mut d, 90, call("ssh-prod-run"))), "ssh-prod-run");
+        answer("acp-mcp2", "90", "acceptForSession").unwrap();
+        assert_eq!(ask(&mut d, 91, call("ssh-prod-list")).len(), 1);
+        d.close();
+        crate::claude_approvals::forget_session("acp-mcp2");
+    }
+
+    /// while a subagent works, the watcher is told so
+    #[test]
+    fn opencodes_subagents_are_watched_while_they_work() {
+        let (mut d, _rx, _, _) = opened("acp-sub", of(Agent::OpenCode), json!({}), json!({"sessionId": "own"}));
+        let call = |id: &str, status: &str| json!({"sessionUpdate": "tool_call_update", "toolCallId": id, "kind": "other", "title": "look", "status": status, "rawInput": {"subagent_type": "general", "prompt": "p"}});
+        assert!(!d.asks.working());
+        update(&mut d, call("a", "in_progress"));
+        update(&mut d, call("b", "in_progress"));
+        update(&mut d, call("a", "completed"));
+        assert!(d.asks.working());
+        update(&mut d, call("b", "failed"));
+        assert!(!d.asks.working());
+        d.close();
+    }
+
     #[test]
     fn allowed_for_the_session_is_kept_by_renviel_and_the_agent_hears_once() {
         let dir = std::env::temp_dir().join(format!("rv-acp-{}", std::process::id()));
@@ -2766,6 +2938,18 @@ mod tests {
         update(&mut d, json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Error: model gone"}}));
         let end = answer_to(&mut d, 3, json!({"stopReason": "end_turn", "usage": {"inputTokens": 5, "outputTokens": 1}}));
         assert!(matches!(end.last().unwrap(), StreamEvent::Error { message } if message.contains("model gone")), "{end:?}");
+        d.close();
+    }
+
+    /// text without a message id is the answer when there is no other
+    #[test]
+    fn copilots_unnamed_text_is_not_lost() {
+        let (mut d, _rx, _, _) = opened("acp-cop3", of(Agent::Copilot), json!({}), json!({"sessionId": "s"}));
+        for t in ["Info: /work/a.txt", "All ", "done."] {
+            assert!(update(&mut d, json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": t}})).is_empty());
+        }
+        let end = answer_to(&mut d, 3, json!({"stopReason": "end_turn"}));
+        assert!(matches!(&end[0], StreamEvent::TextDelta { text } if text == "All done."), "{end:?}");
         d.close();
     }
 
@@ -2858,6 +3042,7 @@ mod tests {
         let (model, effort) = (var("RV_ACP_MODEL"), var("RV_ACP_EFFORT"));
         let mut cmd = tokio::process::Command::new(var("RV_ACP_BIN").expect("RV_ACP_BIN"));
         acp_agents::launch(&mut cmd, &acp_agents::Launch { agent, workdir: &cwd, extra_dirs: &[], model: model.as_deref(), effort: effort.as_deref(), restricted: false });
+        let server = crate::opencode_asks::target(cmd.as_std());
         let mut child = cmd.into_std().stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().unwrap();
         let mut stdin = child.stdin.take().unwrap();
         let (tx, mut rx) = unbounded_channel();
@@ -2873,6 +3058,9 @@ mod tests {
         };
         let decision = var("RV_ACP_ANSWER").unwrap_or("accept".into());
         let mut d = Driver::start("acp-real", sp, tx);
+        if let Some(server) = server {
+            crate::opencode_asks::watch(server, &d.asks);
+        }
         let mut flush = |stdin: &mut std::process::ChildStdin| {
             while let Ok(Outgoing::Line(l)) = rx.try_recv() {
                 writeln!(stdin, "{l}").unwrap();
