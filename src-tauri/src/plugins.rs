@@ -217,7 +217,9 @@ fn catalog_id_of(cli: Cli, market: &str, name: &str) -> Option<String> {
 }
 
 /// `claude plugin list --json`: an array of `{id, version, scope, enabled,
-/// installPath, mcpServers?, …}` (2.1.289).
+/// installPath, mcpServers?, …}` (2.1.289). Newer ones (2.1.358) list the
+/// CLI's own parts too, as `cc-plugin-…@builtin`: nobody installed those and
+/// `plugin uninstall` doesn't know them, so they aren't the account's plugins.
 fn parse_claude_list(out: &str) -> Option<Vec<InstalledPlugin>> {
     let v: Value = serde_json::from_str(out.trim()).ok()?;
     let rows = v.as_array()?;
@@ -225,7 +227,7 @@ fn parse_claude_list(out: &str) -> Option<Vec<InstalledPlugin>> {
         rows.iter()
             .filter_map(|r| {
                 let id = r.get("id")?.as_str()?.to_string();
-                let (name, market) = id.rsplit_once('@')?;
+                let (name, market) = id.rsplit_once('@').filter(|(_, m)| *m != "builtin")?;
                 let mut mcp: Vec<String> = r.get("mcpServers").and_then(Value::as_object).map(|o| o.keys().cloned().collect()).unwrap_or_default();
                 mcp.sort();
                 Some(InstalledPlugin {
@@ -767,6 +769,9 @@ mod tests {
         assert_eq!((list[0].name.as_str(), list[0].marketplace.as_str()), ("hello", "probe-market"));
         assert_eq!(list[0].mcp, vec!["hello-mcp".to_string()]);
         assert!(list[0].enabled && list[0].scope == "user" && list[0].catalog_id.is_none());
+        // captured from claude 2.1.358, a new account
+        let own = r#"[{"id": "cc-plugin-verbs@builtin", "version": "unknown", "scope": "user", "enabled": true, "displayName": "Spinner verbs", "category": "interface", "defaultEnabled": true}]"#;
+        assert_eq!(parse_claude_list(own).unwrap(), vec![], "the CLI's own parts aren't installed plugins");
         assert_eq!(parse_claude_list("[]").unwrap(), vec![]);
         assert!(parse_claude_list("not json").is_none());
 
