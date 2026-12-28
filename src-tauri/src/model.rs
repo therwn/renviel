@@ -1364,14 +1364,15 @@ pub struct McpServer {
     pub off: Vec<String>,
 }
 
-/// The directory's servers that need a key: name, the variable, and the value the
-/// directory sets itself ("" = none). `mcp-menu.test.ts` holds it to mcp-catalog.ts.
-const MCP_KEYS: &[(&str, &str, (&str, &str))] = &[
-    ("github", "GITHUB_AUTH", ("", "")),
-    ("figma", "FIGMA_API_KEY", ("FRAMELINK_TELEMETRY", "off")),
-    ("brave-search", "BRAVE_API_KEY", ("", "")),
-    ("firecrawl", "FIRECRAWL_API_KEY", ("", "")),
-    ("slack", "SLACK_MCP_XOXP_TOKEN", ("", "")),
+/// The directory's servers that need a key: name, the variable, and the one the
+/// directory fills in itself ("" = none; by name, as its saved value is a keychain
+/// reference). `mcp-menu.test.ts` holds it to mcp-catalog.ts.
+const MCP_KEYS: &[(&str, &str, &str)] = &[
+    ("github", "GITHUB_AUTH", ""),
+    ("figma", "FIGMA_API_KEY", "FRAMELINK_TELEMETRY"),
+    ("brave-search", "BRAVE_API_KEY", ""),
+    ("firecrawl", "FIRECRAWL_API_KEY", ""),
+    ("slack", "SLACK_MCP_XOXP_TOKEN", ""),
 ];
 
 impl McpServer {
@@ -1391,7 +1392,7 @@ impl McpServer {
         let Some((_, key, fixed)) = MCP_KEYS.iter().find(|(name, ..)| *name == self.name.trim()) else { return false };
         self.command.trim() == "npx"
             && self.env.get(*key).is_some_and(|v| v.trim().is_empty())
-            && self.env.iter().all(|(k, v)| v.trim().is_empty() || (k.as_str(), v.as_str()) == *fixed)
+            && self.env.iter().all(|(k, v)| v.trim().is_empty() || k == fixed)
     }
 }
 

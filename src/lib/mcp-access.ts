@@ -54,7 +54,7 @@ export function mcpLacksKey(s: McpServer): boolean {
   const entry = mcpEntryOf(s);
   const need = entry?.setup?.find((f) => f.kind === "env" && f.required)?.key;
   if (!entry || !need || entry.command !== s.command.trim() || s.env[need] === undefined || s.env[need].trim()) return false;
-  return Object.entries(s.env).every(([k, v]) => !v.trim() || v === entry.env[k]);
+  return Object.entries(s.env).every(([k, v]) => !v.trim() || !!entry.env[k]);
 }
 
 /** the server can't work as it is: a key its directory entry requires is empty, or

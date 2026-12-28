@@ -77,18 +77,20 @@ describe("the ready servers", () => {
   it("a server without its key isn't started, by the same list in Rust", () => {
     const figma = mcpToServer(entry("figma"));
     expect(mcpLacksKey(figma)).toBe(true);
+    // saved, every value is a keychain reference, the directory's own too
+    expect(mcpLacksKey({ ...figma, env: { ...figma.env, FRAMELINK_TELEMETRY: "renviel-keychain:0a" } })).toBe(true);
     expect(mcpLacksKey({ ...figma, env: { ...figma.env, FIGMA_API_KEY: "k" } })).toBe(false);
     // another value filled in may stand for it, a server of the person's own is theirs
     expect(mcpLacksKey({ ...figma, env: { ...figma.env, FIGMA_OAUTH_TOKEN: "k" } })).toBe(false);
     expect(mcpLacksKey({ ...figma, command: "node" })).toBe(false);
     expect(mcpLacksKey(mcpToServer(entry("context7")))).toBe(false);
-    const rows = [...modelRs.matchAll(/^    \("([\w-]+)", "(\w+)", \("(\w*)", "(\w*)"\)\),$/gm)].map((m) => m.slice(1));
+    const rows = [...modelRs.matchAll(/^    \("([\w-]+)", "(\w+)", "(\w*)"\),$/gm)].map((m) => m.slice(1));
     const want = MCP_CATALOG.flatMap((e) => {
       const need = (e.setup ?? []).filter((f) => f.kind === "env" && f.required);
       const fixed = Object.entries(e.env).filter(([, v]) => v);
       if (!need.length) return [];
       expect([need.length, e.command, fixed.length < 2], e.id).toEqual([1, "npx", true]);
-      return [[e.id, need[0].key, ...(fixed[0] ?? ["", ""])]];
+      return [[e.id, need[0].key, fixed[0]?.[0] ?? ""]];
     });
     expect(rows).toEqual(want);
   });

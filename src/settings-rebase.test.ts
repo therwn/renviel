@@ -51,6 +51,10 @@ describe("rebaseSettings", () => {
     expect(rebase([fig], [git, fig], [gitOff, fig])).toEqual([fig]);
     expect(rebase([git, keyed], [git, fig], [fig])).toEqual([keyed]);
     expect(rebase([git, keyed], [git, fig], [git])).toEqual([git, keyed]);
+    // renamed here and switched off there: still off under its new name
+    expect(rebase([{ ...git, name: "gh" }, fig], [git, fig], [gitOff, fig])).toEqual([{ ...gitOff, name: "gh" }, fig]);
+    // another server typed in a removed one's place is its own
+    expect(rebase([{ name: "gh", command: "node" }, fig], [git, fig], [gitOff, fig])).toEqual([{ name: "gh", command: "node" }, fig]);
     // rows still being typed have no name yet
     expect(rebase([git, { name: "" }, { name: "" }], [git], [gitOff])).toEqual([gitOff, { name: "" }, { name: "" }]);
     // the first server of all, added on both sides

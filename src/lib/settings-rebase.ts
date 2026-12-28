@@ -24,14 +24,19 @@ export function rebaseSettings<T extends object>(staged: T, base: T, latest: T):
 type Named = { name: string };
 const namedList = (v: unknown): v is Named[] => Array.isArray(v) && v.every((x) => plain(x) && typeof x.name === "string");
 
-/** the page's rows in the page's order, each over its latest version; what was
- *  added elsewhere follows, what was removed elsewhere goes unless edited here */
+/** The page's rows in the page's order, each over its latest version; what was
+ *  added elsewhere follows, what was removed elsewhere goes unless edited here.
+ *  A row under a new name, in its old place with the same command, is the old one. */
 function mergeServers(staged: Named[], base: Named[], latest: Named[]): Named[] {
   const find = (list: Named[], name: string) => list.find((x) => x.name === name);
-  const rows = staged.flatMap((s) => {
-    const b = find(base, s.name);
+  const renamed = (s: Named, i: number) => {
+    const b = base[i];
+    return b && !find(staged, b.name) && same((b as { command?: unknown }).command, (s as { command?: unknown }).command) ? b : undefined;
+  };
+  const rows = staged.flatMap((s, i) => {
+    const b = find(base, s.name) ?? renamed(s, i);
     if (!b) return [s];
-    const l = find(latest, s.name);
+    const l = find(latest, b.name);
     if (!l) return same(s, b) ? [] : [s];
     return [merge(s, b, l) as Named];
   });

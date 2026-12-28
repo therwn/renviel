@@ -2118,7 +2118,17 @@ fn missing_programs(mut commands: Vec<String>, found: impl Fn(&str) -> bool) -> 
     commands.iter_mut().for_each(|c| *c = c.trim().to_string());
     commands.sort();
     commands.dedup();
-    commands.retain(|c| !c.is_empty() && !if c.contains(['/', '\\']) { Path::new(c).exists() } else { found(c) });
+    commands.retain(|c| {
+        let path = Path::new(c);
+        !c.is_empty()
+            && if !c.contains(['/', '\\']) {
+                !found(c)
+            } else {
+                // a relative path starts from the session's folder, unknown here, and
+                // Windows starts `srv.exe` written as `srv`
+                path.has_root() && !path.exists() && !(cfg!(windows) && Path::new(&format!("{c}.exe")).exists())
+            }
+    });
     commands
 }
 
@@ -8081,7 +8091,8 @@ mod tests {
     #[test]
     fn missing_mcp_programs_are_named_once() {
         let here = std::env::current_exe().unwrap().to_string_lossy().into_owned();
-        let ask = ["uvx", " npx ", "npx", "", here.as_str(), "/no/such/server"].map(String::from).to_vec();
+        // a relative one starts from the session's folder: nothing to say
+        let ask = ["uvx", " npx ", "npx", "", here.as_str(), "./tools/server", "/no/such/server"].map(String::from).to_vec();
         assert_eq!(missing_programs(ask, |b| b == "uvx"), ["/no/such/server", "npx"]);
     }
 
@@ -8124,6 +8135,8 @@ mod tests {
             s.applies_to("p")
         };
         assert!(!figma("npx", &[("FIGMA_API_KEY", " "), ("FRAMELINK_TELEMETRY", "off")]));
+        // saved, every value is a keychain reference, the directory's own too
+        assert!(!figma("npx", &[("FIGMA_API_KEY", ""), ("FRAMELINK_TELEMETRY", "renviel-keychain:0a")]));
         assert!(figma("npx", &[("FIGMA_API_KEY", "k"), ("FRAMELINK_TELEMETRY", "off")]));
         assert!(figma("npx", &[("FIGMA_API_KEY", ""), ("FIGMA_OAUTH_TOKEN", "k")]));
         assert!(figma("node", &[("FIGMA_API_KEY", "")]) && figma("npx", &[]));
