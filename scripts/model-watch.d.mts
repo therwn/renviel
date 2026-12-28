@@ -38,6 +38,10 @@ export interface Reference {
 export const TIMEOUT_MS: number;
 export const PRICE_MAX_AGE_DAYS: number;
 export const MODELS_DEV: string;
+export const LOOKED_AT: Record<string, { version: string; on: string; hold?: string }>;
+export const LATEST_URLS: Record<string, string>;
+export function latestFrom(id: string, body: string): string | null;
+export function releaseFinding(id: string, latest: string | null, looked?: { version: string; on: string; hold?: string }): (Finding & { release: true }) | null;
 export const LEFT_OUT: Record<string, Record<string, string>>;
 export const PRICE_LEFT_OUT: Record<string, string>;
 export function parseStaticModels(modelRs: string): Record<string, string[]>;

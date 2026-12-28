@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  LATEST_URLS,
   LEFT_OUT,
+  LOOKED_AT,
   PRICE_LEFT_OUT,
   catalogModels,
   claudeKey,
@@ -12,6 +14,7 @@ import {
   diffEfforts,
   diffList,
   hasLiteral,
+  latestFrom,
   parseClaudeList,
   parseCopilotConfigModels,
   parseFlagValues,
@@ -23,6 +26,7 @@ import {
   parseStaticModels,
   priceAgeFinding,
   rateOn,
+  releaseFinding,
   versionOf,
   diffGrokEfforts,
   extractGrokBundleEfforts,
@@ -38,6 +42,7 @@ import installerRs from "../src-tauri/src/installer.rs?raw";
 import pricingTs from "./lib/pricing.ts?raw";
 import providersTs from "./providers.ts?raw";
 import packageJson from "../package.json?raw";
+import toolsPackageJson from "../tools/package.json?raw";
 import gitignore from "../.gitignore?raw";
 
 // scripts/model-watch.mjs (`npm run model-watch`): the pure parts. No network
@@ -175,6 +180,33 @@ describe("reading what the CLIs print", () => {
     expect(hasLiteral("", "gpt-5.2")).toBe(false);
   });
 
+  it("reads the newest version of a CLI npm doesn't carry", () => {
+    expect(latestFrom("grok", "2.0.25\n")).toBe("2.0.25");
+    expect(latestFrom("grok", "<html>2.0.25</html>")).toBeNull();
+    const registry = JSON.stringify({ agents: [{ id: "other", version: "9.9.9" }, { id: "antigravity-acp", version: "1.6.2" }] });
+    expect(latestFrom("antigravity", registry)).toBe("1.6.2");
+    expect(latestFrom("antigravity", "{}")).toBeNull();
+    expect(latestFrom("antigravity", "not json")).toBeNull();
+  });
+
+  it("lists a release past the one looked at, as a note", () => {
+    const looked = { version: "1.5.2", on: "2026-12-28", hold: "stay" };
+    expect(releaseFinding("x", "1.6.2", looked)).toMatchObject({ level: "note", text: "x 1.6.2 is out, 1.5.2 was looked at on 2026-12-28 (stay)" });
+    expect(releaseFinding("x", "1.5.2", looked)).toBeNull();
+    expect(releaseFinding("x", "1.4.9", looked)).toBeNull();
+    expect(releaseFinding("x", null, looked)).toBeNull();
+    expect(releaseFinding("new", "1.0.0")?.text).toContain("LOOKED_AT");
+  });
+
+  it("knows a looked-at version and a public source for every provider", () => {
+    const npm = parseNpmPackages(installerRs, toolsPackageJson);
+    for (const p of PROVIDERS) {
+      expect(versionOf(LOOKED_AT[p.id]?.version), p.id).not.toBeNull();
+      expect(npm[p.id] ?? LATEST_URLS[p.id], p.id).toBeTruthy();
+    }
+    expect(installerRs).toContain(`ANTIGRAVITY_VERSION: &str = "${LOOKED_AT.antigravity.version}"`);
+  });
+
   it("reads versions", () => {
     expect(versionOf("GitHub Copilot CLI 1.0.86.\nRun 'copilot update'")).toEqual([1, 0, 86]);
     expect(versionOf("2026.09.26-dd393fe")).toEqual([2026, 9, 26]);
@@ -309,6 +341,10 @@ describe("comparing prices", () => {
     const notes = f.filter((x) => x.level === "note").map((x) => x.text);
     expect(notes).toContain("openai: priced there, no price here (newest first): `gpt-new` (in 3 / cached 0.3 / out 9, released 2026-09-01)");
     expect(notes).toContain("openai: priced here, not on models.dev: `gpt-ours-only`");
+    // a dated price the catalog shows before its day is no drift
+    const early = comparePrices(prices, { google: [model("gemini-a", 1.5, 7.5, 0.15)] }, "2026-12-28");
+    expect(drift(early)).toEqual([]);
+    expect(early.some((x) => x.text.includes("starts here on 2027-01-01"))).toBe(true);
     // next year the launch price is over: the same catalog now differs
     expect(drift(comparePrices(prices, catalogs, "2027-01-02")).some((t) => t.startsWith("google `gemini-a`: input 1.5 here, 0.75 there"))).toBe(true);
   });

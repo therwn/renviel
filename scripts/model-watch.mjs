@@ -8,8 +8,8 @@
 // Read-only. It never edits a source file, never uses an account, a key or a
 // token, and never runs a turn: it reads this repository's sources, asks the
 // CLIs found on this machine for their version / help / model list with a
-// CLEAN environment and throwaway homes, and reads two public pages (the npm
-// registry and models.dev). The report goes to stdout and to
+// CLEAN environment and throwaway homes, and reads public pages (each CLI's
+// latest version, and models.dev). The report goes to stdout and to
 // scripts/out/model-watch.md (git-ignored). Exit code 1 when drift was found.
 //
 // The pure parts (parsing model.rs / pricing.ts, diffing lists, comparing
@@ -28,8 +28,34 @@ export const TIMEOUT_MS = 20_000;
 export const PRICE_MAX_AGE_DAYS = 30;
 export const MODELS_DEV = "https://models.dev/api.json";
 
+/**
+ * The newest version of each CLI whose changes were read through and tried
+ * with Renviel, and when. Raise a line once that was done for a newer one; a
+ * release past it is listed as "to look at". `hold` = why we stay on it.
+ */
+export const LOOKED_AT = {
+  codex: { version: "0.180.0", on: "2026-12-28" },
+  claude: { version: "2.1.358", on: "2026-12-28" },
+  opencode: { version: "1.19.6", on: "2026-12-28" },
+  copilot: { version: "1.0.129", on: "2026-12-28" },
+  grok: { version: "2.0.25", on: "2026-12-28" },
+  pi: { version: "1.12.0", on: "2026-12-28" },
+  antigravity: { version: "1.5.2", on: "2026-12-28", hold: "the version Renviel installs (installer.rs); a move needs a signed-in try first" },
+};
+
+/** Public "latest" answers of the CLIs npm doesn't carry. */
+export const LATEST_URLS = {
+  grok: "https://x.ai/cli/unified/latest",
+  antigravity: "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json",
+};
+
 /** Ids a CLI names that our lists leave out on purpose (reported as notes). */
-export const LEFT_OUT = {};
+export const LEFT_OUT = {
+  copilot: {
+    "kimi-k3": "retired by GitHub on 2026-12-18; the CLI's help still names it",
+    "mai-code-1.1-flash": "retired by GitHub on 2026-12-18; the CLI's help still names it",
+  },
+};
 
 /** Models a CLI prices that pricing.ts leaves out on purpose (notes, not drift). */
 export const PRICE_LEFT_OUT = {
@@ -308,6 +334,27 @@ export function compareVersions(a, b) {
   return 0;
 }
 
+/** The version in a `LATEST_URLS` answer: x.ai's is the bare number, the ACP
+ *  registry's a list of agents. null = not in it. */
+export function latestFrom(id, body) {
+  if (id !== "antigravity") return /^\s*v?(\d+\.\d+\.\d+)\s*$/.exec(body)?.[1] ?? null;
+  try {
+    const v = JSON.parse(body).agents?.find((a) => a.id === "antigravity-acp")?.version;
+    return versionOf(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A published version against the one looked at last: null = nothing newer. */
+export function releaseFinding(id, latest, looked = LOOKED_AT[id]) {
+  const lv = versionOf(latest);
+  if (!lv) return null;
+  if (!looked) return { level: "note", release: true, text: `${id} ${latest}: no version of it is marked as looked at (LOOKED_AT)` };
+  if (compareVersions(lv, versionOf(looked.version)) <= 0) return null;
+  return { level: "note", release: true, text: `${id} ${latest} is out, ${looked.version} was looked at on ${looked.on}${looked.hold ? ` (${looked.hold})` : ""}` };
+}
+
 /**
  * One hand-kept list against its references.
  * `first` = what the vendor's own CLI says (`{ name, ids, confidence }`, ids
@@ -409,7 +456,9 @@ export function comparePrices(prices, catalogs, today) {
       if (!same(ours.in, m.cost.in)) diffs.push(`input ${ours.in} here, ${m.cost.in} there`);
       if (!same(ours.out, m.cost.out)) diffs.push(`output ${ours.out} here, ${m.cost.out} there`);
       if (m.cost.cached !== null && !same(ours.cached, m.cost.cached)) diffs.push(`cached ${ours.cached} here, ${m.cost.cached} there`);
-      if (diffs.length) findings.push({ level: "drift", vendor: cat, text: `${cat} \`${m.id}\`${key === m.id ? "" : ` (${table} "${key}")`}: ${diffs.join("; ")}` });
+      const next = cat === "google" && (prices.gemini[key] ?? []).find((p) => p.from > today && same(p.rate.in, m.cost.in) && same(p.rate.out, m.cost.out));
+      if (diffs.length && next) findings.push({ level: "note", vendor: cat, text: `${cat} \`${m.id}\`: models.dev already has the price that starts here on ${next.from}` });
+      else if (diffs.length) findings.push({ level: "drift", vendor: cat, text: `${cat} \`${m.id}\`${key === m.id ? "" : ` (${table} "${key}")`}: ${diffs.join("; ")}` });
     }
     if (unpriced.length) {
       unpriced.sort((a, b) => (b.released ?? "").localeCompare(a.released ?? ""));
@@ -539,10 +588,25 @@ async function withTempDir(prefix, fn) {
   }
 }
 
-async function fetchJson(url) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: "application/json" } });
+async function fetchText(url) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: "application/json, text/plain" } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return res.text();
+}
+
+const fetchJson = async (url) => JSON.parse(await fetchText(url));
+
+/** `{ version, source }` of a CLI's newest release, or `{ note }`. */
+async function latestOf(id, pkg, offline) {
+  if (!pkg && !LATEST_URLS[id]) return { note: "not checked: no public version source known" };
+  if (offline) return { note: "not checked: --offline" };
+  const r = await attempt(async () =>
+    pkg
+      ? (await fetchJson(`https://registry.npmjs.org/${pkg.replace("/", "%2F")}/latest`)).version
+      : latestFrom(id, await fetchText(LATEST_URLS[id])),
+  );
+  if (!r.value) return { note: `not checked: ${r.error ?? "no version in the answer"}` };
+  return { version: r.value, source: pkg ? `npm ${pkg}` : new URL(LATEST_URLS[id]).host };
 }
 
 const read = (rel) => readFileSync(join(repo, rel), "utf8");
@@ -730,22 +794,20 @@ async function main() {
   say();
   say("## 1. CLI versions on this machine");
   say();
-  say("| CLI | found at | installed | latest published | |");
-  say("| --- | --- | --- | --- | --- |");
+  say("| CLI | found at | installed | latest published | looked at | |");
+  say("| --- | --- | --- | --- | --- | --- |");
   const best = {};
+  const newest = Object.fromEntries(await Promise.all(Object.keys(specs).map(async (id) => [id, await latestOf(id, packages[id], offline)])));
   for (const [id, spec] of Object.entries(specs)) {
     const copies = findCopies(spec.bin);
+    const latest = newest[id].version ?? null;
+    const latestCell = latest ? `${latest} (${newest[id].source})` : newest[id].note;
+    const looked = LOOKED_AT[id]?.version ?? "never";
+    const release = releaseFinding(id, latest);
+    if (release) findings.push(release);
     if (!copies.length) {
-      say(`| ${id} | not installed | | | |`);
+      say(`| ${id} | not installed | | ${latestCell} | ${looked} | |`);
       continue;
-    }
-    let latest = null;
-    let latestNote = packages[id] ? "" : "not checked: no public version source known";
-    if (packages[id] && offline) latestNote = "not checked: --offline";
-    else if (packages[id]) {
-      const r = await attempt(() => fetchJson(`https://registry.npmjs.org/${packages[id].replace("/", "%2F")}/latest`));
-      if (r.value?.version) latest = r.value.version;
-      else latestNote = `not checked: ${r.error ?? "no version in the registry's answer"}`;
     }
     for (const c of copies) {
       const r = await run(c.path, ["--version"], { cwd: tmpdir() });
@@ -760,11 +822,21 @@ async function main() {
       const lv = versionOf(latest);
       const state = !v || !lv ? "" : compareVersions(v, lv) < 0 ? "behind" : "current";
       if (state === "behind") findings.push({ level: "note", behind: true, text: `${id} at ${c.path} is behind ${latest}` });
-      say(`| ${id} | \`${c.path.replace(homedir(), "~")}\` | ${shown} | ${latest ? `${latest} (npm ${packages[id]})` : latestNote} | ${state} |`);
+      say(`| ${id} | \`${c.path.replace(homedir(), "~")}\` | ${shown} | ${latestCell} | ${looked} | ${state} |`);
     }
     best[id] = [...copies].sort((a, b) => (a.version && b.version ? compareVersions(b.version, a.version) : a.version ? -1 : 1))[0];
   }
   say();
+  const releases = findings.filter((f) => f.release);
+  if (releases.length) {
+    say("To look at (read the release notes, try it in a throwaway folder, then raise `LOOKED_AT` in this script):");
+    say();
+    for (const f of releases) say(`- ${f.text}`);
+    say();
+  } else if (!offline) {
+    say("No release is newer than the ones looked at.");
+    say();
+  }
   say("The newest copy of each CLI is the one asked below. A CLI that is behind its latest release answers for its own version only.");
 
   // models.dev, once
@@ -823,7 +895,12 @@ async function main() {
     let first = null;
     if (!copy) notChecked("the CLI's own list", "grok is not installed");
     else {
-      const r = await attempt(() => grokList(copy.path));
+      const r = await attempt(async () => {
+        // what a signed-out Grok 2 prints in place of its list
+        const ids = (await grokList(copy.path)).filter((id) => id !== "default");
+        if (!ids.length) throw new Error("signed out, it names no model");
+        return ids;
+      });
       if (r.value) {
         first = { name: "`grok models` (empty GROK_HOME)", ids: r.value };
         say(`\`grok models\` lists: ${r.value.map((x) => `\`${x}\``).join(", ")}`);
@@ -865,7 +942,7 @@ async function main() {
     }
     const cat = catRef("github-copilot");
     // "auto" is the CLI's own word for "let Copilot pick" (`--model` help), not a model id
-    diffList({ ours: statics.copilot ?? [], first, catalog: cat && { ...cat, name: `(b) ${cat.name}` }, literal: literalFinder(copy), skip: ["auto"] }).forEach(report);
+    diffList({ ours: statics.copilot ?? [], first, catalog: cat && { ...cat, name: `(b) ${cat.name}` }, literal: literalFinder(copy), skip: ["auto"], leftOut: LEFT_OUT.copilot }).forEach(report);
   }
 
   // effort flag sets, both sides of the repository
@@ -917,6 +994,10 @@ async function main() {
   say();
   say(drift.length ? `${drift.length} drift finding${drift.length === 1 ? "" : "s"}:` : "No drift found.");
   for (const f of drift) say(`- ${f.text}`);
+  if (releases.length) {
+    say();
+    say(`${releases.length} CLI${releases.length === 1 ? " has a release" : "s have releases"} nobody has looked at yet (section 1). Not drift: nothing is known to be wrong.`);
+  }
   const behind = findings.filter((f) => f.behind);
   if (behind.length) {
     say();
