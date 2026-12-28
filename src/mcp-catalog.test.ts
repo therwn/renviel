@@ -184,6 +184,17 @@ describe("mcp catalog", () => {
     expect(mcpOutdated(entry("blender"), mcpToServer(entry("blender")))).toBe(false);
   });
 
+  it("moves Atlassian to v2 and keeps the account limits", () => {
+    const v1 = { name: "atlassian", command: "npx", args: ["-y", "mcp-remote", "https://mcp.atlassian.com/v1/mcp"], env: {}, off: ["p2"] };
+    expect(mcpOutdated(entry("atlassian"), v1)).toBe(true);
+    const next = mcpUpdated(entry("atlassian"), v1);
+    expect(next).toEqual({ ...v1, args: ["-y", "mcp-remote", "https://mcp.atlassian.com/v2/mcp"] });
+    expect(mcpOutdated(entry("atlassian"), next)).toBe(false);
+    // the person's own address (one site, an API token) is theirs
+    const own = { ...v1, args: ["-y", "mcp-remote", "https://mcp.atlassian.com/v1/mcp/authv2"] };
+    expect(mcpOutdated(entry("atlassian"), own)).toBe(false);
+  });
+
   it("fills the Azure DevOps organization into its command line", () => {
     expect(mcpToServer(entry("azure-devops"), { organization: "contoso" }).args).toEqual(["-y", "@azure-devops/mcp", "contoso"]);
   });

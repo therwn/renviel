@@ -64,12 +64,15 @@ export interface McpSignature {
 
 /** Popular MCP servers — official commands per each project's docs. Every
  *  local server was run through MCP initialize + tools/list with dummy keys
- *  (re-checked 2026-10-22; Slack's validates its token with Slack at start, so
- *  it stops there); every OAuth remote answers 401 with a `WWW-Authenticate`
+ *  (re-checked 2026-12-28, also on Node 20.19 and 22.12: npx picks the newest
+ *  release the Node in use can run; Slack's validates its token with Slack at
+ *  start, so it stops there); every OAuth remote answers 401 with a `WWW-Authenticate`
  *  and offers dynamic client registration, which `mcp-remote` needs to sign in
- *  (Slack's and Render's own servers don't, so they aren't listed), and the
+ *  (the servers of Slack, Figma, Azure DevOps and Render don't let it in, so
+ *  they aren't listed), and the
  *  no-key remotes completed the handshake through `mcp-remote`. Remote servers
- *  ride through the `mcp-remote` stdio bridge; `${VAR}` in header args expands
+ *  ride through the `mcp-remote` stdio bridge; `npm run catalog-watch` says when
+ *  an entry died, moved or was deprecated; `${VAR}` in header args expands
  *  from `env`, keeping tokens out of process args. Entries with empty-string
  *  env values collect the key inline at install time. */
 export const MCP_CATALOG: McpEntry[] = [
@@ -209,7 +212,7 @@ export const MCP_CATALOG: McpEntry[] = [
     env: {},
     legacy: [{ args: ["-y", "@playwright/mcp@latest"] }],
     group: "browser",
-    note: "needs Node.js 18 or newer",
+    note: "needs Node.js 20 or newer",
     noteKey: "mcp.entry.playwright.note",
     docs: "https://github.com/microsoft/playwright-mcp",
   },
@@ -299,7 +302,7 @@ export const MCP_CATALOG: McpEntry[] = [
     args: ["-y", "mcp-remote", "https://mcp.notion.com/mcp"],
     env: {},
     legacy: [{ args: ["-y", "@notionhq/notion-mcp-server"] }],
-    docs: "https://developers.notion.com/docs/mcp",
+    docs: "https://developers.notion.com/guides/mcp/overview",
   },
   {
     id: "linear",
@@ -319,9 +322,12 @@ export const MCP_CATALOG: McpEntry[] = [
     desc: "Jira issues and Confluence pages — official remote, OAuth",
     descKey: "mcp.entry.atlassian.desc",
     command: "npx",
-    args: ["-y", "mcp-remote", "https://mcp.atlassian.com/v1/mcp"],
+    args: ["-y", "mcp-remote", "https://mcp.atlassian.com/v2/mcp"],
     env: {},
-    docs: "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/",
+    // v1 answers with v2's tools from 2027-03-01 (Atlassian's upgrade page); v2
+    // is a sign-in of its own, so an updated install signs in once more
+    legacy: [{ args: ["-y", "mcp-remote", "https://mcp.atlassian.com/v1/mcp"] }],
+    docs: "https://support.atlassian.com/atlassian-ai-gateway/docs/get-started-with-the-atlassian-remote-mcp-server/",
   },
   {
     id: "sentry",
@@ -343,7 +349,7 @@ export const MCP_CATALOG: McpEntry[] = [
     command: "npx",
     args: ["-y", "mcp-remote", "https://mcp.supabase.com/mcp"],
     env: {},
-    docs: "https://supabase.com/docs/guides/getting-started/mcp",
+    docs: "https://supabase.com/docs/guides/ai-tools/mcp",
   },
   {
     id: "posthog",
@@ -376,7 +382,7 @@ export const MCP_CATALOG: McpEntry[] = [
     command: "npx",
     args: ["-y", "mcp-remote", "https://mcp.vercel.com"],
     env: {},
-    docs: "https://vercel.com/docs/mcp/vercel-mcp",
+    docs: "https://vercel.com/docs/agent-resources/vercel-mcp",
   },
   {
     id: "cloudflare",
@@ -412,7 +418,7 @@ export const MCP_CATALOG: McpEntry[] = [
     env: { EXA_API_KEY: "" },
     note: "needs an Exa API key",
     noteKey: "mcp.entry.exa.note",
-    docs: "https://docs.exa.ai/reference/exa-mcp",
+    docs: "https://exa.ai/docs/get-started/exa-mcp",
     setup: [
       {
         kind: "env",
@@ -568,7 +574,7 @@ export const MCP_CATALOG: McpEntry[] = [
     command: "npx",
     args: ["-y", "mcp-remote", "https://huggingface.co/mcp?login"],
     env: {},
-    docs: "https://huggingface.co/docs/hub/hf-mcp-server",
+    docs: "https://huggingface.co/docs/hub/agents-mcp",
   },
   {
     id: "git",

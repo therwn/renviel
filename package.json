@@ -12,6 +12,7 @@
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "model-watch": "node scripts/model-watch.mjs",
+    "catalog-watch": "node scripts/catalog-watch.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
