@@ -495,7 +495,7 @@ export function OverviewPanel({
           <div className="px-1.5 py-1 text-label text-muted-foreground">{t("ov.changesNone")}</div>
         ) : (
           <div className="flex items-center gap-2 px-1.5 py-1">
-            <span className="flex-1 text-label text-muted-foreground">{t("ov.changesFiles", { n: files.length })}</span>
+            <span className="flex-1 text-label text-muted-foreground">{files.length === 1 ? t("ov.changesFile") : t("ov.changesFiles", { n: files.length })}</span>
             <button
               type="button"
               onClick={() => onOpenPanel("changes")}

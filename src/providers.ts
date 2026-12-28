@@ -410,7 +410,7 @@ export const PROVIDERS: ProviderSpec[] = [
     // answer, what needs an approval is refused
     perm: [
       READ,
-      { ...ASK, desc: "Asks in the chat before edits and most commands", descKey: "provider.permDesc.grokDefault" },
+      { ...ASK, desc: "Asks before edits and most commands", descKey: "provider.permDesc.grokDefault" },
       {
         id: "edits",
         label: "Accept edits",
