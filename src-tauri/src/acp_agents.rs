@@ -532,7 +532,7 @@ mod tests {
         let of = |c: Value| remembered_as(Agent::OpenCode, &c, cwd);
         assert_eq!(of(json!({"kind": "execute", "rawInput": {"command": "ls"}})), ("Bash".into(), vec![json!({"command": "ls"})]));
         let two = json!({"kind": "edit", "title": "patch", "rawInput": {"patchText": "*** Begin Patch\n*** Update File: a.txt\n*** Add File: /etc/x\n"}});
-        assert_eq!(of(two), ("Edit".into(), vec![json!({"file_path": "/w/a.txt"}), json!({"file_path": "/etc/x"})]));
+        assert_eq!(of(two), ("Edit".into(), vec![json!({"file_path": cwd.join("a.txt")}), json!({"file_path": "/etc/x"})]));
         // several files in one ready-made diff, whose paths can't be trusted
         let many = json!({"kind": "edit", "title": "e", "rawInput": {"fileName": "/w/a", "diff": "diff --git a/w/a b/w/a\n+x\ndiff --git a/etc/y b/etc/y\n+x\n"}});
         assert_eq!(of(many).0, "OpenCode: e");
