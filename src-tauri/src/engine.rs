@@ -281,7 +281,9 @@ pub(crate) fn grok_2_installed() -> Option<bool> {
 /// rules (checked on 2.6.7). Told by where the file lives, else by asking it
 /// for its version, once per file.
 pub(crate) fn is_opencode_2(bin: &Path) -> bool {
-    static ASKED: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, bool)>>> = std::sync::Mutex::new(None);
+    /// program → (its file's time, whether it is 2.x)
+    type Asked = std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, bool)>;
+    static ASKED: std::sync::Mutex<Option<Asked>> = std::sync::Mutex::new(None);
     let real = std::fs::canonicalize(bin).unwrap_or_else(|_| bin.to_path_buf());
     let target = crate::installer::shim_target(bin).unwrap_or_else(|| real.clone());
     if let Some(known) = opencode_2_by_path(&target) {
