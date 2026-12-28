@@ -454,7 +454,8 @@ export const nativeReviewer = (p: Pick<Profile, "provider">): boolean => p.provi
 export const CLAUDE_REVIEW = "claude-review";
 
 /** `/code-review`'s severities (probed on claude 2.1.332): important = this
- *  change adds or worsens it, pre_existing = there before, nit = minor */
+ *  change adds or worsens it, pre_existing = there before, nit = minor; a
+ *  finding with none is important (its changelog, 2.1.347) */
 const CLAUDE_SEVERITY: Record<string, Severity> = { important: "high", pre_existing: "medium", nit: "low" };
 
 /** Reads Claude's review: `{level, findings: [{file, line, summary,
@@ -484,7 +485,7 @@ export function parseClaudeReview(reply: string, roots: ReviewRoots): ParsedRevi
       continue;
     }
     seen.add(key);
-    findings.push({ path, line: path ? lineOf(f.line) : 0, severity: CLAUDE_SEVERITY[String(f.severity)] ?? "medium", title, body });
+    findings.push({ path, line: path ? lineOf(f.line) : 0, severity: f.severity ? (CLAUDE_SEVERITY[String(f.severity)] ?? "medium") : "high", title, body });
   }
   return { json: true, findings, dropped, summary: "" };
 }

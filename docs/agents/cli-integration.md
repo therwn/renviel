@@ -233,7 +233,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   2.1.332 (probed 2026-11-26) it also lets `cp`, `mv`, `rm` and
   `rm -rf <dir>` inside the folder run with no card; a line that sets a
   variable (`FOO=1 ls`) asks; in "Ask" (`manual`) every one of them asks. MCP
-  servers stay pre-approved there.
+  servers stay pre-approved there. By its changelog (not probed) every `mv`
+  asks since 2.1.340, so an unattended "Accept edits" run is refused it, and
+  since 2.1.347 a read-only command with shell syntax (`$`, brackets) asks too.
   "Ask" passes `--permission-mode manual` explicitly: claude 2.1.289 starts a
   flagless `-p` turn in `auto` and never calls the prompt tool (found
   2026-10-10 by `probe-claude-steer.py`; rerun it after a Claude Code update). "Auto" gets

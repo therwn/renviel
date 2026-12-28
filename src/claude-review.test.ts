@@ -28,6 +28,9 @@ describe("Claude's own review", () => {
 
   it("is a plain answer when it isn't the tool's JSON", () => {
     expect(parseClaudeReview("No problems found.", roots).json).toBe(false);
+    // no label = important
+    const bare = JSON.stringify({ findings: [{ file: "a.ts", line: 1, summary: "s" }] });
+    expect(parseClaudeReview(bare, roots).findings[0]?.severity).toBe("high");
     expect(parseClaudeReview(JSON.stringify({ level: "low", findings: [] }), roots)).toMatchObject({ json: true, findings: [] });
   });
 
