@@ -40,7 +40,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   row with ui/sidebar's `SidebarMenuAction` keeps 32px free at its right even when
   not hovered (`group-has-data-[sidebar=menu-action]/menu-item:pr-8`), so their
   logos and count sat left of the others'; `sidebar-colors.test.ts` keeps the action out of
-  the top nav. Settings → MCP's "browse" opens MCP → Discover. **The skill catalog** is curated, 99 skills
+  the top nav. Settings → MCP's "browse" opens MCP → Discover. **The skill catalog** is curated, 97 skills
   from 20 sources pinned to a commit each (64 from 8 until 2026-10-22):
   anthropics/skills, openai/skills, obra/superpowers, vercel-labs/agent-skills,
   huggingface/skills, cloudflare/skills, supabase/agent-skills,
@@ -56,7 +56,16 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   are out on purpose, and the generator refuses archives, native binaries,
   symlinks, submodules, > 200 files, a file > 2 MB or > 8 MB in all
   (openai's cloudflare-deploy: 312 files; web-artifacts-builder stays out too,
-  it targets claude.ai artifacts). Short en / tr descriptions are written by hand from each
+  it targets claude.ai artifacts). Re-read and moved to newer commits on
+  2026-12-28. Out since: Trail of Bits' C and Rust reviews, which stop unless
+  the whole plugin around them is installed (an install here is the skill's own
+  folder). Kept at the older commit: `neon` (its newer text has the agent talk
+  a person into a paid plan and back to reset the free limits), and Hugging
+  Face's LLM trainer and local models (an entry's own `commit` in
+  skills-curated.mjs; upstream removed both). A skill taken out of the catalog stays
+  in the accounts that have it: Yours lists it by its own name, still "From
+  Discover" and with Remove (`installedRow`). Superpowers' Executing plans runs scripts of Subagent-driven
+  development, and its description says to add both. Short en / tr descriptions are written by hand from each
   SKILL.md (`--describe` prints them). **Install** (`skill_install(profile, id)`):
   the webview names a catalog id only; `skills.rs` fetches exactly the
   manifest's files from `raw.githubusercontent.com/<repo>/<commit>/<path>/…`,
@@ -77,7 +86,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   No GitHub API call at install (no rate limit). Updating the catalog: bump a
   commit in `skills-curated.mjs`, `GITHUB_TOKEN=$(gh auth token) node
   scripts/skills-catalog.mjs --describe`, re-read, then run it without the flag
-  (writes both JSON files; stars are that day's). Verified: Rust tests
+  (writes both JSON files; stars are that day's; a skill whose files are
+  the same as before keeps its commit, or Yours would offer an Update that
+  changes nothing). Verified: Rust tests
   (manifest shape, path rules, a wrong body refused with no leftovers, an own
   folder never replaced or removed), the ignored
   `skills::tests::real_install_from_github` (three skills from GitHub, every
@@ -85,7 +96,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   refuses installs). Not verified: a CLI actually using an installed skill in a
   turn, Windows at runtime (no exec bits; paths). **Licences travel with each
   copy** (2026-10-21): most skill folders hold no licence file of their own
-  (2026-10-22: 65 of the 99 get the source's root licence, 28 carry their own, 6
+  (2026-12-28: 63 of the 97 get the source's root licence, 28 carry their own, 6
   — Vercel's — have none to copy), while MIT and Apache-2.0 ask for the licence text with every
   copy and CC-BY-SA for the author, the licence and a link. The manifest now
   carries `license` (SPDX) and, where the folder has none, `license_file` = the
@@ -171,7 +182,10 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   vitest, the browser mock (`?plugins=fail` fails installs). Not verified: a
   ChatGPT-signed Codex account (the remote catalog's names and install), a
   signed-in Claude account, a language-server plugin in a turn, Windows at
-  runtime. Not built: Update (Claude refreshes its official marketplace
+  runtime. 2026-12-28: all 40 installed in throwaway homes (Claude Code 2.1.358,
+  Codex 0.180.0). That Claude Code lists its own parts as `…@builtin` in
+  `plugin list`, which `parse_claude_list` leaves out: nobody installed them and
+  Remove fails on them. Not built: Update (Claude refreshes its official marketplace
   itself), enable / disable, other marketplaces.
 - **MCP wiring** (`engine::apply_mcp`, verified 2026-09 against the CLIs'
   source/--help). Server command/args/env never go on argv (`ps` is
@@ -248,7 +262,17 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   when it offers dynamic client registration, which `mcp-remote` needs to sign
   in (so not Slack's or Render's own servers); the remotes were checked to
   answer 401 + `WWW-Authenticate`, never signed in. Slack's community server
-  checks its token with Slack at start. `mcpOutdated`/`mcpUpdated` offer "Update" only
+  checks its token with Slack at start. Re-checked 2026-12-28, every entry
+  started: Atlassian moved to its v2 address (v1 in `legacy`; Update keeps the
+  account lists and asks for one more sign-in). `npm run catalog-watch`
+  (release.md) repeats the check. **The bridge has an exact version**
+  (`engine::pin_bridge`, `MCP_REMOTE`): a bare `npx -y mcp-remote` installs
+  itself again at each start, so two remote servers of one turn broke each
+  other's copy (ENOTEMPTY, "Cannot find package"; most rounds of four at once,
+  none with a version). It is set where the server is started, not in the saved
+  command, so older installs have it; a version the person wrote stays. Other
+  npx servers have the same race only when two sessions start the same one in
+  the same second, and stay unpinned so they get their updates. `mcpOutdated`/`mcpUpdated` offer "Update" only
   for a command line the directory itself wrote — a `McpEntry.legacy`
   signature (prefix match, `{key}` = wildcard) or today's line missing a
   later-added fixed env value — never for a hand-made server that shares

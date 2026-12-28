@@ -84,7 +84,8 @@ Moved verbatim from `AGENTS.md` (Release / CI) on 2026-11-26; the index is in `A
   toolchain in `~/.renviel-build`, the three rust targets, `gh` with push
   access to the releases repo; (3) the server's own checks (`backend/AGENTS.md`); (4) the releases repo's README
   and the published release's age against `git log --since`; (5) `npm run
-  model-watch` (below) says "No drift found", or each finding was looked at.
+  model-watch` (below) says "No drift found", or each finding was looked at;
+  (6) the same for `npm run catalog-watch`.
   **`npm run model-watch`** (`scripts/model-watch.mjs`, Node, no
   dependencies; run before a release and about weekly BY HAND, there is no
   scheduler on purpose): a Markdown report on stdout and in
@@ -118,6 +119,18 @@ Moved verbatim from `AGENTS.md` (Release / CI) on 2026-11-26; the index is in `A
   listed id really runs on a given plan. A network failure or a CLI that
   doesn't answer in 20 s becomes "not checked: reason" in its section. Pure
   parts are tested (`src/model-watch.test.ts`, fixtures only).
+  **`npm run catalog-watch`** (`scripts/catalog-watch.mjs`, 2026-12-28; by hand
+  too) does the same for the ready-made lists: each MCP package (gone,
+  deprecated, a year without a release) or remote address (answers, and takes
+  new clients, which mcp-remote needs), docs links, repositories (archived,
+  moved), plugins against the two marketplaces, and each skill's pin and
+  whether its SKILL.md changed upstream (its other files aren't compared). A
+  newer `mcp-remote` than the app starts is a note: try it, then raise
+  `MCP_REMOTE` in engine.rs. `-- --start` also starts every server in a throwaway
+  home up to its tools, its missing key or its sign-in (macOS, half a minute).
+  Use `GITHUB_TOKEN=$(gh auth token)`, or GitHub's limit leaves most repositories
+  unchecked. Report in `scripts/out/catalog-watch.md`; tests in
+  `src/catalog-watch.test.ts`.
   **The first public release ran 2026-10-02** (`release.sh v1.0.0 --publish
   --notes <file>`, 9 minutes start to finish with warm caches: both macOS
   targets build, sign and go to Apple, Windows cross-compiles while Apple
