@@ -6,8 +6,7 @@
 // xlsx ("all rights reserved") and the Figma skills in openai/skills (Figma's
 // developer terms) are left out on purpose, and so are skills that stop unless
 // the whole plugin around them is installed (Trail of Bits' C and Rust
-// reviews). An entry's own `commit` holds it at another version than its
-// source. To update: bump a commit, run
+// reviews). To update: bump a commit, run
 // `node scripts/skills-catalog.mjs --describe`, re-read what changed, then
 // regenerate.
 
@@ -196,15 +195,9 @@ export const PICKS = [
   ["hf-transformers-js", "huggingface", "skills/transformers-js", "data", { title: "Transformers.js",
     en: "Runs models in the browser or Node with Transformers.js.",
     tr: "Modelleri Transformers.js ile tarayıcıda veya Node'da çalıştırır." }],
-  ["hf-llm-trainer", "huggingface", "skills/huggingface-llm-trainer", "data", { title: "LLM trainer", commit: "c3ff942be3e07116b475253f0a8fc4f54682c1a8",
-    en: "Fine-tunes language models on Hugging Face infrastructure.",
-    tr: "Dil modellerini Hugging Face altyapısında ince ayarlar." }],
   ["hf-spaces", "huggingface", "skills/huggingface-spaces", "deploy", { title: "Hugging Face Spaces",
     en: "Builds, deploys and fixes apps on Hugging Face Spaces, ZeroGPU included.",
     tr: "Hugging Face Spaces'te uygulama kurar, yayınlar ve düzeltir; ZeroGPU dahil." }],
-  ["hf-local-models", "huggingface", "skills/huggingface-local-models", "data", { title: "Local models", commit: "c3ff942be3e07116b475253f0a8fc4f54682c1a8",
-    en: "Picks and runs GGUF models on your own machine with llama.cpp.",
-    tr: "GGUF modellerini llama.cpp ile kendi bilgisayarınızda seçer ve çalıştırır." }],
 
   ["cloudflare", "cloudflare", "skills/cloudflare", "deploy", { title: "Cloudflare platform",
     en: "Workers, Pages, storage and AI on Cloudflare: which product, how.",

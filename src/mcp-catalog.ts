@@ -60,6 +60,8 @@ export interface McpSignature {
   /** defaults to the entry's current command */
   command?: string;
   args: string[];
+  /** only with this value left empty: with it the older line still does its job */
+  blank?: string;
 }
 
 /** Popular MCP servers — official commands per each project's docs. Every
@@ -409,27 +411,17 @@ export const MCP_CATALOG: McpEntry[] = [
   },
   {
     id: "exa",
+    noSignIn: true,
     category: "web",
     name: "Exa",
-    desc: "Web search built for LLMs",
+    desc: "Web search built for LLMs — no key needed, at a free rate limit",
     descKey: "mcp.entry.exa.desc",
     command: "npx",
-    args: ["-y", "exa-mcp-server"],
-    env: { EXA_API_KEY: "" },
-    note: "needs an Exa API key",
-    noteKey: "mcp.entry.exa.note",
+    args: ["-y", "mcp-remote", "https://mcp.exa.ai/mcp"],
+    env: {},
+    // the package it was until 2026-12-28 needs a key: with one it stays as it is
+    legacy: [{ args: ["-y", "exa-mcp-server"], blank: "EXA_API_KEY" }],
     docs: "https://exa.ai/docs/get-started/exa-mcp",
-    setup: [
-      {
-        kind: "env",
-        key: "EXA_API_KEY",
-        label: "API key",
-        labelKey: "mcp.field.apiKey",
-        secret: true,
-        placeholder: "exa_…",
-        required: true,
-      },
-    ],
   },
   {
     id: "brave-search",
@@ -632,7 +624,7 @@ function matchInstall(e: McpEntry, s: McpServer) {
     if (m) return { ...m, current: true };
   }
   for (const l of e.legacy ?? []) {
-    if (s.command !== (l.command ?? e.command)) continue;
+    if (s.command !== (l.command ?? e.command) || (l.blank && s.env[l.blank]?.trim())) continue;
     const m = matchArgs(l.args, s.args);
     if (m) return { ...m, current: false };
   }
@@ -682,7 +674,7 @@ export const mcpUpdated = (e: McpEntry, s: McpServer): McpServer => planUpdate(e
 
 /** entries dropped from the directory (archived packages, Figma's client
  *  allowlist) → the command line they installed */
-const RETIRED = new Map<string, Required<McpSignature>>([
+const RETIRED = new Map<string, Required<Pick<McpSignature, "command" | "args">>>([
   ["figma-dev-mode", { command: "npx", args: ["-y", "mcp-remote", "https://mcp.figma.com/mcp"] }],
   ["puppeteer", { command: "npx", args: ["-y", "@modelcontextprotocol/server-puppeteer"] }],
   ["postgres", { command: "npx", args: ["-y", "@modelcontextprotocol/server-postgres", "{dsn}"] }],

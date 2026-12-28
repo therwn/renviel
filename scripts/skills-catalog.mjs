@@ -63,11 +63,13 @@ const out = [];
 const manifest = {};
 const before = JSON.parse(readFileSync(new URL("../src-tauri/skills-manifest.json", import.meta.url), "utf8"));
 for (const [id, src, path, cat, desc] of PICKS) {
-  if (!SOURCES[src]) throw new Error(`${id}: unknown source ${src}`);
-  const s = { ...SOURCES[src], ...(desc?.commit ? { commit: desc.commit } : {}) };
-  if (!trees.has(s.commit)) trees.set(s.commit, (await gh(`repos/${s.repo}/git/trees/${s.commit}?recursive=1`)).tree);
-  if (!repos.has(src)) repos.set(src, await gh(`repos/${s.repo}`));
-  const tree = trees.get(s.commit);
+  const s = SOURCES[src];
+  if (!s) throw new Error(`${id}: unknown source ${src}`);
+  if (!trees.has(src)) {
+    trees.set(src, (await gh(`repos/${s.repo}/git/trees/${s.commit}?recursive=1`)).tree);
+    repos.set(src, await gh(`repos/${s.repo}`));
+  }
+  const tree = trees.get(src);
   const dir = tree.find((e) => e.path === path && e.type === "tree");
   if (!dir) throw new Error(`${id}: ${path} is not a folder at ${s.commit}`);
   const files = tree.filter((e) => e.type === "blob" && e.path.startsWith(path + "/"));

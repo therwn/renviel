@@ -991,23 +991,6 @@
    "tr": "Modelleri Transformers.js ile tarayıcıda veya Node'da çalıştırır."
   },
   {
-   "id": "hf-llm-trainer",
-   "source": "huggingface",
-   "repo": "huggingface/skills",
-   "commit": "c3ff942be3e07116b475253f0a8fc4f54682c1a8",
-   "path": "skills/huggingface-llm-trainer",
-   "name": "huggingface-llm-trainer",
-   "title": "LLM trainer",
-   "category": "data",
-   "license": "Apache-2.0",
-   "files": 19,
-   "bytes": 186439,
-   "scripts": true,
-   "featured": false,
-   "en": "Fine-tunes language models on Hugging Face infrastructure.",
-   "tr": "Dil modellerini Hugging Face altyapısında ince ayarlar."
-  },
-  {
    "id": "hf-spaces",
    "source": "huggingface",
    "repo": "huggingface/skills",
@@ -1023,23 +1006,6 @@
    "featured": false,
    "en": "Builds, deploys and fixes apps on Hugging Face Spaces, ZeroGPU included.",
    "tr": "Hugging Face Spaces'te uygulama kurar, yayınlar ve düzeltir; ZeroGPU dahil."
-  },
-  {
-   "id": "hf-local-models",
-   "source": "huggingface",
-   "repo": "huggingface/skills",
-   "commit": "c3ff942be3e07116b475253f0a8fc4f54682c1a8",
-   "path": "skills/huggingface-local-models",
-   "name": "huggingface-local-models",
-   "title": "Local models",
-   "category": "data",
-   "license": "Apache-2.0",
-   "files": 4,
-   "bytes": 15849,
-   "scripts": false,
-   "featured": false,
-   "en": "Picks and runs GGUF models on your own machine with llama.cpp.",
-   "tr": "GGUF modellerini llama.cpp ile kendi bilgisayarınızda seçer ve çalıştırır."
   },
   {
    "id": "cloudflare",

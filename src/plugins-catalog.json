@@ -364,22 +364,6 @@
       "tr": "Dosyalar düzenlenirken riskli kalıplar için uyarır ve farkı 25'ten fazla açık türü için inceler."
     },
     {
-      "id": "claude-claude-security",
-      "market": "anthropic",
-      "name": "claude-security",
-      "title": "Security scan",
-      "category": "security",
-      "author": "Anthropic",
-      "parts": [
-        "agents",
-        "skills",
-        "hooks"
-      ],
-      "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/claude-security",
-      "en": "A deep vulnerability scan of your own code; every finding is challenged before it is reported.",
-      "tr": "Kendi kodunuzda derin bir açık taraması; her bulgu raporlanmadan önce sınanır."
-    },
-    {
       "id": "claude-explanatory-output-style",
       "market": "anthropic",
       "name": "explanatory-output-style",

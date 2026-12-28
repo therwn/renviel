@@ -195,6 +195,13 @@ describe("mcp catalog", () => {
     expect(mcpOutdated(entry("atlassian"), own)).toBe(false);
   });
 
+  it("Exa needs no key now; an install that has one stays as it is", () => {
+    const old = { name: "exa", command: "npx", args: ["-y", "exa-mcp-server"], env: { EXA_API_KEY: "k" } };
+    expect(mcpOutdated(entry("exa"), old)).toBe(false);
+    const empty = { ...old, env: { EXA_API_KEY: "" }, off: ["p2"] };
+    expect(mcpUpdated(entry("exa"), empty)).toEqual({ name: "exa", command: "npx", args: ["-y", "mcp-remote", "https://mcp.exa.ai/mcp"], env: {}, off: ["p2"] });
+  });
+
   it("fills the Azure DevOps organization into its command line", () => {
     expect(mcpToServer(entry("azure-devops"), { organization: "contoso" }).args).toEqual(["-y", "@azure-devops/mcp", "contoso"]);
   });
