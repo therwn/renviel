@@ -104,6 +104,8 @@ export function noticeText(message: string, detail: string | null | undefined, t
       return t("chat.notice.compacting");
     case "cut_off":
       return t("chat.notice.cutOff");
+    case "auto_unchecked":
+      return typeof d.n === "number" ? t("chat.notice.autoUnchecked", { n: d.n }) : message;
     case "import_dropped":
       return typeof d.n === "number" ? t("chat.notice.importDropped", { n: d.n }) : message;
     case "mcp_declined": {

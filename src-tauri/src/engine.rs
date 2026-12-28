@@ -5607,7 +5607,23 @@ fn parse_claude(v: &Value) -> Vec<StreamEvent> {
             {
                 out.push(StreamEvent::LoginExpires { at: at.timestamp() });
             }
-            out.push(if is_err { classify_error(result_error_text(v)) } else { StreamEvent::Done { ok: true } });
+            // Auto couldn't check some actions, so they didn't run; Claude went
+            // on and answered, but the result says `is_error` (2.1.337 on) and
+            // its text is that answer, no error's
+            let unchecked = match v.get("subtype").and_then(Value::as_str) {
+                Some("success") if is_err => v
+                    .get("permission_denials")
+                    .and_then(Value::as_array)
+                    .map_or(0, |a| a.iter().filter(|d| d.get("auto_mode_unchecked").is_some_and(|x| !x.is_null())).count()),
+                _ => 0,
+            };
+            if unchecked > 0 {
+                out.push(StreamEvent::coded_info(
+                    format!("Auto couldn't check some actions, so they didn't run ({unchecked})"),
+                    json!({"code": "auto_unchecked", "n": unchecked}),
+                ));
+            }
+            out.push(if is_err && unchecked == 0 { classify_error(result_error_text(v)) } else { StreamEvent::Done { ok: true } });
             out
         }
         _ => Vec::new(),
@@ -6589,6 +6605,26 @@ mod tests {
     }
 
     // ---------- helpers ----------
+
+    /// documented for claude 2.1.337 on: a `success` result with `is_error`,
+    /// whose text is the answer (here one that talks about a rate limit)
+    #[test]
+    fn an_auto_turn_with_unchecked_actions_is_no_failure() {
+        let line = |denials: Value| {
+            json!({"type": "result", "subtype": "success", "is_error": true, "result": "I added the rate limit to the API.", "permission_denials": denials}).to_string()
+        };
+        let evs = parse_event(Provider::Claude, &line(json!([
+            {"tool_name": "Bash", "tool_use_id": "a", "tool_input": {}, "auto_mode_unchecked": "no_verdict"},
+            {"tool_name": "Bash", "tool_use_id": "b", "tool_input": {}},
+        ])));
+        assert!(matches!(evs.last(), Some(StreamEvent::Done { ok: true })), "{evs:?}");
+        assert!(evs.iter().any(|e| matches!(e, StreamEvent::Info { detail: Some(d), .. } if d.contains("auto_unchecked") && d.contains("\"n\":1"))), "{evs:?}");
+        // an error result without such an action stays one
+        for denials in [json!([]), json!([{"tool_name": "Bash"}])] {
+            let evs = parse_event(Provider::Claude, &line(denials));
+            assert!(!evs.iter().any(|e| matches!(e, StreamEvent::Done { .. })), "{evs:?}");
+        }
+    }
 
     #[test]
     fn classify_errors() {

@@ -124,6 +124,7 @@ describe("notices in the UI's language", () => {
     expect(noticeText("Codex compacted the conversation to free up context.", d({ code: "compact" }), tr)).toBe("Bağlam sıkıştırıldı");
     expect(noticeText("x", d({ code: "compacting" }), tr)).toBe("Bağlam, modelin penceresine sığsın diye sıkıştırılıyor");
     expect(noticeText("x", d({ code: "cut_off" }), tr)).toBe("Yanıt, modelin çıktı sınırına ulaştı ve kesildi");
+    expect(noticeText("x", d({ code: "auto_unchecked", n: 2 }), en)).toBe("Auto couldn't check some actions, so they didn't run (2)");
     expect(noticeText("x", d({ code: "import_dropped", n: 40 }), tr)).toBe("Bu uzun terminal oturumunun ilk 40 satırı alınmadı");
     const declined = d({ code: "approval_declined", agent: "Codex", what: "npm publish", why: "mode" });
     expect(noticeText("x", declined, en)).toBe(

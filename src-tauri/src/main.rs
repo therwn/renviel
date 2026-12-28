@@ -8044,6 +8044,8 @@ async fn run_attempt(
     let mut cost = CostTally::default();
     let mut tool_lines: Vec<ChatMsg> = Vec::new();
     let mut saw_error = false;
+    // the CLI's own verdict on the turn was a success
+    let mut said_ok = false;
     let mut last_error: Option<(String, bool)> = None;
     let mut citations: Vec<model::Source> = Vec::new();
     let mut review: Option<String> = None;
@@ -8509,6 +8511,7 @@ async fn run_attempt(
                     // reported before it — qwen writes a failed subagent as
                     // an error `result` and the main agent carries on.
                     StreamEvent::Done { ok } => {
+                        said_ok = ok;
                         if ok {
                             saw_error = false;
                             last_error = None;
@@ -8713,8 +8716,10 @@ async fn run_attempt(
         last_error = Some((message.clone(), false));
         emit_event(app, session_id, StreamEvent::Error { message });
     }
+    // Claude exits with 1 after a good answer when Auto left an action unchecked
+    let said_ok = said_ok && provider == Provider::Claude;
     if let Some(st) = status {
-        if !st.success() && !saw_error && !turn_cancelled(running, session_id) && !rpc_failed {
+        if !st.success() && !said_ok && !saw_error && !turn_cancelled(running, session_id) && !rpc_failed {
             let tail = stderr_summary(&stderr_tail);
             let msg = if tail.trim().is_empty() {
                 format!("process exited with {}", st)
