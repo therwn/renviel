@@ -175,7 +175,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   `onNewSession`), ⌘⌥Enter in a chat, a renviel://new link. The view: a
   greeting by the hour; the box (Enter starts, ⌘Enter / Ctrl+Enter in the
   background, a first message needed for that, Shift+Enter a new line; the
-  + menu: Attach files, Start in the background, Continue a terminal session;
+  + menu: Attach files, MCP servers, Start in the background, Continue a terminal session;
   Start); the line under it, as in the chat (since 2026-12-22,
   `ComposerFrame.tsx`; the mic beside Send is the chat's own, `MicButton`): the provider's permission mode, saved to
   `settings.permissions` like the chat's chip; the composer's own
@@ -184,8 +184,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   recent folders
   with a tick, Choose a folder…, No project, "Use this account for this
   folder" when the account isn't the folder's default; On its own branch,
-  whose base / branch fields show under the line; Tools: the account's MCP
-  servers and Manage, which opens Customize → MCP); starting points that put
+  whose base / branch fields show under the line); starting points that put
   a sentence in the box. Defaults: the last folder (`recentFolders`), its
   account (`folderAccount`), else the last used (`welcomeAccount`). Folders
   deleted or moved since are left out (`missing_folders`, asked once the view

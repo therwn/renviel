@@ -25,12 +25,32 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   **The + menu** (owner, 2026-12-24, approved draft; it had 17 rows): what goes
   into the message (Attach file, Window snapshot, Add folder), then Web search
   (Codex), Goal loop (its second line only says what keeps it from starting)
-  and three submenus: Drafts (`DraftsMenu`), Panels (the overview, the side
+  and four submenus: MCP servers (next bullet), Drafts (`DraftsMenu`), Panels (the overview, the side
   panels, the editor; none in a session window), More (send and new, Copy
   conversation, Insert folder path, the window items).
   **A menu's heading** stands over a group only when the menu has another
   group; one alone repeats the button that opened it
   (`casing-and-footer.test.ts`).
+- **MCP servers in the + menu** (`McpMenu.tsx`, `lib/mcp-access.ts`; owner,
+  2026-12-28, approved draft): one row in both composers (chat and start view,
+  whose Tools chip it replaced). Its side menu has the person's servers with a
+  switch each, up to six well-known ones ready to add (`READY_MCP`; one that is
+  added stays in its place, now with a switch, until the menu closes), a search
+  over the whole directory on top, and Manage MCP servers, which opens
+  Customize. A switch is for the session's ACCOUNT, all its sessions, from the
+  next message: a turn already running keeps the servers it started with.
+  An entry with a required field opens its own card in Customize
+  (`customize.entry`), the caret in the form. A server without its key has
+  "Add key" in place of a switch (→ Settings → MCP, that server's empty field)
+  and the + menu's row counts them in `--warn`; a program PATH lacks shows as
+  "Needs uv" (`mcp_missing_programs`, asked when the menu opens).
+  Switches are in the text colour, not the accent. A session window writes no
+  settings (`mcpActions` absent): it lists the account's servers, and a click
+  says where they are changed.
+  The search field lives inside a Radix submenu: its keys don't reach the
+  menu's typeahead (Esc, Tab, and ← on an empty field do), a letter typed on a
+  row goes to the field, ↓ and Enter leave it for the first row, and the list
+  keeps the size it opened with while it is filtered.
 - **The picker is one short menu** (owner, 2026-12-25, approved draft; it
   replaces the picker in two layers with its slider, 2026-11-27, and the
   two-column panel before that). `AccountModelPicker` opens from the chip on a

@@ -220,8 +220,15 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   (empty = all; `applies_to`): `apply_mcp` scopes the list per profile,
   so a server moved off an account leaves its files on that sync — every
   request carries its servers' tool definitions, so an unneeded server
-  costs tokens. Settings → MCP picks the accounts (`McpAccounts`); the
-  directory's Update keeps them. Windows: `.cmd` shims (npx, uvx) become `cmd /c <shim> …`
+  costs tokens. `McpServer.off` (2026-12-28) is the accounts it is switched
+  off for and wins over `profiles`; it exists because an empty `profiles`
+  means every account, so the last one could not be taken away, and because an
+  account added later should still get the server. Read and write both through
+  `lib/mcp-access.ts` (`reaches`, `setReach`, `pickedAccounts`), never
+  `profiles` alone. Settings → MCP picks the accounts (`McpAccounts`; none is a
+  valid choice), the message box's + menu switches one account
+  (composer.md **MCP servers in the + menu**); the
+  directory's Update and the settings import keep both lists. Windows: `.cmd` shims (npx, uvx) become `cmd /c <shim> …`
   (`mcp_spawn`), skipped for args with `& | ^ % < >`; `mcp_test` spawns
   exactly `mcp_spawn`'s output and explains that case. Any other bare name
   PATH holds (uvx.exe, `npx.cmd`, that skipped shim) goes out by absolute path,
