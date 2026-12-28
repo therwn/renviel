@@ -271,6 +271,7 @@ pub fn parse_models(out: &str) -> Vec<crate::model::ModelInfo> {
                 context_window: ctx.and_then(|i| f.get(i)).and_then(|t| size(t)),
                 max_context_window: None,
                 cli_default: false,
+                persistent: false,
             })
         })
         .collect()

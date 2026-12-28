@@ -1594,6 +1594,11 @@ pub struct Settings {
     /// off = `codex exec` like before. Default on.
     #[serde(default = "default_true")]
     pub codex_live: bool,
+    /// Codex's Persistent can be picked in the chat, on a model that lists it
+    /// (catalog::CODEX_PERSISTENT: up to 24 hours of work, past the request).
+    /// Default off; never a default level, a side run's or an unattended one's.
+    #[serde(default)]
+    pub codex_persistent: bool,
     /// Experimental: a Claude turn takes its prompt on stdin (`--input-format
     /// stream-json`), so a queued message can join the RUNNING turn
     /// (claude_steer.rs). Off = `claude -p <prompt>` exactly as before.
@@ -1950,6 +1955,7 @@ impl Default for Settings {
             automations: Vec::new(),
             checks: HashMap::new(),
             codex_live: true,
+            codex_persistent: false,
             claude_live_steer: false,
             claude_task_list: true,
             auto_compact: true,
@@ -2334,6 +2340,10 @@ pub struct ModelInfo {
     /// pickers' "Auto" row takes this model's effort levels.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cli_default: bool,
+    /// The model also lists Codex's `persistent`, a mode of work kept out of
+    /// `efforts` (catalog::CODEX_PERSISTENT)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub persistent: bool,
 }
 
 /// Renviel account — stored in ~/.renviel/account.json. `token` is the

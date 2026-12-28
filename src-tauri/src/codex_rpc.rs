@@ -1279,6 +1279,7 @@ impl Driver {
                 };
                 Some(StreamEvent::Tool { name: name.into(), detail, body: None })
             }
+            "sleep" => started_tool(item),
             _ => None,
         };
         ev.into_iter().collect()
@@ -1995,7 +1996,20 @@ fn started_tool(item: &Value) -> Option<StreamEvent> {
             detail: str_of(item, "tool").unwrap_or("").to_string(),
             body: None,
         }),
+        // Codex waits on purpose (its `clock.sleep`): said, or it looks stuck
+        "sleep" => Some(StreamEvent::Tool { name: "waiting".into(), detail: wait_time(item.get("durationMs").and_then(|d| d.as_u64()).unwrap_or(0)), body: None }),
         _ => None,
+    }
+}
+
+/// "45 s", "12 min", "1 h 30 min"
+fn wait_time(ms: u64) -> String {
+    let s = ms.div_ceil(1000);
+    match (s / 3600, s % 3600 / 60) {
+        (0, 0) => format!("{s} s"),
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
     }
 }
 
@@ -2057,7 +2071,7 @@ fn with_id(item: &Value, ev: StreamEvent, done: bool) -> Vec<StreamEvent> {
     let kind = item.get("type").and_then(|t| t.as_str()).unwrap_or("");
     let id = str_of(item, "id").filter(|i| !i.is_empty());
     let (Some(id), StreamEvent::Tool { name, detail, body }, true) =
-        (id, &ev, matches!(kind, "commandExecution" | "fileChange" | "mcpToolCall"))
+        (id, &ev, matches!(kind, "commandExecution" | "fileChange" | "mcpToolCall" | "sleep"))
     else {
         return vec![ev];
     };
@@ -2920,6 +2934,19 @@ mod tests {
         assert!(d.finished);
         assert!(matches!(&ev[0], StreamEvent::Error { message } if message.contains("thread/resume") && message.contains("no rollout")));
         d.close();
+    }
+
+    /// `clock.sleep` in the shape of `generate-ts` 0.180.0 (not seen live)
+    #[test]
+    fn a_wait_codex_chose_is_a_row_while_it_lasts() {
+        let (mut d, _rx) = driver("t-sleep", None);
+        d.thread_id = Some("th-1".into());
+        let line = |m: &str| json!({"method": m, "params": {"threadId": "th-1", "turnId": "t", "item": {"type": "sleep", "id": "s1", "durationMs": 720000}}}).to_string();
+        let ev = d.on_line(&line("item/started"));
+        assert!(matches!(&ev[..], [StreamEvent::ToolStart { id, name, detail, .. }] if id == "s1" && name == "waiting" && detail == "12 min"), "{ev:?}");
+        let ev = d.on_line(&line("item/completed"));
+        assert!(matches!(ev.last(), Some(StreamEvent::ToolEnd { id, ok: true, .. }) if id == "s1"), "{ev:?}");
+        assert_eq!([wait_time(45_000), wait_time(5_400_000), wait_time(7_200_000)], ["45 s", "1 h 30 min", "2 h"]);
     }
 
     /// image items: `imageView` as captured from the real app-server 0.160.0

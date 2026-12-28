@@ -1000,6 +1000,8 @@ export interface Settings {
   /** Codex turns stream live through `codex app-server` (default on);
    *  off = `codex exec`, which prints a message only once it is complete */
   codex_live?: boolean;
+  /** Codex's Persistent can be picked in the chat (default off) */
+  codex_persistent?: boolean;
   /** experimental: a Claude turn takes its prompt on stdin so a queued message
    *  can join the running turn (default off; claude_steer.rs) */
   claude_live_steer?: boolean;
@@ -1101,6 +1103,8 @@ export interface ModelInfo {
   max_context_window?: number | null;
   /** the model the CLI runs when none is picked, where its listing says so */
   cli_default?: boolean;
+  /** lists Codex's persistent mode too (PERSISTENT in lib/models.ts) */
+  persistent?: boolean;
 }
 
 export interface UsageDay {

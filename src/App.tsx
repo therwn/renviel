@@ -181,7 +181,7 @@ import { bindingFor, bindingLabel, type BindingId } from "./lib/keybindings";
 import { ComputerUseAsk } from "./components/ComputerUseAsk";
 import { DeviceAsk } from "./components/DeviceAsk";
 import { captureErrorText, captureText, toastCaptureError } from "./lib/window-capture";
-import { defaultModelFor, forgetModels } from "./lib/models";
+import { defaultModelFor, forgetModels, persistentAllowed } from "./lib/models";
 import { forgetMade, leftBehind, terminalMayEnd } from "./lib/sign-in";
 import { toastFolderTrust } from "./components/FolderTrustCard";
 import { LoginLayer } from "./components/LoginScreen";
@@ -4086,6 +4086,7 @@ export default function App() {
               settingsModels={settings?.models}
               permModes={settings?.permissions}
               autoCompact={settings?.auto_compact}
+              persistent={persistentAllowed(settings)}
               followUp={settings?.follow_up}
               onSteerText={
                 canSteer({ running, provider: profiles.find((x) => x.id === active.profile_id)?.provider, settings })

@@ -367,6 +367,7 @@ fn info(slug: &str, name: Option<&str>, efforts: Vec<String>) -> ModelInfo {
         context_window: None,
         max_context_window: None,
         cli_default: false,
+        persistent: false,
     }
 }
 
@@ -980,7 +981,8 @@ fn codex_models(profile: Option<&Profile>, settings: &Settings) -> Vec<ModelInfo
 
 /// GPT-6.3 Astra lists this after "ultra" (codex 0.177.3 on), but it is a mode
 /// of work: a job of up to 24 hours that goes on past the request and can use
-/// up a plan. Never offered as a level or sent as one.
+/// up a plan. Never one of the levels: the chat offers it on its own, once
+/// the person turned it on in Settings (`Settings::codex_persistent`).
 pub(crate) const CODEX_PERSISTENT: &str = "persistent";
 
 fn parse_codex_models(out: &str) -> Vec<ModelInfo> {
@@ -1007,9 +1009,11 @@ fn parse_codex_models(out: &str) -> Vec<ModelInfo> {
             let efforts = m
                 .get("supported_reasoning_levels")
                 .and_then(|e| e.as_array())
-                .map(|a| a.iter().filter_map(|e| e.get("effort")?.as_str()).filter(|e| *e != CODEX_PERSISTENT).map(String::from).collect())
+                .map(|a| a.iter().filter_map(|e| e.get("effort")?.as_str()).map(String::from).collect::<Vec<_>>())
                 .unwrap_or_default();
+            let (long, efforts): (Vec<String>, Vec<String>) = efforts.into_iter().partition(|e| e == CODEX_PERSISTENT);
             let mut i = info(slug, m.get("display_name").and_then(|x| x.as_str()), efforts);
+            i.persistent = !long.is_empty();
             i.description = m.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string();
             i.default_effort = m.get("default_reasoning_level").and_then(|x| x.as_str()).filter(|e| *e != CODEX_PERSISTENT).map(String::from);
             i.context_window = m.get("context_window").and_then(|x| x.as_u64()).filter(|w| *w > 0);
@@ -1541,6 +1545,7 @@ mod tests {
         // GPT-6.3 Astra's day-long mode is not one of its levels
         let astra = parse_codex_models(r#"{"models":[{"slug":"gpt-6.3-astra","default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"medium"},{"effort":"ultra"},{"effort":"persistent"}]}]}"#);
         assert_eq!(astra[0].efforts, ["medium", "ultra"]);
+        assert!(astra[0].persistent && !m[0].persistent);
         assert!(parse_codex_models("error: unknown command").is_empty());
     }
 

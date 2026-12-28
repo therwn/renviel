@@ -302,6 +302,8 @@ interface Props {
   permModes?: Record<string, string>;
   /** Settings → Advanced "Renviel tools for agents" (show_visual among them); default on */
   agentTools?: boolean;
+  /** Codex's Persistent can be picked (Settings → Advanced) */
+  persistent?: boolean;
   /** agents may ask for pictures (Settings → Advanced → Images): "Make a
    *  picture" in the + menu */
   pictures?: boolean;
@@ -1119,6 +1121,7 @@ function toolIcon(name: string) {
     return <BookOpen className="size-3.5" />;
   if (name === "view_image" || name === "image_generation" || name === "image")
     return <ImageIcon className="size-3.5" />;
+  if (name === "waiting") return <Clock className="size-3.5" />;
   return <Plug className="size-3.5" />;
 }
 
@@ -1158,6 +1161,9 @@ function toolLabel(
     // an image the agent looked at / made (codex app-server items)
     case "view_image":
       return t("chat.stage.viewedImage", { target: first.split(/[\\/]/).pop() ?? first });
+    // Codex waits on purpose (its sleep tool)
+    case "waiting":
+      return t("chat.stage.waited", { target: first });
     case "image_generation":
       return first ? t("chat.stage.madeImageOf", { target: first }) : t("chat.stage.madeImage");
     case "image":
@@ -5353,6 +5359,7 @@ export default function Chat(props: Props) {
                 props.onFavorites ? (p, slug) => props.onFavorites!(toggleFavorite(props.modelFavorites, p, slug)) : undefined
               }
               openSignal={pickerSignal}
+              persistent={props.persistent}
               fast={
                 provider === "codex" && currentProfile && !currentProfile.endpoint
                   ? {

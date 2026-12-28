@@ -3104,7 +3104,7 @@ export function installDevMocks() {
               // the windows Codex's own catalog gives (2026-11-15): runs with
               // `context_window`, could take `max_context_window`
               { ...row("gpt-6.1-sol", "GPT-6.1 Sol", cx, "Latest frontier agentic coding model", "low"), cli_default: true, context_window: 500000, max_context_window: 872000 },
-              { ...row("gpt-6-astra", "GPT-6 Astra", cx, "Fast and capable", "low"), context_window: 272000, max_context_window: 872000 },
+              { persistent: true, ...row("gpt-6-astra", "GPT-6 Astra", cx, "Fast and capable", "low"), context_window: 272000, max_context_window: 872000 },
               { ...row("gpt-6-sol", "GPT-6 Sol", cx, "Previous frontier model", "medium"), context_window: 272000 },
             ];
           }

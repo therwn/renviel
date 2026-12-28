@@ -3240,7 +3240,8 @@ fn fork_session(session_id: String, upto: usize, state: State<AppState>) -> Resu
         profile_id: src.profile_id.clone(),
         cli_session_id: if native { src.cli_session_id.clone() } else { None },
         model: src.model.clone(),
-        effort: src.effort.clone(),
+        // (a copy doesn't start in Codex's persistent mode by itself)
+        effort: src.effort.clone().filter(|e| e != catalog::CODEX_PERSISTENT),
         last_model: src.last_model.clone(),
         context_used: None,
         context_window: None,
@@ -5730,6 +5731,7 @@ fn step_line(name: &str, detail: &str) -> String {
     let line = match name {
         "command" | "Bash" | "bash" | "shell" | "run_shell_command" => format!("$ {first}"),
         _ if first.is_empty() => name.to_string(),
+        "waiting" => format!("Waiting {first}"),
         _ => format!("{name} · {first}"),
     };
     if line.chars().count() > 90 {
@@ -6176,6 +6178,7 @@ fn list_models(provider: Provider, profile_id: Option<String>, state: State<AppS
                 context_window: None,
                 max_context_window: None,
                 cli_default: false,
+                persistent: false,
             })
             .collect());
     }
@@ -7272,6 +7275,10 @@ async fn run_turn(
     // `/compact` in a Codex session that has a thread: the app-server compacts
     // it (what Codex's own `/compact` does) instead of a turn reading the text
     let codex_compact = provider == Provider::Codex && prompt.trim() == "/compact" && session.cli_session_id.is_some();
+    // Codex's persistent mode needs the person near the Stop button
+    if unattended || codex_compact {
+        session.effort = session.effort.take().filter(|e| e != catalog::CODEX_PERSISTENT);
+    }
     // Renviel's memory goes with the custom instructions (memory.rs), once
     // per conversation where the CLI keeps it (`instructions_due`)
     let instructions = match memory::turn_block(&session, &settings) {

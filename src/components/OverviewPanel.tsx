@@ -22,7 +22,7 @@ import { useT } from "../i18n";
 import { cn } from "@/lib/utils";
 import { altKey, baseName } from "@/lib/platform";
 import { accountCaption, uniqueAccountName } from "@/lib/account-name";
-import { defaultModelFor, effortLabel, effortModel, effortOptionsFor, modelInUse, shownEffort, shownModel, useAccountModels, useConfiguredModel } from "@/lib/models";
+import { defaultModelFor, effortLabel, effortModel, effortOptionsFor, modelInUse, PERSISTENT, persistentAllowed, runsPersistent, shownEffort, shownModel, useAccountModels, useConfiguredModel } from "@/lib/models";
 import { sessionFiles } from "@/lib/session-history";
 import { providerSpec } from "../providers";
 import { permModeFor } from "@/lib/permission";
@@ -325,7 +325,7 @@ export function OverviewPanel({
   const model = modelId ? modelInUse(modelInfo, modelId) : null;
   const effort = provider
     ? listed
-      ? shownEffort(effortOptionsFor(provider, listed, effortModel(session.model ?? defaultModelFor(profile, settings?.models), modelId, configured)), session.effort, settings?.efforts?.[provider], modelInfo?.default_effort)
+      ? runsPersistent(session.effort, persistentAllowed(settings), modelInfo) ? PERSISTENT : shownEffort(effortOptionsFor(provider, listed, effortModel(session.model ?? defaultModelFor(profile, settings?.models), modelId, configured)), session.effort, settings?.efforts?.[provider], modelInfo?.default_effort)
       : (session.effort ?? settings?.efforts?.[provider] ?? null)
     : null;
   const permId = provider ? permModeFor(settings, provider, session) : undefined;

@@ -193,6 +193,24 @@ export function isThinkingOff(level: string | null | undefined): boolean {
   return v === "off" || v === "none";
 }
 
+/** Codex's day-long mode of work, sent where a level goes (catalog.rs
+ *  CODEX_PERSISTENT). Never one of a model's levels here: offered on its own
+ *  once it is on in Settings, on a model that lists it. */
+export const PERSISTENT = "persistent";
+
+type PersistentSettings = Pick<Settings, "codex_persistent" | "codex_live"> & { permissions?: Settings["permissions"] };
+
+/** Whether the chat may offer it: the switch, and a turn that can be steered
+ *  and stopped (engine::effort_for_model has the same rule) */
+export function persistentAllowed(s: PersistentSettings | null | undefined): boolean {
+  return !!s?.codex_persistent && (s.codex_live !== false || s.permissions?.codex === "supervised");
+}
+
+/** Whether a session with `effort` runs in it, on `model` */
+export function runsPersistent(effort: string | null | undefined, allowed: boolean, model: ModelInfo | undefined): boolean {
+  return effort === PERSISTENT && allowed && !!model?.persistent;
+}
+
 /** The name a level is shown by; null = a level of the model's own (shown
  *  as the CLI spells it). Both spellings of thinking off read "Off". */
 export function effortNameKey(level: string | null | undefined): I18nKey | null {
@@ -212,6 +230,8 @@ export function effortNameKey(level: string | null | undefined): I18nKey | null 
       return "chat.effort.name.max";
     case "ultra":
       return "chat.effort.name.ultra";
+    case PERSISTENT:
+      return "chat.effort.name.persistent";
     default:
       return null;
   }

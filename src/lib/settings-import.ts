@@ -207,6 +207,8 @@ const FIELDS: Record<keyof Settings, Check> = {
   automations: arrayOf(automation),
   checks,
   codex_live: bool,
+  // it can use up a plan: typed, then dropped (IMPORT_NEVER)
+  codex_persistent: bool,
   claude_live_steer: bool,
   claude_task_list: bool,
   // a permission (the renviel tools read other sessions): typed, then dropped (IMPORT_NEVER)
@@ -329,6 +331,8 @@ export function unshadowShortcuts(imported: Partial<Settings>): { imported: Part
 export const IMPORT_NEVER: readonly (keyof Settings)[] = [
   // this copy's own choice, like the finished tour: a file never flips it
   "usage_stats",
+  // a file never turns on what can use up a plan in one turn
+  "codex_persistent",
   "bins",
   "tools_dir",
   "permissions",

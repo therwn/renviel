@@ -1,5 +1,5 @@
 import type { Profile, Settings } from "../api";
-import { defaultModelFor } from "./models";
+import { defaultModelFor, persistentAllowed } from "./models";
 import { permModeFor } from "./permission";
 
 // What a chat reads from Settings, in one place for the two hosts that only
@@ -17,6 +17,7 @@ export function chatSettingsProps(settings: Settings | null, profile: Profile | 
     settingsModel: defaultModelFor(profile, settings?.models),
     settingsModels: settings?.models,
     settingsEffort: settings?.efforts?.[provider] ?? null,
+    persistent: persistentAllowed(settings),
     autoCompact: settings?.auto_compact,
     agentTools: settings?.agent_tools !== false,
     // "Make a picture" in the + menu (image_gen.rs is on unless switched off)

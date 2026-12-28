@@ -2515,6 +2515,7 @@ pub fn models_from_config(config: &[Value]) -> Vec<ModelInfo> {
                 context_window: None,
                 max_context_window: None,
                 cli_default: here,
+                persistent: false,
                 slug,
             }
         })

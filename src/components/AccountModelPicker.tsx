@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { api, type ModelInfo, type Profile, type Provider, type Settings } from "../api";
 import { providerName, providerSpec } from "../providers";
 import { accountLine, accountName } from "@/lib/account-name";
-import { defaultModelFor, effortLabel, effortModel, effortOptionsFor, favoriteModels, isFavorite, isThinkingOff, modelInUse, modelName, shownEffort, shownModel, unlistedModel, watchModelLists, type Configured } from "@/lib/models";
+import { defaultModelFor, effortLabel, effortModel, effortOptionsFor, favoriteModels, isFavorite, isThinkingOff, modelInUse, modelName, PERSISTENT, runsPersistent, shownEffort, shownModel, unlistedModel, watchModelLists, type Configured } from "@/lib/models";
 import { cliUpdateRefusal } from "@/lib/cli-updates";
 import { useInstallsRunning } from "@/lib/installs";
 import { IS_MAC, isLetterKey, isMod, modKey } from "@/lib/platform";
@@ -107,6 +107,7 @@ export function AccountModelPicker({
   onToggleFavorite,
   openSignal,
   fast,
+  persistent = false,
   onAddAccount,
 }: {
   profiles: Profile[];
@@ -154,6 +155,8 @@ export function AccountModelPicker({
   openSignal?: number;
   /** the session's Fast mode, on an account that has one (fast_mode.rs) */
   fast?: { on: boolean; onChange: (on: boolean) => void } | null;
+  /** Codex's Persistent may be offered (`persistentAllowed`) */
+  persistent?: boolean;
   /** "Add account…" at the foot of the models (App's Add account dialog) */
   onAddAccount?: () => void;
 }) {
@@ -235,8 +238,11 @@ export function AccountModelPicker({
   const shownInfo = shown ? models?.find((m) => m.slug === shown) : undefined;
   const effortOptions = effortOptionsFor(provider, models, effortModel(effective, shown, configured));
   const chosen = effort && effortOptions.includes(effort) ? effort : null;
-  const effLabel = shownEffort(effortOptions, effort, settingsEffort, shownInfo?.default_effort);
-  const effIdx = effLabel ? Math.max(0, effortOptions.indexOf(effLabel)) : 0;
+  // Codex's day-long mode stands beside the levels and looks like the strongest
+  const longOffered = provider === "codex" && persistent && !!shownInfo?.persistent;
+  const long = runsPersistent(effort, longOffered, shownInfo);
+  const effLabel = long ? PERSISTENT : shownEffort(effortOptions, effort, settingsEffort, shownInfo?.default_effort);
+  const effIdx = long ? effortOptions.length - 1 : effLabel ? Math.max(0, effortOptions.indexOf(effLabel)) : 0;
   // thinking off wears no effect: it is the absence of the ladder
   const effTier = isThinkingOff(effLabel) ? 0 : effortTier(effIdx, effortOptions.length);
 
@@ -569,6 +575,20 @@ export function AccountModelPicker({
           <RotateCcw className="size-3.5 w-4.5 shrink-0" aria-hidden />
           <span className="truncate">{t("chat.effort.useDefault")}</span>
         </button>
+      )}
+      {longOffered && (
+        <>
+          <div role="separator" className={LINE} />
+          <button type="button" role="menuitemcheckbox" aria-checked={long} tabIndex={-1} data-item="" data-testid="effort-persistent" onPointerMove={follow} onClick={() => setLevel(long ? null : PERSISTENT)} className={cn(ROW, "items-center gap-3")}>
+            <span className="min-w-0 flex-1">
+              {t("chat.effort.name.persistent")}
+              <span className="block text-caption leading-snug text-warn">{t("chat.effort.persistentDesc")}</span>
+            </span>
+            <span aria-hidden className={cn("relative h-4 w-7 shrink-0 rounded-full transition-colors", long ? "bg-warn" : "bg-foreground/20")}>
+              <span className={cn("absolute top-0.5 size-3 rounded-full bg-white shadow-sm transition-[left]", long ? "left-3.5" : "left-0.5")} />
+            </span>
+          </button>
+        </>
       )}
       {fast && (
         <>

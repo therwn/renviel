@@ -775,14 +775,23 @@ fn fill_efforts(map: &mut EffortMap, provider: Provider, models: &[crate::model:
             map.entry((provider, slug)).or_insert(levels);
         }
     };
+    // (Codex's persistent mode with them: `effort_for_model` lets it through
+    // only where the person asked for it)
+    let levels_of = |m: &crate::model::ModelInfo| {
+        let mut l = m.efforts.clone();
+        if m.persistent {
+            l.push(crate::catalog::CODEX_PERSISTENT.into());
+        }
+        l
+    };
     for m in models {
-        put(m.slug.clone(), m.efforts.clone());
+        put(m.slug.clone(), levels_of(m));
     }
     if !listed {
         return;
     }
     let default = match models.iter().find(|m| m.cli_default) {
-        Some(m) => Some(m.efforts.clone()),
+        Some(m) => Some(levels_of(m)),
         None => models.split_first().map(|(first, rest)| {
             first.efforts.iter().filter(|e| rest.iter().all(|m| m.efforts.contains(e))).cloned().collect()
         }),
@@ -844,11 +853,16 @@ fn effort_for_model(provider: Provider, session: &Session, settings: &Settings, 
     // since an always-thinking model keeps thinking with MAX_THINKING_TOKENS=0
     // and would lose its `--effort` (lib/models.ts onlyWhereListed)
     let guess_off = provider == Provider::Claude && levels.is_none();
-    let guessed = |e: &String| {
-        (guess_off && e == crate::model::THINKING_OFF) || (provider == Provider::Codex && e == crate::catalog::CODEX_PERSISTENT)
-    };
-    let chosen = session.effort.clone().filter(|e| crate::model::is_choice_id(e) && !guessed(e));
-    pick_effort(chosen, settings.effort(provider).filter(|e| !guessed(e)), levels.as_deref())
+    // Codex's persistent mode: only as this session's own pick, with its switch
+    // on, on a model known to list it, and over the app-server (Stop and
+    // steering reach the turn there)
+    let persistent = |e: &String| provider == Provider::Codex && e == crate::catalog::CODEX_PERSISTENT;
+    let long_ok = settings.codex_persistent
+        && levels.is_some()
+        && (settings.codex_live || crate::codex_rpc::policy(settings.permission(Provider::Codex)).supervised);
+    let guessed = |e: &String| guess_off && e == crate::model::THINKING_OFF;
+    let chosen = session.effort.clone().filter(|e| crate::model::is_choice_id(e) && !guessed(e) && (long_ok || !persistent(e)));
+    pick_effort(chosen, settings.effort(provider).filter(|e| !guessed(e) && !persistent(e)), levels.as_deref())
 }
 
 /// `applied_effort` for a turn of `profile`. An account on a custom endpoint
@@ -1146,7 +1160,9 @@ pub fn build_command_with(
     };
     let model = model_for_profile(profile, session, settings);
     let perm = settings.permission(profile.provider).to_string();
-    let effort = applied_effort_for(profile, session, settings);
+    // (persistent goes with the app-server's `turn/start` alone, never on a
+    // command line: `exec` can't be steered)
+    let effort = applied_effort_for(profile, session, settings).filter(|e| profile.provider != Provider::Codex || e != crate::catalog::CODEX_PERSISTENT);
     // folder trust (folder_trust.rs): what the folder's own project
     // configuration may do in this turn. Callers refuse a Refuse verdict
     // before building
@@ -9488,6 +9504,7 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
             context_window: None,
             max_context_window: None,
             cli_default: false,
+            persistent: false,
         };
         remember_model_efforts(
             Provider::Claude,
@@ -9576,6 +9593,7 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
                 context_window: None,
                 max_context_window: None,
                 cli_default: false,
+                persistent: false,
             }],
         );
         let settings = Settings::default();
@@ -10810,6 +10828,14 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
         let levels = || Some(lv(&["low", "persistent"]));
         assert_eq!(effort_for_model(Provider::Codex, &long, &saved, levels), None);
         assert_eq!(effort_for_model(Provider::Codex, &long, &saved, || None), None);
+        // … until its switch is on: this chat's own pick, on a model that lists it
+        saved.codex_persistent = true;
+        assert_eq!(effort_for_model(Provider::Codex, &long, &saved, levels).as_deref(), Some("persistent"));
+        assert_eq!(effort_for_model(Provider::Codex, &long, &saved, || None), None, "an unknown model");
+        assert_eq!(effort_for_model(Provider::Codex, &long, &saved, || Some(lv(&["low"]))), None);
+        assert_eq!(effort_for_model(Provider::Codex, &test_session(), &saved, levels), None, "never a default");
+        saved.codex_live = false;
+        assert_eq!(effort_for_model(Provider::Codex, &long, &saved, levels), None, "not through exec");
         assert_eq!(pick_effort(None, s("ultra"), Some(&lv(&["low", "high"]))), None);
         assert_eq!(pick_effort(s("max"), s("low"), Some(&lv(&["low", "high"]))), s("low"));
         assert_eq!(pick_effort(None, s("low"), Some(&[])), None, "model without levels");
@@ -10824,6 +10850,7 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
             context_window: None,
             max_context_window: None,
             cli_default: false,
+            persistent: false,
         };
         remember_model_efforts(
             Provider::Codex,
@@ -10877,6 +10904,7 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
             context_window: None,
             max_context_window: None,
             cli_default: true,
+            persistent: false,
         };
         let (_, mut paid, settings) = mcp_fixture(Provider::Grok, Path::new("/tmp/renviel-test-home"), None);
         paid.id = "effort-test-paid".into();
@@ -10915,6 +10943,7 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
             context_window: None,
             max_context_window: None,
             cli_default,
+            persistent: false,
         };
         let get = |map: &EffortMap, p: Provider, slug: &str| map.get(&(p, slug.to_string())).cloned();
         let mut map = EffortMap::new();

@@ -2549,6 +2549,17 @@ export default function SettingsModal({
                     apps={settings.computer_use_apps ?? []}
                   />
 
+                  <GroupTitle>{T("codexPersistent.section")}</GroupTitle>
+                  <Card>
+                    <Row label={T("codexPersistent.setting")} desc={T("codexPersistent.settingDesc")}>
+                      <Switch
+                        label={T("codexPersistent.setting")}
+                        checked={s.codex_persistent === true}
+                        onChange={(v) => set("codex_persistent", v)}
+                      />
+                    </Row>
+                  </Card>
+
                   <GroupTitle>{T("claudeSteer.section")}</GroupTitle>
                   <Card>
                     <Row label={T("claudeSteer.setting")} desc={T("claudeSteer.settingDesc")}>
