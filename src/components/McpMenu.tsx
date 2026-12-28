@@ -91,7 +91,8 @@ export function McpMenu({
     <DropdownMenuSub>
       <DropdownMenuSubTrigger data-testid="plus-mcp" className="whitespace-nowrap [&>svg:last-child]:ml-0">
         <Plug /> {t("composer.mcp")}
-        <span className={cn("ml-auto pl-3 text-caption", broken ? "text-warn" : "text-muted-foreground")}>
+        {/* room for the count at any number: a switch must not widen the menu */}
+        <span className={cn("ml-auto min-w-16 pl-3 text-right text-caption tabular-nums", broken ? "text-warn" : "text-muted-foreground")}>
           {broken ? t(broken === 1 ? "composer.mcp.keyMissing.one" : "composer.mcp.keyMissing.many", { n: broken }) : on ? t("composer.mcp.on", { n: on }) : ""}
         </span>
       </DropdownMenuSubTrigger>
