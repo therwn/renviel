@@ -43,9 +43,12 @@ export function compareProblem(a: Profile | null, b: Profile | null, task: strin
   return compareSidesProblem([a, b], task);
 }
 
-/** The sessions of a comparison group, in the order they were started. */
+/** The sessions of a comparison group, in the order they were started
+ *  (main.rs `side_started` keeps their times apart; sides made before it can
+ *  share one, and then their ids decide: never the list's own order, which
+ *  changes as they work and swapped A and B). */
 export function compareGroup<S extends SessionInfo>(sessions: S[], group: string): S[] {
-  return sessions.filter((s) => s.compare === group).sort((a, b) => a.created_at - b.created_at);
+  return sessions.filter((s) => s.compare === group).sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : 1));
 }
 
 export type SideStatus = "running" | "done" | "error" | "limit" | "waiting";

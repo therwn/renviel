@@ -365,6 +365,9 @@ describe("Compare", () => {
     const a = side("a", 1, "g", [msg("user", "text", "go"), msg("system", "usagelimit", "limit")]);
     const other = side("o", 0, "h", []);
     expect(compareGroup([b, other, a], "g").map((x: { id: string }) => x.id)).toEqual(["a", "b"]);
+    // two made in the same second keep their places, whichever moved last
+    const twin = side("c", 2, "g", []);
+    for (const list of [[a, b, twin], [twin, b, a]]) expect(compareGroup(list, "g").map((x: { id: string }) => x.id)).toEqual(["a", "b", "c"]);
     expect(sideStatus(a, false)).toBe("limit");
     expect(sideStatus(b, false)).toBe("done");
     expect(sideStatus(b, true)).toBe("running");

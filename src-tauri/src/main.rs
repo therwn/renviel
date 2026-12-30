@@ -9519,12 +9519,25 @@ fn create_worktree_session(
     let included = if opts.include { worktrees::include_into(&wt, &start) } else { None };
     let base = create_session(profile_id, start.to_string_lossy().into_owned(), state.clone())?;
     let mut store = state.store.lock().unwrap();
+    let started = side_started(
+        base.created_at,
+        store.sessions.values().filter(|s| compare.is_some() && s.compare == compare).map(|s| s.created_at),
+    );
     let s = store.sessions.get_mut(&base.id).ok_or("session not found")?;
+    s.created_at = started;
     s.worktree = Some(wt);
     s.compare = compare;
     let snap = s.clone();
     store.save_session(&snap);
     Ok(worktrees::Branched { session: snap, included })
+}
+
+/// When a side of a comparison counts as started: after every side already in
+/// its `group`. They are made within one second of each other, and the
+/// comparison shows them in the order they were started (lib/compare.ts): with
+/// equal times A and B changed places as soon as one of them moved on.
+fn side_started(now: i64, group: impl Iterator<Item = i64>) -> i64 {
+    group.map(|t| t + 1).max().map_or(now, |next| next.max(now))
 }
 
 /// A worktree for a session that starts in `dir`: the folder the session then
@@ -13092,6 +13105,16 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_comparisons_sides_keep_the_order_they_were_started_in() {
+        let started = |now, group: &[i64]| super::side_started(now, group.iter().copied());
+        assert_eq!(started(100, &[]), 100);
+        // two and three made within the same second
+        assert_eq!(started(100, &[100]), 101);
+        assert_eq!(started(100, &[101, 100]), 102);
+        assert_eq!(started(140, &[100, 101]), 140);
+    }
+
     /// off as a fallback value: nothing is stored
     #[cfg(target_os = "macos")]
     #[test]
