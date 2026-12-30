@@ -2,6 +2,7 @@
 // the exact line stays in the opened row.
 import { describe, expect, it } from "vitest";
 import { commandLabel, unwrapShell } from "./lib/command-label";
+import { stepLabel } from "./lib/tool-label";
 import { setCurrentLanguage, tt } from "./i18n";
 
 describe("command labels", () => {
@@ -30,6 +31,29 @@ describe("command labels", () => {
     expect(say(`python3 /Users/me/scripts/fix.py --dry`)).toBe("Ran fix.py");
     expect(say(`cat package.json | jq .version`)).toBe("Read package.json");
     expect(say(`FOO=1 curl -s https://example.com/a/b`)).toBe("Ran curl");
+  });
+
+  it("tells a file written with cat from one read", () => {
+    // seen 2026-12-30: "Read <<'EOF'" for tests that were being added
+    const added = `cat >> test/cart.test.js <<'EOF'\ntest("keeps", () => {});\nEOF\nnpm test`;
+    expect(say(added)).toBe("Edited cart.test.js");
+    expect(stepLabel(`$ ${added}`, tt)).toBe("Editing cart.test.js");
+    expect(say(`/bin/zsh -lc "cd /Users/me/shop && cat > src/cart.js <<'EOF'\nexport {};\nEOF"`)).toBe("Wrote cart.js");
+    expect(say(`cat <<EOF >"docs/my notes.md"\nhi\nEOF`)).toBe("Wrote my notes.md");
+    expect(say(`head -20 a.log > b.log`)).toBe("Wrote b.log");
+    expect(say(`cat a.log 2> errors.txt`)).toBe("Read a.log");
+  });
+
+  it("never takes the shell's own marks for a file", () => {
+    expect(say(`python3 - <<'EOF'\nprint(1)\nEOF`)).toBe("Ran python3");
+    expect(say(`node --input-type=module << EOF\n1\nEOF`)).toBe("Ran node");
+    expect(say(`cat <<'EOF'\nhello\nEOF`)).toBe("Ran cat");
+    expect(say(`grep -c x <<<"some text"`)).toBe("Searched for “x”");
+    expect(say(`ls -la 2>/dev/null`)).toBe("Listed the files");
+    expect(say(`cat package.json 2>/dev/null`)).toBe("Read package.json");
+    expect(say(`tail -5 app.log >/dev/null 2>&1`)).toBe("Read app.log");
+    expect(say(`wc -l < src/lib/a.ts`)).toBe("Read a.ts");
+    expect(say(`rg "a > b" src`)).toBe("Searched for “a > b”");
   });
 
   it("speaks Turkish too", () => {

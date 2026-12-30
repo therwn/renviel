@@ -19,12 +19,24 @@ export function unwrapShell(cmd: string): string {
   return rest.trim();
 }
 
-/** words of one simple command, quotes taken off (good enough for a label) */
-function words(s: string): string[] {
-  const out: string[] = [];
-  const re = /"((?:\\.|[^"\\])*)"|'([^']*)'|(\S+)/g;
-  for (let m = re.exec(s); m; m = re.exec(s)) out.push(m[1] ?? m[2] ?? m[3]);
-  return out;
+/** One simple command, good enough for a label: its words with the quotes
+ *  taken off, and apart from them what the shell keeps for itself, so a
+ *  heredoc's `<<'EOF'` or a `2>/dev/null` is never taken for a file: the file
+ *  the output goes into (`>`, or added to it with `>>`) and the one the input
+ *  comes from (`<`). */
+function parse(s: string): { words: string[]; into: string; adds: boolean; from: string } {
+  const r = { words: [] as string[], into: "", adds: false, from: "" };
+  const re =
+    /<<[<-]?\s*(?:"(?:\\.|[^"\\])*"|'[^']*'|\S+)|(\d*|&)(>>|>\||>|<)\s*(?:&\S*|"((?:\\.|[^"\\])*)"|'([^']*)'|([^\s<>]+))|"((?:\\.|[^"\\])*)"|'([^']*)'|([^\s<>]+)/g;
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    const word = m[6] ?? m[7] ?? m[8];
+    if (word !== undefined) r.words.push(word);
+    const file = m[3] ?? m[4] ?? m[5];
+    if (!file || /^(\/dev\/.*|nul|\$null)$/i.test(file)) continue;
+    if (m[2] === "<") r.from = file;
+    else if (m[1] !== "2") [r.into, r.adds] = [file, m[2] === ">>"];
+  }
+  return r;
 }
 
 /** the command that does the work: after `cd … &&` / `;`, before a pipe */
@@ -43,7 +55,8 @@ const clip = (s: string, n = 40) => (s.length > n ? `${s.slice(0, n - 1)}…` : 
 /** a few plain words for `cmd`; falls back to the program's name */
 export function commandLabel(cmd: string, t: T): string {
   const line = mainPart(unwrapShell(cmd));
-  let w = words(line);
+  const { words, into, adds, from } = parse(line);
+  let w = words;
   // leading `FOO=bar`, `sudo`, `timeout 30`, `env`
   while (w.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]) || ["sudo", "env", "command", "time", "nice"].includes(w[0])))
     w = w.slice(1);
@@ -56,6 +69,14 @@ export function commandLabel(cmd: string, t: T): string {
   const sub = plain[0] ?? "";
   // anything else: the program's name (its arguments are mostly paths and flags)
   const run = () => t("chat.cmd.ran", { target: clip(prog) });
+  // a command that reads; one whose output goes into a file writes that file
+  // (`cat >> a.test.js <<'EOF'` is how agents add to one)
+  const read = (file: string) =>
+    into
+      ? t(adds ? "chat.stage.edited" : "chat.stage.wrote", { target: clip(base(into)) })
+      : file
+        ? t("chat.cmd.read", { target: clip(file) })
+        : run();
 
   switch (prog) {
     case "ls":
@@ -70,9 +91,9 @@ export function commandLabel(cmd: string, t: T): string {
     case "nl":
     case "bat":
     case "wc":
-      return last ? t("chat.cmd.read", { target: clip(last) }) : run();
+      return read(last || (from && base(from)));
     case "sed":
-      return args.includes("-n") && last ? t("chat.cmd.read", { target: clip(last) }) : run();
+      return args.includes("-n") ? read(last) : run();
     case "rg":
     case "grep":
     case "ag":
