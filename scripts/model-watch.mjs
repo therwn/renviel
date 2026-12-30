@@ -38,7 +38,7 @@ export const LOOKED_AT = {
   claude: { version: "2.1.358", on: "2026-12-28" },
   opencode: { version: "1.19.6", on: "2026-12-28" },
   copilot: { version: "1.0.129", on: "2026-12-28" },
-  grok: { version: "2.0.25", on: "2026-12-28" },
+  grok: { version: "2.0.31", on: "2026-12-30" },
   pi: { version: "1.12.0", on: "2026-12-28" },
   antigravity: { version: "1.5.2", on: "2026-12-28", hold: "the version Renviel installs (installer.rs); a move needs a signed-in try first" },
 };
