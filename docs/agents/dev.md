@@ -67,7 +67,7 @@ Developer ID identity tauri falls back to ad-hoc signing
   effort control's Max animation. `import.meta.env.DEV` only;
   release bundles never contain it.
 - **Tests**: `npm test` = vitest (DOM-free smoke tests in `src/*.test.ts`,
-  `.claude/**` excluded), plus the site's own (`backend/test/`) where its
+  `**/.claude/**` excluded), plus the site's own (`backend/test/`) where its
   repository is checked out at `backend/`. Tests
   asserting localized text must call `setCurrentLanguage` ("system"
   follows `navigator.language`, which Node takes from `LANG`).

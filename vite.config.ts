@@ -28,8 +28,9 @@ export default defineConfig({
   // (release.sh exports it) to import.meta.env.
   envPrefix: ["VITE_", "TAURI_ENV_"],
   test: {
-    // agent worktrees live in .claude/worktrees (a full copy of the repo each)
-    exclude: [...configDefaults.exclude, ".claude/**"],
+    // agent worktrees live in .claude/worktrees (a full copy of the repo each),
+    // the site's own in backend/.claude
+    exclude: [...configDefaults.exclude, "**/.claude/**"],
     // chrome.test.ts reads the theme tokens (styles.css?raw) — Vitest
     // hands every other CSS import an empty module
     css: { include: [/styles\.css/] },
