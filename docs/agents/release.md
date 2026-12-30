@@ -8,9 +8,21 @@ Moved verbatim from `AGENTS.md` (Release / CI) on 2026-11-26; the index is in `A
   Before a release also `cargo audit` (in src-tauri; a local install:
   `cargo install cargo-audit --locked`) and `npm audit --omit=dev`: read each
   finding, take the fix when one exists, and don't release over one that is reachable.
-  There is no release workflow: releases are built here and uploaded to the
-  PUBLIC releases repo, whose Releases storage/downloads cost nothing and
-  use no Actions minutes.
+  There is no release workflow: releases are built here and uploaded to this
+  repository's Releases, whose storage/downloads cost nothing and use no
+  Actions minutes.
+- **Releases are in this repository** (since 0.0.78; owner, 2026-12-30: one
+  repository, and copies up to 0.0.77 needn't get updates). Those looked for them
+  in a repository of their own, from when the source was private: whoever has one
+  installs a newer version by hand, once. `CHANGELOG.md` keeps the notes up to
+  0.0.77; 0.0.71 to 0.0.77 are releases here too, notes only, so that What's new
+  and the site's release notes don't start empty.
+  **A release's tag** is GitHub's, made when the draft is published, on the commit
+  the files were built from: release.sh wants a clean tree at a commit that is on
+  `main` at GitHub, looks again after the last build, and refuses a tag that is on
+  another commit (`src/release-tag.test.ts`). **Push first, then build.** Nothing
+  reads the tags, and a tag starts no workflow. The `beta` tag is only the feed's
+  and names no build.
 - **Releases are built on the dev Mac, for both OSes** (no Actions minutes):
   `src-tauri/scripts/release.sh vX.Y.Z [--publish|--dry-run] [--notes FILE]`
   (or `RELEASE_NOTES=FILE`; unknown args fail; tag = `v<tauri
@@ -40,8 +52,8 @@ Moved verbatim from `AGENTS.md` (Release / CI) on 2026-11-26; the index is in `A
   `renviel`), and the script signs a probe file before it builds. The script has rustc (`RUSTFLAGS`)
   and, for Windows, clang-cl (`TARGET_CFLAGS`) write neutral names instead of
   the build Mac's folders, and stops when a built program still holds the home
-  folder (`no_home_paths`, `src/release-paths.test.ts`). It creates/reuses a draft in the
-  PUBLIC `therwn/renviel-releases`, uploads the .dmg / `.app.tar.gz` /
+  folder (`no_home_paths`, `src/release-paths.test.ts`). It creates/reuses a draft in
+  `therwn/renviel`, uploads the .dmg / `.app.tar.gz` /
   `x64-setup.exe` (+ `.sig`) files and a `latest.json` for every platform
   (`windows-x86_64[-nsis]` → the NSIS .exe), and `--publish` un-drafts it
   and copies `latest.json` to the rolling `beta` release only when its
@@ -66,8 +78,9 @@ Moved verbatim from `AGENTS.md` (Release / CI) on 2026-11-26; the index is in `A
   and the site's downloads follow it): check `gh release view --json
   isLatest` afterwards and `gh release edit <tag> --latest` if needed.
   The beta feed never moves backwards (`betaVerdict`). Rerunning for a tag
-  that is already published re-uploads with `--clobber` (no draft stage: its
-  files change as they upload, `latest.json` last). Everything before
+  that is already published needs the same commit and `--publish`, and
+  re-uploads with `--clobber` (no draft stage: its files change as they
+  upload, `latest.json` last). Everything before
   the upload is local and fails closed (a failed build or notarization
   publishes nothing); `--dry-run` builds and signs both macOS targets and
   the Windows installer and uploads nothing, but it can't catch a build that
@@ -81,8 +94,7 @@ Moved verbatim from `AGENTS.md` (Release / CI) on 2026-11-26; the index is in `A
   (`security find-identity -v -p codesigning`), `~/.tauri/renviel.key` and
   its keychain password, the notary key + issuer (the script stops at once without them), the Windows
   toolchain in `~/.renviel-build`, the three rust targets, `gh` with push
-  access to the releases repo; (3) the server's own checks (`backend/AGENTS.md`); (4) the releases repo's README
-  and the published release's age against `git log --since`; (5) `npm run
+  access to this repository; (3) the server's own checks (`backend/AGENTS.md`); (4) the published release's age against `git log --since`; (5) `npm run
   model-watch` (below) says "No drift found", or each finding was looked at;
   (6) the same for `npm run catalog-watch`.
   **`npm run model-watch`** (`scripts/model-watch.mjs`, Node, no
@@ -143,12 +155,8 @@ Moved verbatim from `AGENTS.md` (Release / CI) on 2026-11-26; the index is in `A
   three installers answer 200 with their sizes, then (after the site deploy)
   the live `/download/*` routes land on them. GitHub keeps the reused
   release's `published_at` (the 2026-09-26 date on its page); that is only
-  cosmetic. The releases repo's README is NOT in this repo: it follows the
-  site's copy rules (no CLI count; "another provider", never "another
-  account", at a limit) and was corrected 2026-10-02 through
-  `gh api -X PUT repos/therwn/renviel-releases/contents/README.md`; since
-  2026-12-25 it is an icon, one sentence and three download buttons (pictures in
-  its `.github/`). This repo's README has the same look: its pictures are
+  cosmetic. The README follows the site's copy rules (no CLI count; "another
+  provider", never "another account", at a limit); its pictures are
   `docs/images/`, a light and a dark one each, the session taken from
   `npm run dev` with `?shot&pr=clean&lang=en&theme=light` in a 1200x660 window at 2x.
 - **Package manifests (drafts only)** (`packaging/`; 2026-10-10): a Homebrew cask

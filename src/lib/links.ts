@@ -1,5 +1,5 @@
-// Public URLs. The website is a repository of its own; downloads live in the
-// releases repository.
+// Public URLs. The website is a repository of its own; the releases are the
+// source repository's.
 import { currentLang, type Lang } from "../i18n";
 
 /** Whether the source repository can be opened by anyone. While it can't, no
@@ -11,7 +11,7 @@ export const LINKS = {
   privacy: "https://renviel.com/privacy",
   terms: "https://renviel.com/terms",
   source: "https://github.com/therwn/renviel",
-  releases: "https://github.com/therwn/renviel-releases/releases",
+  releases: "https://github.com/therwn/renviel/releases",
   contact: "https://renviel.com/contact",
 } as const;
 

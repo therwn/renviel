@@ -1,6 +1,6 @@
 // What's new, inside the app (owner, 2026-10-27: the profile menu's item
 // opened the releases page in the browser). The notes are the releases' own
-// (whats_new.rs reads them from the public releases repo); the running
+// (whats_new.rs reads them from the releases on GitHub); the running
 // version wears a "This version" tag. Opened from anywhere with
 // `openWhatsNew()` — the dialog lives once in App.
 import { useEffect, useState } from "react";

@@ -11087,12 +11087,12 @@ fn build_info(app: AppHandle) -> BuildInfo {
     BuildInfo { version: app.package_info().version.to_string(), built: build_ts() }
 }
 
-/// Release feed per channel. Stable = the GitHub "latest" release; beta = a
-/// rolling release tagged `beta` (GitHub's /latest skips prereleases).
+/// Release feed per channel, in this repository's releases. Stable = the
+/// GitHub "latest" release; beta = a rolling release tagged `beta` (GitHub's /latest skips prereleases).
 fn update_endpoint(channel: &str) -> &'static str {
     match channel {
-        "beta" => "https://github.com/therwn/renviel-releases/releases/download/beta/latest.json",
-        _ => "https://github.com/therwn/renviel-releases/releases/latest/download/latest.json",
+        "beta" => "https://github.com/therwn/renviel/releases/download/beta/latest.json",
+        _ => "https://github.com/therwn/renviel/releases/latest/download/latest.json",
     }
 }
 

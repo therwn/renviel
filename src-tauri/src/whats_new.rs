@@ -8,11 +8,11 @@
 use serde::Serialize;
 use serde_json::Value;
 
-const API: &str = "https://api.github.com/repos/therwn/renviel-releases/releases?per_page=20";
+const API: &str = "https://api.github.com/repos/therwn/renviel/releases?per_page=20";
 /// The update feed: the newest release's notes in a plain download, without
 /// the API's 60 requests an hour per address (an office, a VPN or a mobile
 /// network shares one address, and What's new opened empty there).
-const FEED: &str = "https://github.com/therwn/renviel-releases/releases/latest/download/latest.json";
+const FEED: &str = "https://github.com/therwn/renviel/releases/latest/download/latest.json";
 /// how many releases the dialog lists
 const SHOWN: usize = 8;
 /// a body's notes, at most (they are a few hundred characters in practice)

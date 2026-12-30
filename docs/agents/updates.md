@@ -6,7 +6,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   2026-12-08: `main::update_relaunch` restarts) —
   `plugins.updater.pubkey` in tauri.conf.json pairs with the minisign
   private key at `~/.tauri/renviel.key` (never
-  committed). Feeds live in the PUBLIC repo `therwn/renviel-releases`:
+  committed). Feeds live in this repository's releases, `therwn/renviel`:
   stable = `/releases/latest/download/latest.json`, beta =
   `/releases/download/beta/latest.json` (`main::update_endpoint`).
   **Versions: 0.0.x, one more per release, and the app is a beta** (owner,
@@ -30,7 +30,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   takes no update at all (`official_build`: a copy built from source would be
   replaced by the official app at its next launch; `RENVIEL_OFFICIAL=1` tries
   it); About says to pull and build again in place of Check now. About shows the build
-  date (`build_info`). The code repo carries no git tags.
+  date (`build_info`). Since 0.0.78 each release has a tag here, on the commit it
+  was built from; no code reads them.
 - **Updates in the app** (owner, 2026-12-01, replacing the 2026-10-27 card +
   stage dialog; `lib/update.ts` store, `components/UpdateCard.tsx`,
   `LaunchUpdate.tsx`, `RenvielMark.tsx` (+ `RelaunchCover`),
@@ -289,7 +290,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   only its block in the notes, and its strings in the locale files (i18n.ts
   falls back to English key by key).
 - **Public links** (`src/lib/links.ts`): website / privacy / terms on
-  renviel.com, the docs, releases in the releases repo. The site and the docs
+  renviel.com, the docs, the source and its releases. The site and the docs
   ignore Accept-Language: open them through `websiteUrl` / `legalUrl` /
   `docsUrl` / `faqUrl`, which add `?lang=tr`. `reportIssueUrl` opens
   renviel.com/contact prefilled with version + OS only (+ the UI language).

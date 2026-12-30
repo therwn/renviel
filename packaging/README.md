@@ -42,8 +42,8 @@ node packaging/generate.mjs --dir "$out" --out "$PWD/packaging/out"
    fails its checksum and winget's validation rejects the manifest. Submit a
    manifest only for a release that won't be rerun, and render it again if it is.
 2. **Homebrew's main repository has a notability bar** (the project's GitHub
-   repository must have enough stars / forks / watchers). The releases repository
-   is not the code repository, so a personal tap is the realistic first step.
+   repository must have enough stars / forks / watchers), so a personal tap is the
+   realistic first step.
 3. **winget**: Windows has no code-signing certificate here, so Microsoft's
    validation (Defender / SmartScreen reputation) may flag the installer; the
    NSIS uninstall registry key (`ProductCode`) was not checked and is left out, so

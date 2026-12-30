@@ -281,7 +281,7 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   them): an agent's face draws its round glow on a span (`AgentAvatar`:
   WebKit drew an `<svg>`'s box-shadow square); the profile row has one
   chevron and no gear (Settings is in its menu); What's new opens in the app
-  (`WhatsNewDialog`, `whats_new.rs`: the public releases repo's notes for the
+  (`WhatsNewDialog`, `whats_new.rs`: the releases' notes on GitHub for the
   0.x line, read from Rust, without release.sh's download / first-launch
   sections and its "What's new" headings); the right and bottom docks open
   and close AT ONCE (owner, 2026-11-15, reversing the slide of 2026-10-27:

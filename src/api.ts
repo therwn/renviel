@@ -2117,7 +2117,7 @@ export const api = {
   /** a folder or file in one of them (the terminal takes the folder) */
   openInApp: (path: string, target: OpenTargetId) => invoke<void>("open_in_app", { path, target }),
   buildInfo: () => invoke<BuildInfo>("build_info"),
-  /** the releases' notes, newest first (the public releases repo, via Rust) */
+  /** the releases' notes, newest first (from GitHub, via Rust) */
   /** the notes in `lang` (a release without a block for it: English) */
   whatsNew: (lang: string) => invoke<ReleaseNotes[]>("whats_new", { lang }),
   /** editor read: LF text + the file's line-break style + its on-disk

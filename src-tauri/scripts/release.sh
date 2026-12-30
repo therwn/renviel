@@ -12,11 +12,15 @@
 # notarized (Apple checks the app inside it too) and stapled. Windows: built
 # here with cargo-xwin + NSIS (src-tauri/scripts/setup-windows-build.sh once);
 # Windows has no code-signing cert, so SmartScreen asks once. Updater bundles
-# are signed with ~/.tauri/renviel.key (password in the keychain). Everything goes to a draft release in
-# the PUBLIC therwn/renviel-releases (the app's updater endpoints point there)
-# with a latest.json for every platform; --publish un-drafts it and copies
-# latest.json to the rolling `beta` feed unless that feed already offers a
-# newer version (a stable hotfix after a newer beta must not move it back).
+# are signed with ~/.tauri/renviel.key (password in the keychain). Everything
+# goes to a draft release in the source's own repository (the app's updater
+# endpoints point there) with a latest.json for every platform; --publish
+# un-drafts it and copies latest.json to the rolling `beta` feed unless that
+# feed already offers a newer version (a stable hotfix after a newer beta must
+# not move it back).
+#
+# The release's tag names the commit its files were built from, so a release
+# needs a clean tree at a commit that is on GitHub's main (--dry-run doesn't).
 #
 # The notes file (plain Markdown) is English first; other languages may
 # follow, each opened by a line `<!-- lang: tr -->` — the app's What's new and
@@ -26,7 +30,7 @@
 # page, so write them there then. --required writes `required: true` into the
 # feed: the app's update card then offers no "Remind me later".
 #
-# Needs: gh signed in with write access to therwn/renviel-releases, and the
+# Needs: gh signed in with write access to therwn/renviel, and the
 # App Store Connect API key: APPLE_API_KEY_PATH (default: the first
 # ~/.tauri/notary/AuthKey_*.p8; key id from its name, or APPLE_API_KEY_ID)
 # plus APPLE_API_ISSUER (or the file ~/.tauri/notary/issuer).
@@ -56,8 +60,27 @@ if [ -n "$NOTES" ]; then
   # absolute before the cd below — the path is relative to where this started
   NOTES="$(cd "$(dirname "$NOTES")" && pwd)/$(basename "$NOTES")"
 fi
-REPO=therwn/renviel-releases
+REPO=therwn/renviel
 cd "$(dirname "$0")/../.."
+
+# the tag can only name a commit: nothing here may differ from it, now or when
+# the last build is done (an edit while it runs would be in the files)
+commit=$(git rev-parse HEAD)
+same_as_commit() {
+  [ -z "$(git status --porcelain)" ] || fail "the tree has changes that aren't committed: $(git status --porcelain | head -3 | tr '\n' ' ')"
+  [ "$(git rev-parse HEAD)" = "$commit" ] || fail "HEAD moved while this ran: the files were built from $commit"
+}
+# …and one people can open: on GitHub's main, with no other commit under this tag
+tag_is_free() {
+  local on_main tagged
+  on_main=$(gh api "repos/$REPO/compare/$commit...main" --jq .status 2>/dev/null) || on_main=
+  case "$on_main" in identical | ahead) ;; *) fail "commit $commit isn't on $REPO's main: push it first" ;; esac
+  # gh prints GitHub's answer for a missing tag too, so only its exit code counts
+  tagged=$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null) || return 0
+  [ "$tagged" = "$commit" ] || fail "$TAG is published from another commit ($tagged): raise the version"
+  # new files under the beta feed's old signatures: only --publish puts that right
+  [ "$MODE" = --publish ] || fail "$TAG is published already: rebuild it with --publish, or raise the version"
+}
 
 # the notes as the release page shows them (other languages folded away), made
 # before the long build: a mistyped `<!-- lang: … -->` stops here
@@ -89,6 +112,8 @@ if [ "$MODE" != --dry-run ]; then
   [ -n "$issuer" ] || fail "APPLE_API_ISSUER not set (or ~/.tauri/notary/issuer)"
   notary=(--key "$key" --key-id "$key_id" --issuer "$issuer")
   gh auth status >/dev/null 2>&1 || fail "gh isn't signed in"
+  same_as_commit
+  tag_is_free
   # warned before the long build, so there's time to Ctrl-C and add them
   [ -n "$NOTES" ] || echo "warning: no --notes FILE / RELEASE_NOTES — the update dialog will only point at the release page" >&2
 fi
@@ -180,6 +205,7 @@ if [ "$MODE" = --dry-run ]; then
   exit 0
 fi
 
+same_as_commit
 for s in "${submissions[@]}"; do
   id="${s%%:*}" dmg="${s#*:}"
   xcrun notarytool wait "$id" "${notary[@]}" --timeout 2h
@@ -221,11 +247,13 @@ EOF
 release_id=$(gh api "repos/$REPO/releases?per_page=30" --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -1)
 if [ -z "$release_id" ]; then
   prerelease=$([[ "$TAG" == *-* ]] && echo true || echo false)
-  release_id=$(gh api "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish=main \
+  release_id=$(gh api "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish="$commit" \
     -f name="Renviel $TAG" -F body=@"$out/notes.md" -F draft=true -F prerelease="$prerelease" --jq .id)
-elif [ -n "$NOTES" ]; then
-  # a rerun with (new) notes: keep the page in step with the feed's notes
-  gh api -X PATCH "repos/$REPO/releases/$release_id" -F body=@"$out/notes.md" >/dev/null
+else
+  # a rerun: the draft's tag goes to the commit of the new files
+  gh api -X PATCH "repos/$REPO/releases/$release_id" -f target_commitish="$commit" >/dev/null
+  # …and with (new) notes, the page stays in step with the feed's
+  [ -z "$NOTES" ] || gh api -X PATCH "repos/$REPO/releases/$release_id" -F body=@"$out/notes.md" >/dev/null
 fi
 gh release upload "$TAG" -R "$REPO" --clobber \
   "$out"/*.dmg "$out"/*.app.tar.gz "$out"/*.app.tar.gz.sig \
