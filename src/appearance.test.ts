@@ -304,3 +304,10 @@ describe("a session window's look", () => {
     expect(ring![0]).toBeGreaterThan(ring![2]);
   });
 });
+
+describe("an empty text box under Settings → Zoom", () => {
+  it("has a hint exactly as wide as the box: WebKit made it wider and drew a scrollbar", () => {
+    // measured in a WKWebView at 110% and 125%: 453px of box, 559px of hint
+    expect(css).toContain("textarea::placeholder { min-width: 100%; max-width: 100%; }");
+  });
+});

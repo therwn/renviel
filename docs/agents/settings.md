@@ -222,7 +222,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   item a small swatch window) and the accent a grid of swatches eight to a row,
   both in one "Colours" card, so either list can grow without crowding the
   page. Settings → Zoom is the webview's page zoom, which scales the Settings
-  dialog too (measured in a WKWebView harness at pageZoom 1.25); the browser
+  dialog too (measured in a WKWebView harness at pageZoom 1.25; WebKit counts
+  it twice in the width of a text box's hint, which styles.css holds to the
+  box, 2026-12-30); the browser
   mock has no page zoom, and a CSS-zoom stand-in was tried and dropped (its
   `100vh` doesn't shrink, so the dialog overflowed). **Chat text** (same day):
   code in prose (`` `like this` ``) and the chat's labels (tool rows, model

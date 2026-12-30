@@ -581,6 +581,12 @@ body {
 ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklab, var(--foreground) 28%, transparent); }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 
+/* WebKit counts the page zoom twice in the width of a text box's hint (macOS
+   26, measured 2026-12-30): at Settings → Zoom 110% and 125% it was wider than
+   its box, which put a scrollbar under an empty message box, and below 100% it
+   wrapped early. The box's own width, neither more nor less. */
+textarea::placeholder { min-width: 100%; max-width: 100%; }
+
 /* number fields without the browser's spin arrows (the app's fields have
    none; typing and ↑ / ↓ still step), and a time field's clock icon as quiet
    as the field's other marks (WebView2 draws one, WKWebView doesn't) */
