@@ -151,7 +151,7 @@ export function AccountModelPicker({
   favorites?: Settings["model_favorites"];
   /** star / unstar a model (absent: the stars are shown, not changed) */
   onToggleFavorite?: (provider: Provider, slug: string) => void;
-  /** a new number opens the panel (⌘⇧M in the chat) */
+  /** a new number opens the panel (⌘⇧M in the chat and on the start view) */
   openSignal?: number;
   /** the session's Fast mode, on an account that has one (fast_mode.rs) */
   fast?: { on: boolean; onChange: (on: boolean) => void } | null;
@@ -211,7 +211,7 @@ export function AccountModelPicker({
     setOpen(true);
   };
   const close = () => setOpen(false);
-  // ⌘⇧M: the chat asks for the models (never on the first render)
+  // ⌘⇧M: the chat or the start view asks for the models (never on the first render)
   const seenSignal = useRef(openSignal);
   useEffect(() => {
     if (openSignal === seenSignal.current) return;

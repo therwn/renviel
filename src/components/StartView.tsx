@@ -31,7 +31,8 @@ import { COMPOSER_FRAME, COMPOSER_LINE, COMPOSER_ROW, LINE_CHIP, LINE_LEFT, ROUN
 import { MicButton } from "./MicButton";
 import { useDictation } from "@/hooks/useDictation";
 import { enterKey } from "@/lib/ime";
-import { isMod, modKey, baseName } from "@/lib/platform";
+import { dialogOpen, pageOver } from "@/lib/layers";
+import { inTerminal, isLetterKey, isMod, modKey, baseName } from "@/lib/platform";
 import { defaultModelFor, persistentAllowed, toggleFavorite, useModelsVersion, watchModels } from "@/lib/models";
 import { dirKey, folderAccount, sameDir, welcomeAccount } from "@/lib/folder-account";
 import { recentFolders } from "@/lib/new-session";
@@ -279,6 +280,19 @@ export default function StartView({
     "";
   const account = signedIn.find((p) => p.id === accountId) ?? null;
   const provider: Provider = account?.provider ?? "codex";
+
+  // ⇧⌘M / Ctrl+Shift+M opens the account and model picker, as in a chat
+  // (Chat.tsx; a new number each press)
+  const [pickerSignal, setPickerSignal] = useState(0);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isMod(e) || !e.shiftKey || !isLetterKey(e, "m") || inTerminal(e) || pageOver() || dialogOpen()) return;
+      e.preventDefault();
+      setPickerSignal((n) => n + 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // the account's models, for the picker (it shows them as they load)
   const [models, setModels] = useState<ModelInfo[] | null>(null);
@@ -612,6 +626,7 @@ export default function StartView({
               {account ? (
                 <AccountModelPicker
                   key={account.provider}
+                  openSignal={pickerSignal}
                   onAddAccount={onAddAccount}
                   profiles={profiles}
                   currentId={account.id}

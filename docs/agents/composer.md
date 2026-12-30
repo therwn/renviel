@@ -63,7 +63,8 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   first, the one in use, the last used over a list of six or more, then the
   CLI's order; drawn in the CLI's order so a pick moves no row), a tick on the
   one in use and keys 1 to 4, a line, then two rows that open a side menu:
-  "Effort <level>" and "More models" (⌘⇧M opens there, in the search).
+  "Effort <level>" and "More models" (⌘⇧M opens there, in the search; on
+  the start view too since 2026-12-30).
   Side menus open on hover after 120 ms or on click / ← →, to the left of the
   card; to its right, or in its place with a back row, where there is no room
   (`sidePlace`).

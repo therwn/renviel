@@ -25,6 +25,12 @@ describe("the start view", () => {
     expect(appSrc).toMatch(/const now = await api\.listProfiles\(\);[\s\S]{0,400}setProfiles\(now\);\s*\} finally \{[^}]*setProfilesLoaded\(true\);/);
   });
 
+  it("opens the picker's models on ⇧⌘M, as a chat does", () => {
+    expect(src).toContain('if (!isMod(e) || !e.shiftKey || !isLetterKey(e, "m") || inTerminal(e) || pageOver() || dialogOpen()) return;');
+    expect(src).toContain("openSignal={pickerSignal}");
+    expect(chatSrc).toContain("openSignal={pickerSignal}");
+  });
+
   it("is where every New session door goes, with what the door fills in", () => {
     // no dialog in the sidebar any more
     expect(sidebarSrc).not.toContain("<Dialog open={showNew}");
