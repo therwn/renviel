@@ -334,7 +334,15 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   **Grok's own config**: `[ui] permission_mode = "always-approve"` ran every
   step without a question, headless turns too. Every mode but Full access now
   passes `--permission-mode default` (before `agent`; `session/set_mode` doesn't
-  undo it). Checked offline on 1.0.116 and 2.0.25.
+  undo it). Checked offline on 1.0.116, 1.0.122, 2.0.25 and 2.0.31.
+  **Grok's subagents** (2026-12-30): their words ran into the answer. Over ACP
+  their updates carry a session id of their own: only their calls and questions
+  are taken (`antigravity.rs on_update`). A headless turn doesn't mark them, but
+  the model can't speak while a `spawn_subagent` call waits for its result, so
+  what is said in between is dropped (`grok_stream::SubagentWords`). Not solved:
+  one started in the background of a headless turn (1.x's default; 2.x when the
+  model asks for it) still shows in the answer. Grok can even print both in one
+  message, and guessing would cost real answers.
 - **Live text from Copilot and Grok Build** (`live_text.rs`, 2026-12-28):
   Copilot's `assistant.message_delta` / `reasoning_delta` and Grok's
   `--include-partial-messages` (passed from 1.0.116 on, `known_version`) are

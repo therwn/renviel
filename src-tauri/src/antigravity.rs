@@ -1418,6 +1418,12 @@ impl Driver {
             if self.session_id.is_none() {
                 return Vec::new();
             }
+            // a subagent of Grok's works in a session of its own: its calls are
+            // shown and asked about, its words, plan and fill aren't this chat's
+            let own = p.get("sessionId").and_then(Value::as_str).is_none_or(|id| Some(id) == self.session_id.as_deref());
+            if self.spec.agent == Agent::Grok && !own && !matches!(kind, "tool_call" | "tool_call_update") {
+                return Vec::new();
+            }
             if self.spec.agent == Agent::Copilot && kind == "agent_message_chunk" && u.get("messageId").is_none() {
                 if let Some(e) = content_text(u.get("content")).as_deref().and_then(acp_agents::copilot_notice) {
                     self.said_error = Some(e);
@@ -2857,6 +2863,23 @@ mod tests {
         assert_eq!(ask(&mut d, 91, call("ssh-prod-list")).len(), 1);
         d.close();
         crate::claude_approvals::forget_session("acp-mcp2");
+    }
+
+    /// Grok 1.0.122 / 2.0.31: a subagent's updates carry its own session id
+    #[test]
+    fn groks_subagent_doesnt_speak_in_the_answer() {
+        let (mut d, _rx, _, _) = opened("acp-gsub", of(Agent::Grok), json!({}), json!({"sessionId": "own"}));
+        let mut from = |sid: &str, u: Value| d.on_line(&json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}}).to_string());
+        let say = |kind: &str, t: &str| json!({"sessionUpdate": kind, "content": {"type": "text", "text": t}});
+        assert!(from("sub", say("agent_message_chunk", "sub done.")).is_empty());
+        assert!(from("sub", say("agent_thought_chunk", "hm")).is_empty());
+        assert!(from("sub", json!({"sessionUpdate": "plan", "entries": [{"content": "a", "status": "pending"}]})).is_empty());
+        assert!(from("sub", json!({"sessionUpdate": "usage_update", "used": 5, "size": 10})).is_empty());
+        // what it does stays in sight
+        let call = json!({"sessionUpdate": "tool_call", "toolCallId": "c", "kind": "execute", "title": "Execute `ls`", "rawInput": {"command": "ls"}});
+        assert!(matches!(from("sub", call).as_slice(), [StreamEvent::ToolStart { .. }]));
+        assert!(matches!(from("own", say("agent_message_chunk", "Main.")).as_slice(), [StreamEvent::TextDelta { text }] if text == "Main."));
+        d.close();
     }
 
     /// while a subagent works, the watcher is told so

@@ -8164,6 +8164,7 @@ async fn run_attempt(
     let grok_yolo = provider == Provider::Grok && cmd.as_std().get_args().any(|a| a == "--yolo");
     let mut opencode_refused = engine::OpencodeRefusal::default();
     let mut live_text = live_text::LiveText::default();
+    let mut grok_subagents = grok_stream::SubagentWords::default();
     let opencode_reads = cmd.as_std().get_args().collect::<Vec<_>>().windows(2).any(|w| w[0] == "--agent" && w[1] == "plan");
     // latest main-thread context fill (claude-shaped streams)
     let mut fill: Option<u64> = None;
@@ -8269,6 +8270,7 @@ async fn run_attempt(
                             opencode_refused.see(&line);
                         }
                         let evs = engine::parse_event(provider, &line);
+                        let evs = if provider == Provider::Grok { grok_subagents.on_line(&line, evs) } else { evs };
                         if matches!(provider, Provider::Copilot | Provider::Grok) { live_text.on_line(&line, evs) } else { evs }
                     }
                 };

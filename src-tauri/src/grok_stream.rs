@@ -85,6 +85,47 @@ pub fn read_results(v: &Value, events: Vec<StreamEvent>) -> Vec<StreamEvent> {
     out
 }
 
+/// Keeps a subagent's own words out of a headless turn's answer.
+///
+/// Grok prints them like the answer's: same session id, `parent_tool_use_id`
+/// null (2.0.25 and 2.0.31, 2026-12-30). But the model can't go on before every
+/// call of its message has its result, so what is said while a
+/// `spawn_subagent` call is open is the subagent's. One started in the
+/// background has its result at once, and its words can't be told apart.
+#[derive(Default)]
+pub struct SubagentWords {
+    open: std::collections::HashSet<String>,
+}
+
+impl SubagentWords {
+    /// `evs` = what `engine::parse_event` made of `line`
+    pub fn on_line(&mut self, line: &str, mut evs: Vec<StreamEvent>) -> Vec<StreamEvent> {
+        // (the message that makes the call may say something itself: it is
+        // looked at before its call counts)
+        if !self.open.is_empty() {
+            evs.retain(|e| {
+                !matches!(e, StreamEvent::TextDelta { .. } | StreamEvent::Text { .. } | StreamEvent::ReasoningDelta { .. } | StreamEvent::Reasoning { .. })
+            });
+        }
+        if !line.contains("\"spawn_subagent\"") && (self.open.is_empty() || !line.contains("\"tool_result\"")) {
+            return evs;
+        }
+        let v: Value = serde_json::from_str(line).unwrap_or_default();
+        for b in v.pointer("/message/content").and_then(Value::as_array).into_iter().flatten() {
+            match (v["type"].as_str(), b["type"].as_str()) {
+                (Some("assistant"), Some("tool_use")) if b["name"] == "spawn_subagent" => {
+                    self.open.extend(b["id"].as_str().map(String::from));
+                }
+                (Some("user"), Some("tool_result")) => {
+                    self.open.remove(b["tool_use_id"].as_str().unwrap_or_default());
+                }
+                _ => {}
+            }
+        }
+        evs
+    }
+}
+
 #[derive(Default)]
 struct Found {
     known: bool,
@@ -203,6 +244,64 @@ mod tests {
 
     fn ev(line: &Value) -> Vec<StreamEvent> {
         parse_event(Provider::Grok, &line.to_string())
+    }
+
+    /// what a headless turn's lines leave in the answer
+    fn said(lines: &[Value]) -> String {
+        let (mut subs, mut live) = (SubagentWords::default(), crate::live_text::LiveText::default());
+        let mut out = String::new();
+        for l in lines.iter().map(Value::to_string) {
+            for e in live.on_line(&l, subs.on_line(&l, parse_event(Provider::Grok, &l))) {
+                match e {
+                    StreamEvent::TextDelta { text } | StreamEvent::Text { text } | StreamEvent::ReasoningDelta { text } | StreamEvent::Reasoning { text } => out.push_str(&text),
+                    StreamEvent::ToolStart { name, .. } => out.push_str(&format!("[{name}]")),
+                    _ => {}
+                }
+            }
+        }
+        out
+    }
+
+    /// the lines of 2.0.31: nothing on them says whose words they are
+    #[test]
+    fn a_subagents_words_stay_out_of_the_answer() {
+        let msg = |blocks: Value| json!({"type": "assistant", "message": {"id": "m", "role": "assistant", "content": blocks}, "parent_tool_use_id": null, "session_id": "s"});
+        let piece = |t: &str| json!({"type": "stream_event", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": t}}, "parent_tool_use_id": null, "session_id": "s"});
+        let opens = || json!({"type": "stream_event", "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}, "parent_tool_use_id": null, "session_id": "s"});
+        let text = |t: &str| json!({"type": "text", "text": t});
+        let spawn = |id: &str| json!({"type": "tool_use", "id": id, "name": "spawn_subagent", "input": {"description": "look", "prompt": "p"}});
+        let run = json!({"type": "tool_use", "id": "r", "name": "run_terminal_command", "input": {"command": "ls"}});
+        let done = |id: &str| json!({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": id, "content": "{}"}]}, "parent_tool_use_id": null, "session_id": "s"});
+        let both = [
+            opens(),
+            piece("I'll ask two."),
+            msg(json!([text("I'll ask two."), spawn("a"), spawn("b")])),
+            msg(json!([run])),
+            done("r"),
+            opens(),
+            piece("first sub"),
+            msg(json!([text("first sub")])),
+            done("a"),
+            // without the pieces, and its thinking
+            msg(json!([{"type": "thinking", "thinking": "hm"}, text("second sub")])),
+            done("b"),
+            opens(),
+            piece("Main is done."),
+            msg(json!([text("Main is done.")])),
+        ];
+        assert_eq!(said(&both), "I'll ask two.[spawn_subagent][spawn_subagent][Bash]Main is done.");
+        // in the background: its result comes at once, and nothing is held back
+        assert_eq!(said(&[msg(json!([spawn("a")])), done("a"), msg(json!([text("The answer.")]))]), "[spawn_subagent]The answer.");
+        // an answer that only names the tool opens nothing
+        assert_eq!(said(&[msg(json!([text("\"spawn_subagent\"")])), msg(json!([text(" goes on")]))]), "\"spawn_subagent\" goes on");
+    }
+
+    /// REAL=<file of lines a Grok printed>
+    #[test]
+    #[ignore]
+    fn probe_real_lines() {
+        let f = std::fs::read_to_string(std::env::var("REAL").unwrap()).unwrap();
+        println!("SAID {:?}", said(&f.lines().filter_map(|l| serde_json::from_str(l).ok()).collect::<Vec<_>>()));
     }
 
     fn call(name: &str, input: Value) -> Vec<StreamEvent> {
