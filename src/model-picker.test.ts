@@ -130,7 +130,7 @@ describe("More models", () => {
   });
 
   it("asks before a model of another account switches the session", () => {
-    expect(pickerSrc).toMatch(/if \(plan\.switchTo && !confirmed\) \{\s*setPending\(row as MoreRow\);\s*return;/);
+    expect(pickerSrc).toMatch(/if \(plan\.switchTo && !confirmed && !fresh\) \{\s*setPending\(row as MoreRow\);\s*return;/);
     expect(confirm).toContain('data-testid="picker-confirm"');
     expect(confirm).toContain("void pick(pending, true)");
     // a turn that started meanwhile

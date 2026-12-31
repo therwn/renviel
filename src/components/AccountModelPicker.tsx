@@ -109,6 +109,7 @@ export function AccountModelPicker({
   fast,
   persistent = false,
   onAddAccount,
+  fresh = false,
 }: {
   profiles: Profile[];
   /** the session's account */
@@ -159,6 +160,9 @@ export function AccountModelPicker({
   persistent?: boolean;
   /** "Add account…" at the foot of the models (App's Add account dialog) */
   onAddAccount?: () => void;
+  /** no session yet (the start view): there is nothing to hand off, so another
+   *  account's model is taken at once, without the question */
+  fresh?: boolean;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -340,8 +344,9 @@ export function AccountModelPicker({
     const own = target.id === currentId;
     const list = listOf(target);
     const plan = pickPlan(target, currentId, row.slug, own ? effective : defaultModelFor(target, settingsModels), list);
-    // another account: asked first, never done by a stray click or Enter
-    if (plan.switchTo && !confirmed) {
+    // a session changes its account only after a question, never by a stray
+    // click or Enter
+    if (plan.switchTo && !confirmed && !fresh) {
       setPending(row as MoreRow);
       return;
     }
@@ -637,6 +642,8 @@ export function AccountModelPicker({
           {selected && <Check aria-hidden className="size-3.5 shrink-0 text-ring" />}
         </button>
         {r.kind === "model" && star(r.account.provider, r.slug, label, i === at, true)}
+        {/* a typed id has no account heading that says it */}
+        {r.kind === "typed" && r.account.auth_kind === "apikey" && <div className="px-2.5 pb-0.5 text-caption leading-snug text-warn">{t("chat.accounts.apiKey")}</div>}
       </div>
     );
   };

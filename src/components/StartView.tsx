@@ -626,6 +626,7 @@ export default function StartView({
               {account ? (
                 <AccountModelPicker
                   key={account.provider}
+                  fresh
                   openSignal={pickerSignal}
                   onAddAccount={onAddAccount}
                   profiles={profiles}

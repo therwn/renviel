@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import appSrc from "./App.tsx?raw";
 import sidebarSrc from "./components/Sidebar.tsx?raw";
+import pickerSrc from "./components/AccountModelPicker.tsx?raw";
 import src from "./components/StartView.tsx?raw";
 import { greetingKey } from "./components/StartView";
 import chatSrc from "./components/Chat.tsx?raw";
@@ -29,6 +30,14 @@ describe("the start view", () => {
     expect(src).toContain('if (!isMod(e) || !e.shiftKey || !isLetterKey(e, "m") || inTerminal(e) || pageOver() || dialogOpen()) return;');
     expect(src).toContain("openSignal={pickerSignal}");
     expect(chatSrc).toContain("openSignal={pickerSignal}");
+  });
+
+  it("takes another account's model without the switch question: no session is there to hand off", () => {
+    expect(src).toMatch(/<AccountModelPicker\s+key=\{account\.provider\}\s+fresh\s/);
+    const chat = chatSrc.slice(chatSrc.indexOf("<AccountModelPicker"));
+    expect(chat.slice(0, chat.indexOf("<ContextRing"))).not.toMatch(/\sfresh\s/);
+    // the question also said it for a typed id: now its row does
+    expect(pickerSrc).toMatch(/r\.kind === "typed" && r\.account\.auth_kind === "apikey" && <div [^>]*text-warn/);
   });
 
   it("is where every New session door goes, with what the door fills in", () => {

@@ -97,7 +97,9 @@ Moved verbatim from `AGENTS.md` (Key concepts) on 2026-11-26; the index is in `A
   "Switch to Claude · X?", the handoff line, the mode that provider runs in,
   since modes are per provider and aren't carried over (`permModes`, left out
   for a read-only session), Cancel / Switch; `pick(row, true)`), never switched
-  by a click or an Enter alone. "Add account…" at the foot opens App's Add
+  by a click or an Enter alone. Not on the start view (`fresh`): no session is
+  there to hand off, so the pick is taken at once; a typed id of an API-key
+  account says so under its row. "Add account…" at the foot opens App's Add
   account dialog (`onAddAccount` from Chat and the start view → App's
   `signIn`). ⌘D stars the row in focus; the star shows on hover and keyboard
   focus (always on a starred row in More models). Esc steps back: the question, the search, the side menu, then closes.
