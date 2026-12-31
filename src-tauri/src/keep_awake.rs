@@ -145,13 +145,16 @@ mod tests {
     }
 
     /// The real assertion on this machine: taken, visible to the system, then
-    /// released. macOS only (`pmset -g assertions` lists it while held).
+    /// released. macOS only (`pmset -g assertions` lists it while held). Only
+    /// this process's own line counts: a Renviel at work on the same Mac holds
+    /// one under the same name.
     #[cfg(target_os = "macos")]
     #[test]
     fn the_assertion_is_taken_and_released() {
         let listed = || {
             let out = std::process::Command::new("/usr/bin/pmset").args(["-g", "assertions"]).output().unwrap();
-            String::from_utf8_lossy(&out.stdout).contains("Renviel: an agent is working")
+            let own = format!("pid {}(", std::process::id());
+            String::from_utf8_lossy(&out.stdout).lines().any(|l| l.contains(&own) && l.contains("Renviel: an agent is working"))
         };
         let hold = os::Hold::take().expect("assertion");
         assert!(listed(), "held assertion not listed");
